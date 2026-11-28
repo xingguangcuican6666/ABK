@@ -45,6 +45,9 @@ import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.utils.defaultSusfsConfig
 import com.abk.kernel.utils.normalizeSusfsConfig
 import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -5640,13 +5643,8 @@ class MainViewModel @JvmOverloads constructor(
         }.getOrDefault(emptyList())
     }
 
-    private fun parseBuildParameterSummaries(json: String?): List<BuildParameterSummary> {
-        if (json.isNullOrBlank()) return emptyList()
-        return runCatching<List<BuildParameterSummary>> {
-            val type = object : TypeToken<List<BuildParameterSummary>>() {}.type
-            gson.fromJson<List<BuildParameterSummary>>(json, type).orEmpty()
-        }.getOrDefault(emptyList())
-    }
+    private fun parseBuildParameterSummaries(json: String?): List<BuildParameterSummary> =
+        parseStoredBuildParameterSummaries(json)
 
     private suspend fun findRunForParameterSummary(
         owner: String,
@@ -6479,6 +6477,70 @@ internal fun parseBuildParameterSummary(
         extraRows = extraRows
     )
 }
+
+/**
+ * Restores summaries saved by an older build. Gson writes null for a String property the stored
+ * JSON does not carry and skips the Kotlin default on construction, so a summary stored before a
+ * field existed comes back with a null in a non-null String. Read the tree and fill the defaults.
+ */
+internal fun parseBuildParameterSummaries(json: String?): List<BuildParameterSummary> {
+    if (json.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val element = JsonParser.parseString(json)
+        if (!element.isJsonArray) return@runCatching emptyList()
+        element.asJsonArray.mapNotNull { item ->
+            val fields = item.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            BuildParameterSummary(
+                runId = fields.jsonField("runId")?.asLongOrNull() ?: return@mapNotNull null,
+                runNumber = fields.jsonField("runNumber")?.asIntOrNull() ?: 0,
+                runTitle = fields.jsonField("runTitle")?.asStringOrNull().orEmpty(),
+                runCreatedAt = fields.jsonField("runCreatedAt")?.asStringOrNull().orEmpty(),
+                runHtmlUrl = fields.jsonField("runHtmlUrl")?.asStringOrNull().orEmpty(),
+                androidVersion = fields.jsonField("androidVersion")?.asStringOrNull().orEmpty(),
+                kernelVersion = fields.jsonField("kernelVersion")?.asStringOrNull().orEmpty(),
+                subLevel = fields.jsonField("subLevel")?.asStringOrNull().orEmpty(),
+                osPatchLevel = fields.jsonField("osPatchLevel")?.asStringOrNull().orEmpty(),
+                ksuVariant = fields.jsonField("ksuVariant")?.asStringOrNull().orEmpty(),
+                ksuBranch = fields.jsonField("ksuBranch")?.asStringOrNull().orEmpty(),
+                buildTime = fields.jsonField("buildTime")?.asStringOrNull().orEmpty(),
+                zramEnabled = fields.jsonField("zramEnabled")?.asStringOrNull().orEmpty(),
+                zramFullAlgo = fields.jsonField("zramFullAlgo")?.asStringOrNull().orEmpty(),
+                zramExtraAlgos = fields.jsonField("zramExtraAlgos")?.asStringOrNull().orEmpty(),
+                bbgEnabled = fields.jsonField("bbgEnabled")?.asStringOrNull().orEmpty(),
+                ddkLsm = fields.jsonField("ddkLsm")?.asStringOrNull().orEmpty(),
+                ntsyncEnabled = fields.jsonField("ntsyncEnabled")?.asStringOrNull().orEmpty(),
+                networkingEnabled = fields.jsonField("networkingEnabled")?.asStringOrNull().orEmpty(),
+                patchModules = fields.jsonField("patchModules")?.asStringOrNull().orEmpty(),
+                reKernelEnabled = fields.jsonField("reKernelEnabled")?.asStringOrNull().orEmpty(),
+                virtualizationSupport = fields.jsonField("virtualizationSupport")?.asStringOrNull().orEmpty(),
+                customInjection = fields.jsonField("customInjection")?.asStringOrNull().orEmpty(),
+                stockConfig = fields.jsonField("stockConfig")?.asStringOrNull().orEmpty(),
+                source = fields.jsonField("source")?.asStringOrNull()?.takeIf { it.isNotBlank() }
+                    ?: "workflow_log",
+                extraRows = fields.jsonField("extraRows")
+                    ?.takeIf { it.isJsonObject }
+                    ?.asJsonObject
+                    ?.entrySet()
+                    ?.mapNotNull { (key, value) -> value.asStringOrNull()?.let { key to it } }
+                    ?.toMap(),
+            )
+        }
+    }.getOrDefault(emptyList())
+}
+
+// JsonObject is a Map, so getOrNull() already means something else there; give the
+// null-tolerant field lookup its own name to keep the tree read unambiguous.
+private fun JsonObject.jsonField(name: String): JsonElement? =
+    get(name)?.takeUnless { it.isJsonNull }
+
+private fun JsonElement.asStringOrNull(): String? =
+    if (isJsonPrimitive && asJsonPrimitive.isString) asString else null
+
+private fun JsonElement.asLongOrNull(): Long? =
+    if (isJsonPrimitive && asJsonPrimitive.isNumber) asLong else null
+
+private fun JsonElement.asIntOrNull(): Int? =
+    if (isJsonPrimitive && asJsonPrimitive.isNumber) asInt else null
 
 private fun cleanBuildSummaryLogLine(line: String): String {
     val withoutAnsi = line.replace(Regex("\u001B\\[[;\\d]*[ -/]*[@-~]"), "")

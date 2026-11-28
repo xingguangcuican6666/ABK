@@ -275,7 +275,7 @@ private fun ParameterSection(
 @Composable
 private fun parameterRows(summary: BuildParameterSummary): List<Pair<String, String>> {
     val kernelLine = listOf(summary.androidVersion, summary.kernelVersion, summary.subLevel)
-        .filter(String::isNotBlank)
+        .filterNot { it.isNullOrBlank() }
         .joinToString(" / ")
     // Resolving the labels has to happen in the composable body itself, not in a local
     // helper: a nested function may not call stringResource.
@@ -295,11 +295,11 @@ private fun parameterRows(summary: BuildParameterSummary): List<Pair<String, Str
         R.string.build_enable_rekernel to summary.reKernelEnabled,
     )
     val rows = labelled
-        .filter { (_, value) -> value.isNotBlank() }
+        .filterNot { (_, value) -> value.isNullOrBlank() }
         .map { (labelRes, value) -> stringResource(labelRes) to value }
         .toMutableList()
     summary.extraRows?.forEach { (key, value) ->
-        if (key.isNotBlank() && value.isNotBlank()) rows += key to value
+        if (!key.isNullOrBlank() && !value.isNullOrBlank()) rows += key to value
     }
     return rows
 }
@@ -539,8 +539,8 @@ private fun shareParameters(context: Context, summary: BuildParameterSummary) {
             appendLine("#${summary.runNumber} ${summary.runTitle}")
             appendLine("Android ${summary.androidVersion} · Kernel ${summary.kernelVersion}")
             appendLine("KSU ${summary.ksuVariant} (${summary.ksuBranch})")
-            if (summary.patchModules.isNotBlank()) appendLine("patch_modules ${summary.patchModules}")
-            if (summary.runHtmlUrl.isNotBlank()) appendLine(summary.runHtmlUrl)
+            if (!summary.patchModules.isNullOrBlank()) appendLine("patch_modules ${summary.patchModules}")
+            if (!summary.runHtmlUrl.isNullOrBlank()) appendLine(summary.runHtmlUrl)
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

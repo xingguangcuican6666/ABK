@@ -104,6 +104,13 @@ data class BuildProgress(
     val steps: List<BuildStepProgress> = emptyList()
 )
 
+/**
+ * A run's build parameters, parsed out of its workflow log.
+ *
+ * These strings are non-null in Kotlin but not guaranteed at runtime: rows persisted by an older
+ * build may lack them, and Gson fills a missing String property with null. The overview filters
+ * with isNullOrBlank for that reason — keep it that way.
+ */
 data class BuildParameterSummary(
     val runId: Long,
     val runNumber: Int = 0,

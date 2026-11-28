@@ -92,4 +92,52 @@ class BuildSummaryParserTest {
     fun returnsNullWhenNoSummaryFieldsExist() {
         assertNull(parseBuildParameterSummary("plain logs without summary", 1L, null))
     }
+
+    @Test
+    fun storedSummaryWithoutNewerFieldsRestoresBlankStrings() {
+        // What DataStore held for run 243 after the release that added patchModules: the key is
+        // absent, and Gson used to write null into it, so the summary page crashed on isNotBlank().
+        val stored = """[
+            {"androidVersion":"android14","kernelVersion":"6.1","subLevel":"15","ksuVariant":"NyaSU",
+             "source":"workflow_log","extraRows":{},"runId":243,"runNumber":243,"runTitle":"构建内核"}
+        ]""".trimIndent()
+
+        val restored = parseStoredBuildParameterSummaries(stored)
+
+        assertEquals(1, restored.size)
+        val summary = restored.single()
+        assertEquals(243L, summary.runId)
+        assertEquals("NyaSU", summary.ksuVariant)
+        assertEquals("", summary.patchModules)
+        assertEquals("", summary.networkingEnabled)
+        assertEquals(true, summary.extraRows!!.isEmpty())
+    }
+
+    @Test
+    fun storedSummaryKeepsNullsOutOfEveryStringField() {
+        val restored = parseStoredBuildParameterSummaries(
+            """[{"runId":1,"patchModules":null,"ksuBranch":null,"extraRows":null}]"""
+        )
+
+        val summary = restored.single()
+        assertEquals("", summary.patchModules)
+        assertEquals("", summary.ksuBranch)
+        assertEquals("workflow_log", summary.source)
+        assertNull(summary.extraRows)
+        // Every string field the detail page renders must be readable.
+        listOf(
+            summary.runTitle, summary.runHtmlUrl, summary.androidVersion, summary.kernelVersion,
+            summary.subLevel, summary.osPatchLevel, summary.ksuVariant, summary.buildTime,
+            summary.zramEnabled, summary.zramFullAlgo, summary.zramExtraAlgos, summary.bbgEnabled,
+            summary.ddkLsm, summary.ntsyncEnabled, summary.networkingEnabled, summary.reKernelEnabled,
+            summary.virtualizationSupport, summary.customInjection, summary.stockConfig,
+        ).forEach { assertEquals("", it) }
+    }
+
+    @Test
+    fun storedSummaryWithoutRunIdIsDropped() {
+        assertEquals(0, parseStoredBuildParameterSummaries("""[{"runNumber":9}]""").size)
+        assertEquals(0, parseStoredBuildParameterSummaries("not json").size)
+        assertEquals(0, parseStoredBuildParameterSummaries(null).size)
+    }
 }
