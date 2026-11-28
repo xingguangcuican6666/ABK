@@ -132,7 +132,7 @@
     <string name="build_patch_level_line">补丁级别: %1$s</string>
     <string name="build_feature_enabled">启用</string>
     <string name="build_feature_disabled">禁用</string>
-    <string name="build_features_line">ZRAM: %1$s · BBG: %2$s · DDK: %3$s · NTsync: %4$s</string>
+    <string name="build_features_line">ZRAM: %1$s · BBG: %2$s · DDK: %3$s</string>
     <string name="build_rekernel_line">Re-Kernel: %1$s</string>
     <string name="build_sync_network_line">NTsync: %1$s · 网络增强: %2$s</string>
     <string name="build_virtualization_line">虚拟化支持: %1$s</string>

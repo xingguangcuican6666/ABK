@@ -83,6 +83,8 @@ build/
 # The build destination is a source package, not a Gradle output directory.
 !app/src/main/java/com/abk/kernel/ui/build/
 !app/src/main/java/com/abk/kernel/ui/build/*.kt
+!app/src/test/java/com/abk/kernel/ui/build/
+!app/src/test/java/com/abk/kernel/ui/build/*.kt
 app/.cxx/
 app/build/
 app/build/generated/

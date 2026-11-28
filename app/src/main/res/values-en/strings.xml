@@ -132,7 +132,7 @@
     <string name="build_patch_level_line">Patch level: %1$s</string>
     <string name="build_feature_enabled">Enabled</string>
     <string name="build_feature_disabled">Disabled</string>
-    <string name="build_features_line">ZRAM: %1$s · BBG: %2$s · DDK: %3$s · NTsync: %4$s</string>
+    <string name="build_features_line">ZRAM: %1$s · BBG: %2$s · DDK: %3$s</string>
     <string name="build_rekernel_line">Re-Kernel: %1$s</string>
     <string name="build_sync_network_line">NTsync: %1$s · Networking: %2$s</string>
     <string name="build_virtualization_line">Virtualization support: %1$s</string>
