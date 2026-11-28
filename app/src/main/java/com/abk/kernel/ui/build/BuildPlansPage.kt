@@ -17,13 +17,13 @@ import androidx.compose.ui.unit.dp
 import com.abk.kernel.R
 import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
 import com.abk.kernel.data.model.BuildPlan
-import com.abk.kernel.data.model.BuildPlanShareScope
 import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.ui.common.PageSection
 import com.abk.kernel.ui.common.formatEpochTimestamp
 import com.abk.kernel.viewmodel.BuildPlanImportPreview
+import com.abk.kernel.viewmodel.BuildPlanShareScope
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import io.github.xingguangcuican6666.abk.ui.components.AbkAlert

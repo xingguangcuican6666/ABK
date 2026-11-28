@@ -274,26 +274,30 @@ private fun ParameterSection(
  */
 @Composable
 private fun parameterRows(summary: BuildParameterSummary): List<Pair<String, String>> {
-    val rows = mutableListOf<Pair<String, String>>()
-    fun add(labelRes: Int, value: String) {
-        if (value.isNotBlank()) rows += stringResource(labelRes) to value
-    }
     val kernelLine = listOf(summary.androidVersion, summary.kernelVersion, summary.subLevel)
         .filter(String::isNotBlank)
         .joinToString(" / ")
-    add(R.string.status_overview_kernel, kernelLine)
-    add(R.string.build_security_patch_level, summary.osPatchLevel)
-    add(R.string.build_ksu_variant, summary.ksuVariant)
-    add(R.string.build_ksu_branch, summary.ksuBranch)
-    add(R.string.build_patch_modules, summary.patchModules)
-    add(R.string.build_virtualization_support, summary.virtualizationSupport)
-    add(R.string.build_zram_full_algo, summary.zramFullAlgo)
-    add(R.string.build_zram_custom_algo, summary.zramExtraAlgos)
-    add(R.string.build_enable_bbg, summary.bbgEnabled)
-    add(R.string.build_enable_ddk, summary.ddkLsm)
-    add(R.string.build_enable_ntsync, summary.ntsyncEnabled)
-    add(R.string.build_enable_networking, summary.networkingEnabled)
-    add(R.string.build_enable_rekernel, summary.reKernelEnabled)
+    // Resolving the labels has to happen in the composable body itself, not in a local
+    // helper: a nested function may not call stringResource.
+    val labelled = listOf(
+        R.string.status_overview_kernel to kernelLine,
+        R.string.build_security_patch_level to summary.osPatchLevel,
+        R.string.build_ksu_variant to summary.ksuVariant,
+        R.string.build_ksu_branch to summary.ksuBranch,
+        R.string.build_patch_modules to summary.patchModules,
+        R.string.build_virtualization_support to summary.virtualizationSupport,
+        R.string.build_zram_full_algo to summary.zramFullAlgo,
+        R.string.build_zram_custom_algo to summary.zramExtraAlgos,
+        R.string.build_enable_bbg to summary.bbgEnabled,
+        R.string.build_enable_ddk to summary.ddkLsm,
+        R.string.build_enable_ntsync to summary.ntsyncEnabled,
+        R.string.build_enable_networking to summary.networkingEnabled,
+        R.string.build_enable_rekernel to summary.reKernelEnabled,
+    )
+    val rows = labelled
+        .filter { (_, value) -> value.isNotBlank() }
+        .map { (labelRes, value) -> stringResource(labelRes) to value }
+        .toMutableList()
     summary.extraRows?.forEach { (key, value) ->
         if (key.isNotBlank() && value.isNotBlank()) rows += key to value
     }
