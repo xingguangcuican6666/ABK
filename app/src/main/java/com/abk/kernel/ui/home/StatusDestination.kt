@@ -208,7 +208,7 @@ private fun AbkIconFor(icon: androidx.compose.ui.graphics.vector.ImageVector) {
 
 /**
  * The sequential dispatch queue: which configurations are waiting, which is being sent,
- * and which ended without reaching a run. The head of the card clears finished rows.
+ * and which ended without reaching a run. The card's footer clears finished rows.
  */
 @Composable
 private fun QueueCard(
@@ -230,25 +230,31 @@ private fun QueueCard(
             )
             return@PageSection
         }
-        AbkCard {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    if (state.buildQueueProcessing) {
-                        AbkText(
-                            stringResource(R.string.queue_processing),
-                            color = AbkTheme.colors.accent.color,
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                    }
+        AbkCard(
+            header = if (state.buildQueueProcessing) {
+                {
+                    AbkText(
+                        stringResource(R.string.queue_processing),
+                        color = AbkTheme.colors.accent.color,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
                 }
-                if (finished > 0) {
+            } else null,
+            // "Clear finished" belongs under the rows it acts on, not on a header row of its
+            // own — a single small button alone at the top read as a stray artifact.
+            footer = if (finished > 0) {
+                {
+                    Column(Modifier.weight(1f)) {
+                        MutedText(stringResource(R.string.queue_clear_finished_summary, finished))
+                    }
                     AbkButton(
                         onClick = onClearFinished,
                         style = AbkButtonStyle.Ghost,
                         size = AbkSize.Small,
                     ) { AbkText(stringResource(R.string.queue_clear_finished)) }
                 }
-            }
+            } else null,
+        ) {
             queue.forEachIndexed { index, item ->
                 if (index > 0) AbkDivider()
                 QueueRow(

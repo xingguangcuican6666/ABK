@@ -1544,13 +1544,16 @@
     <string name="queue_retry">重试</string>
     <string name="queue_open">查看</string>
     <string name="queue_clear_finished">清空已结束</string>
+    <string name="queue_clear_finished_summary">%1$d 项已结束</string>
     <string name="flash_tab_runs">工作流</string>
-    <string name="flash_runs_desc">构建成功后，产物按工作流归组；点进一条查看参数、文件与刷写。</string>
+    <string name="flash_runs_desc">构建成功后，产物按内核构建工作流归组；点进一条查看参数、文件与刷写。</string>
     <string name="flash_runs_empty_title">暂无构建产物</string>
-    <string name="flash_runs_empty_desc">触发一次构建后，产物会按工作流出现在这里。</string>
+    <string name="flash_runs_empty_desc">触发一次内核构建后，产物会按工作流出现在这里。</string>
     <string name="flash_run_detail_title">运行详情</string>
     <string name="flash_run_parameters">构建参数</string>
     <string name="flash_run_parameters_desc">从本次工作流日志解析</string>
+    <string name="flash_run_parameters_expanded">已展开</string>
+    <string name="flash_run_parameters_collapsed">已收起</string>
     <string name="flash_run_parameters_loading">正在读取构建参数…</string>
     <string name="flash_run_parameters_failed">构建参数解析失败：%1$s</string>
     <string name="flash_run_parameters_unavailable">本次运行没有可解析的构建参数。</string>
@@ -1608,14 +1611,22 @@
     <string name="build_plans_open">方案库</string>
     <string name="build_modules_pick">从模块仓库选择</string>
     <string name="build_module_repos_title">模块仓库</string>
-    <string name="build_module_repos_desc">配置补丁模块的来源仓库，选中后回填 patch_modules。</string>
+    <string name="build_module_repos_desc">补丁模块的来源仓库；选用一个模块会把它的地址写进 patch_modules。</string>
     <string name="build_module_repos_add">添加仓库</string>
     <string name="build_module_repos_url">仓库地址</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
     <string name="build_module_repos_use">选用</string>
     <string name="build_module_repos_in_use">已选用</string>
-    <string name="build_module_repos_empty">尚未配置模块仓库。</string>
+    <string name="build_module_repos_empty">尚未配置模块仓库，添加一个后即可选择其中的模块。</string>
     <string name="build_module_repos_refresh">刷新</string>
     <string name="build_module_repos_delete">删除仓库</string>
+    <string name="build_module_repos_repositories">仓库</string>
+    <string name="build_module_repos_modules">模块</string>
+    <string name="build_module_repos_module_count">%1$d 个模块</string>
+    <string name="build_module_repos_error">刷新失败：%1$s</string>
+    <string name="build_module_repos_no_modules">这个仓库没有可用的模块</string>
+    <string name="build_module_repos_refresh_hint">点刷新重新读取仓库索引。</string>
+    <string name="build_module_repos_picked">已选用的模块</string>
+    <string name="build_module_repos_picked_hint">在构建向导的 Root 步手动删改 patch_modules。</string>
 
 </resources>

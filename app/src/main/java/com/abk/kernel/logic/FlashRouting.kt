@@ -13,6 +13,7 @@ import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.utils.FlashFilterWorkflowState
 import com.abk.kernel.utils.FlashWorkflowFilter
 import com.abk.kernel.utils.WorkflowPrimary
+import com.abk.kernel.utils.titleLooksLikeKernel
 
 /**
  * Compose-free workflow/artifact grouping used by the flash and build screens.
@@ -218,22 +219,19 @@ fun hasDownloadedFilesForRun(
     return false
 }
 
-fun WorkflowArtifactGroup.shouldAppearInWorkflowList(run: WorkflowRun?): Boolean =
-    if (run.isAbkManagerFlashRun(runTitle)) {
-        false
-    } else if (remote.isEmpty() && local.isEmpty()) {
-        run?.isSuccessfulKernelFlashRun() == true
-    } else when (
-        FlashWorkflowFilter.primaryKind(
-            run = run,
-            runTitle = runTitle,
-            hasKernelArtifact = hasKernelArtifact(),
-            hasManagerArtifact = hasManagerArtifact()
-        )
-    ) {
-        WorkflowPrimary.Kernel -> hasRemoteKernelArtifact()
-        else -> true
-    }
+/**
+ * The flash page lists kernel builds only. A manager-app build, a CLI build and an "unlinked"
+ * bucket (local files whose run has aged out of the recent list) all belong somewhere else.
+ */
+fun WorkflowArtifactGroup.shouldAppearInWorkflowList(run: WorkflowRun?): Boolean {
+    if (run.isAbkManagerFlashRun(runTitle)) return false
+    if (run != null && !run.isKernelBuild()) return false
+    if (remote.isEmpty() && local.isEmpty()) return run?.isSuccessfulKernelFlashRun() == true
+    if (run != null) return hasRemoteKernelArtifact() || hasKernelArtifact()
+    // Without the run, artifacts and the title are all there is; a title that reads like a
+    // modern kernel workflow (Android 内核构建 / kernel build) counts as evidence.
+    return hasKernelArtifact() || runTitle.titleLooksLikeKernel()
+}
 
 fun limitWorkflowGroupsForDisplay(
     groups: List<WorkflowArtifactGroup>,

@@ -1330,13 +1330,16 @@
     <string name="queue_retry">Повторить</string>
     <string name="queue_open">Открыть</string>
     <string name="queue_clear_finished">Очистить завершённые</string>
+    <string name="queue_clear_finished_summary">Завершено: %1$d</string>
     <string name="flash_tab_runs">Процессы</string>
-    <string name="flash_runs_desc">Завершённые сборки сгруппированы по процессам; откройте одну, чтобы увидеть параметры, файлы и прошивку.</string>
+    <string name="flash_runs_desc">Сборки ядра сгруппированы по процессам; откройте одну, чтобы увидеть параметры, файлы и прошивку.</string>
     <string name="flash_runs_empty_title">Артефактов сборки пока нет</string>
-    <string name="flash_runs_empty_desc">После завершения сборки её артефакты появятся здесь, сгруппированные по процессам.</string>
+    <string name="flash_runs_empty_desc">После завершения сборки ядра её артефакты появятся здесь, сгруппированные по процессам.</string>
     <string name="flash_run_detail_title">Детали запуска</string>
     <string name="flash_run_parameters">Параметры сборки</string>
     <string name="flash_run_parameters_desc">Получены из журнала этого запуска</string>
+    <string name="flash_run_parameters_expanded">Развёрнуто</string>
+    <string name="flash_run_parameters_collapsed">Свёрнуто</string>
     <string name="flash_run_parameters_loading">Чтение параметров сборки…</string>
     <string name="flash_run_parameters_failed">Не удалось разобрать параметры: %1$s</string>
     <string name="flash_run_parameters_unavailable">У этого запуска нет разбираемых параметров сборки.</string>
@@ -1394,14 +1397,22 @@
     <string name="build_plans_open">Библиотека планов</string>
     <string name="build_modules_pick">Выбрать из репозиториев модулей</string>
     <string name="build_module_repos_title">Репозитории модулей</string>
-    <string name="build_module_repos_desc">Настройте источники модулей-патчей; выбор заполнит patch_modules.</string>
+    <string name="build_module_repos_desc">Источники модулей-патчей; выбор модуля добавляет его адрес в patch_modules.</string>
     <string name="build_module_repos_add">Добавить репозиторий</string>
     <string name="build_module_repos_url">Адрес репозитория</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
     <string name="build_module_repos_use">Выбрать</string>
     <string name="build_module_repos_in_use">Используется</string>
-    <string name="build_module_repos_empty">Репозитории модулей не настроены.</string>
+    <string name="build_module_repos_empty">Репозиториев модулей ещё нет. Добавьте один, чтобы выбирать из него модули.</string>
     <string name="build_module_repos_refresh">Обновить</string>
     <string name="build_module_repos_delete">Удалить репозиторий</string>
+    <string name="build_module_repos_repositories">Репозитории</string>
+    <string name="build_module_repos_modules">Модули</string>
+    <string name="build_module_repos_module_count">Модулей: %1$d</string>
+    <string name="build_module_repos_error">Ошибка обновления: %1$s</string>
+    <string name="build_module_repos_no_modules">В этом репозитории нет доступных модулей</string>
+    <string name="build_module_repos_refresh_hint">Обновите, чтобы прочитать индекс репозитория заново.</string>
+    <string name="build_module_repos_picked">Выбранные модули</string>
+    <string name="build_module_repos_picked_hint">patch_modules можно изменить вручную на шаге Root.</string>
 
 </resources>

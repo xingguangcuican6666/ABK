@@ -120,6 +120,125 @@ class FlashRoutingTest {
     }
 
     @Test
+    fun hidesKsuManagerWorkflowWithoutKernelArtifacts() {
+        val run = WorkflowRun(
+            id = 88L,
+            name = "Build KernelSU Manager",
+            status = "completed",
+            conclusion = "success",
+            htmlUrl = "",
+            createdAt = "",
+            updatedAt = "",
+            runNumber = 3,
+            workflowId = 1L,
+            headBranch = "dev",
+            displayTitle = "Build KernelSU Manager"
+        )
+        val groups = buildWorkflowGroups(
+            remoteArtifacts = listOf(
+                BuildArtifact(
+                    id = 4L,
+                    name = "KernelSU-Manager.apk",
+                    sizeInBytes = 1L,
+                    archiveDownloadUrl = "https://example.com/ksu.apk",
+                    expired = false,
+                    createdAt = "",
+                    runId = run.id,
+                    runTitle = run.displayTitle.orEmpty(),
+                    runNumber = run.runNumber,
+                    runCreatedAt = ""
+                )
+            ),
+            downloadedArtifacts = emptyList(),
+            unlinkedWorkflowTitle = "Unlinked",
+            runs = mapOf(run.id to run),
+        )
+
+        assertEquals(1, groups.size)
+        assertFalse(groups.single().shouldAppearInWorkflowList(run))
+    }
+
+    @Test
+    fun hidesArtifactsWhoseRunIsNoLongerAKernelBuild() {
+        val run = WorkflowRun(
+            id = 89L,
+            name = "Build ABK CLI",
+            status = "completed",
+            conclusion = "success",
+            htmlUrl = "",
+            createdAt = "",
+            updatedAt = "",
+            runNumber = 16,
+            workflowId = 1L,
+            headBranch = "dev",
+            displayTitle = "feat(ci): support custom Lineage-like kernel source builds (#233)"
+        )
+        val group = buildWorkflowGroups(
+            remoteArtifacts = listOf(
+                BuildArtifact(
+                    id = 5L,
+                    name = "None_kernel-android14-6.1",
+                    sizeInBytes = 1L,
+                    archiveDownloadUrl = "https://example.com/kernel.zip",
+                    expired = false,
+                    createdAt = "",
+                    runId = run.id,
+                    runTitle = run.displayTitle.orEmpty(),
+                    runNumber = run.runNumber,
+                    runCreatedAt = ""
+                )
+            ),
+            downloadedArtifacts = emptyList(),
+            unlinkedWorkflowTitle = "Unlinked",
+            runs = mapOf(run.id to run),
+        ).single()
+
+        assertTrue(group.hasRemoteKernelArtifact())
+        assertFalse(group.shouldAppearInWorkflowList(run))
+    }
+
+    @Test
+    fun hidesUnlinkedFilesThatOnlyLookLikeAKernel() {
+        // "kernel" sits in a bundle's name, but no run and no kernel artifact back it.
+        val group = buildWorkflowGroups(
+            remoteArtifacts = emptyList(),
+            downloadedArtifacts = listOf(
+                DownloadedArtifact(
+                    id = 6L,
+                    name = "NotKernel-tools.zip",
+                    filePath = "/tmp/tools.zip",
+                    type = ArtifactType.OTHER,
+                    sizeBytes = 1L,
+                    runId = 404L,
+                )
+            ),
+            unlinkedWorkflowTitle = "Unlinked",
+        ).single()
+
+        assertFalse(group.shouldAppearInWorkflowList(null))
+    }
+
+    @Test
+    fun keepsUnlinkedKernelPackageVisible() {
+        val group = buildWorkflowGroups(
+            remoteArtifacts = emptyList(),
+            downloadedArtifacts = listOf(
+                DownloadedArtifact(
+                    id = 7L,
+                    name = "custom-kernel.zip",
+                    filePath = "/tmp/custom-kernel.zip",
+                    type = ArtifactType.KERNEL_PACKAGE,
+                    sizeBytes = 1L,
+                    runId = 405L,
+                )
+            ),
+            unlinkedWorkflowTitle = "Unlinked",
+        ).single()
+
+        assertTrue(group.shouldAppearInWorkflowList(null))
+    }
+
+    @Test
     fun keepsSuccessfulLineageKernelRunVisibleBeforeArtifactsArrive() {
         val run = WorkflowRun(
             id = 32330451402L,

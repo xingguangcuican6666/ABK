@@ -114,16 +114,10 @@ fun BuildDestination(
                 state = state,
                 currentPatchModules = config.patchModules,
                 onBack = { childPage = null },
-                onPick = { repoUrl ->
-                    val merged = listOf(config.patchModules, repoUrl)
-                        .filter(String::isNotBlank)
-                        .flatMap { it.lineSequence() }
-                        .map(String::trim)
-                        .filter(String::isNotBlank)
-                        .distinct()
-                        .joinToString("\n")
+                // The page hands back the whole `|`-separated value already; keep picking
+                // more modules and close on back instead of after the first pick.
+                onPatchModulesChange = { merged ->
                     vm.updateBuildConfig(config.copy(patchModules = merged))
-                    childPage = null
                 },
             )
             return

@@ -167,7 +167,7 @@ private fun String.titleLooksLikeManager(): Boolean {
         ("manager" in n && "kernel" !in n && "内核" !in n)
 }
 
-private fun String.titleLooksLikeKernel(): Boolean {
+internal fun String.titleLooksLikeKernel(): Boolean {
     val n = lowercase()
     return "kernel" in n || "内核" in n
 }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
+import io.github.xingguangcuican6666.abk.ui.components.AbkAccordion
 import io.github.xingguangcuican6666.abk.ui.components.AbkBadge
 import io.github.xingguangcuican6666.abk.ui.components.AbkButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
@@ -166,14 +168,6 @@ fun FlashRunDetail(
         }
 
         result?.let { FlashResultCard(it) }
-
-        if (summary != null) {
-            AbkButton(
-                onClick = { shareParameters(context, summary) },
-                style = AbkButtonStyle.Secondary,
-                modifier = Modifier.fillMaxWidth(),
-            ) { AbkText(stringResource(R.string.flash_run_share_parameters)) }
-        }
     }
 
     candidate?.let { chosen ->
@@ -237,6 +231,10 @@ private data class FlashResult(
     val output: List<String> = emptyList(),
 )
 
+/**
+ * The run's parameters collapse by default: a flash decision needs the files and the target,
+ * the full build configuration only when someone asks for it.
+ */
 @Composable
 private fun ParameterSection(
     summary: BuildParameterSummary?,
@@ -244,26 +242,46 @@ private fun ParameterSection(
     error: String?,
     onRetry: () -> Unit,
 ) {
-    PageSection(title = stringResource(R.string.flash_run_parameters)) {
-        when {
-            summary != null -> {
-                MutedText(stringResource(R.string.flash_run_parameters_desc))
-                AbkCard {
-                    parameterRows(summary).forEach { (label, value) ->
-                        AbkKeyValue(label = label, value = value)
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    when {
+        // A parsed summary is the accordion itself: its header is the section title, so a
+        // PageSection heading above it would print the same words twice.
+        summary != null -> {
+            val rows = if (expanded) parameterRows(summary) else emptyList()
+            AbkAccordion(
+                title = stringResource(R.string.flash_run_parameters),
+                expanded = expanded,
+                onExpandedChange = { expanded = it },
+                expandedDescription = stringResource(R.string.flash_run_parameters_expanded),
+                collapsedDescription = stringResource(R.string.flash_run_parameters_collapsed),
+            ) {
+                // A restored summary can be missing newer strings; say so instead of showing
+                // an open panel with nothing in it.
+                if (rows.isEmpty()) MutedText(stringResource(R.string.flash_run_parameters_desc))
+                rows.forEach { (label, value) ->
+                    AbkKeyValue(label = label, value = value)
+                }
+                AbkButton(
+                    onClick = { shareParameters(context, summary) },
+                    style = AbkButtonStyle.Secondary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { AbkText(stringResource(R.string.flash_run_share_parameters)) }
+            }
+        }
+        else -> PageSection(title = stringResource(R.string.flash_run_parameters)) {
+            when {
+                error != null -> {
+                    MutedText(stringResource(R.string.flash_run_parameters_failed, error))
+                    AbkButton(onClick = onRetry, style = AbkButtonStyle.Soft, size = AbkSize.Small) {
+                        AbkText(stringResource(R.string.queue_retry))
                     }
                 }
+                loading -> MutedText(stringResource(R.string.flash_run_parameters_loading))
+                // A manager-only run has no kernel summary step at all; say so instead of
+                // hanging on "loading" forever.
+                else -> MutedText(stringResource(R.string.flash_run_parameters_unavailable))
             }
-            error != null -> {
-                MutedText(stringResource(R.string.flash_run_parameters_failed, error))
-                AbkButton(onClick = onRetry, style = AbkButtonStyle.Soft, size = AbkSize.Small) {
-                    AbkText(stringResource(R.string.queue_retry))
-                }
-            }
-            loading -> MutedText(stringResource(R.string.flash_run_parameters_loading))
-            // A manager-only run has no kernel summary step at all; say so instead of hanging
-            // on "loading" forever.
-            else -> MutedText(stringResource(R.string.flash_run_parameters_unavailable))
         }
     }
 }

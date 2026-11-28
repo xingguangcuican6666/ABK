@@ -1403,13 +1403,16 @@
     <string name="queue_retry">Retry</string>
     <string name="queue_open">View</string>
     <string name="queue_clear_finished">Clear finished</string>
+    <string name="queue_clear_finished_summary">%1$d finished</string>
     <string name="flash_tab_runs">Workflows</string>
-    <string name="flash_runs_desc">Finished builds are grouped by workflow; open one to see its parameters, files and flash options.</string>
+    <string name="flash_runs_desc">Kernel builds are grouped by workflow; open one to see its parameters, files and flash options.</string>
     <string name="flash_runs_empty_title">No build artifacts yet</string>
-    <string name="flash_runs_empty_desc">Once a build finishes, its artifacts appear here grouped by workflow.</string>
+    <string name="flash_runs_empty_desc">Once a kernel build finishes, its artifacts appear here grouped by workflow.</string>
     <string name="flash_run_detail_title">Run details</string>
     <string name="flash_run_parameters">Build parameters</string>
     <string name="flash_run_parameters_desc">Parsed from the workflow log of this run</string>
+    <string name="flash_run_parameters_expanded">Expanded</string>
+    <string name="flash_run_parameters_collapsed">Collapsed</string>
     <string name="flash_run_parameters_loading">Reading build parameters…</string>
     <string name="flash_run_parameters_failed">Could not parse build parameters: %1$s</string>
     <string name="flash_run_parameters_unavailable">This run has no parseable build parameters.</string>
@@ -1467,14 +1470,22 @@
     <string name="build_plans_open">Plan library</string>
     <string name="build_modules_pick">Choose from module repositories</string>
     <string name="build_module_repos_title">Module repositories</string>
-    <string name="build_module_repos_desc">Configure the repositories that provide patch modules; picking one fills patch_modules.</string>
+    <string name="build_module_repos_desc">Repositories that provide patch modules; picking a module adds its address to patch_modules.</string>
     <string name="build_module_repos_add">Add repository</string>
     <string name="build_module_repos_url">Repository URL</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
     <string name="build_module_repos_use">Use</string>
     <string name="build_module_repos_in_use">In use</string>
-    <string name="build_module_repos_empty">No module repositories configured.</string>
+    <string name="build_module_repos_empty">No module repositories yet. Add one to pick modules from it.</string>
     <string name="build_module_repos_refresh">Refresh</string>
     <string name="build_module_repos_delete">Remove repository</string>
+    <string name="build_module_repos_repositories">Repositories</string>
+    <string name="build_module_repos_modules">Modules</string>
+    <string name="build_module_repos_module_count">%1$d modules</string>
+    <string name="build_module_repos_error">Refresh failed: %1$s</string>
+    <string name="build_module_repos_no_modules">This repository has no usable modules</string>
+    <string name="build_module_repos_refresh_hint">Refresh to read the repository index again.</string>
+    <string name="build_module_repos_picked">Chosen modules</string>
+    <string name="build_module_repos_picked_hint">Edit patch_modules by hand in the wizard's Root step.</string>
 
 </resources>

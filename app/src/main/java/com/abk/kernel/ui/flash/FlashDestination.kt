@@ -227,8 +227,11 @@ private fun RunsSection(
 
 @Composable
 fun WorkflowRunRow(group: WorkflowArtifactGroup, run: WorkflowRun?, onOpen: () -> Unit) {
+    // The workflow's own name ("Android 内核构建…") says what the row is; the commit title
+    // stored as runTitle says where it came from, and is only a fallback.
+    val workflowName = run?.name?.takeIf { it.isNotBlank() } ?: group.runTitle
     AbkListItem(
-        title = if (group.runNumber > 0) "#${group.runNumber} · ${group.runTitle}" else group.runTitle,
+        title = if (group.runNumber > 0) "#${group.runNumber} · $workflowName" else workflowName,
         description = formatRunTimestamp(group.runCreatedAt),
         leading = {
             AbkIcon(
