@@ -6483,7 +6483,7 @@ internal fun parseBuildParameterSummary(
  * JSON does not carry and skips the Kotlin default on construction, so a summary stored before a
  * field existed comes back with a null in a non-null String. Read the tree and fill the defaults.
  */
-internal fun parseBuildParameterSummaries(json: String?): List<BuildParameterSummary> {
+internal fun parseStoredBuildParameterSummaries(json: String?): List<BuildParameterSummary> {
     if (json.isNullOrBlank()) return emptyList()
     return runCatching {
         val element = JsonParser.parseString(json)
