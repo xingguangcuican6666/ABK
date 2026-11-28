@@ -1409,7 +1409,7 @@
     <string name="flash_runs_empty_desc">Once a build finishes, its artifacts appear here grouped by workflow.</string>
     <string name="flash_run_detail_title">Run details</string>
     <string name="flash_run_parameters">Build parameters</string>
-    <string name="flash_run_parameters_desc">Parsed from this run's workflow log</string>
+    <string name="flash_run_parameters_desc">Parsed from the workflow log of this run</string>
     <string name="flash_run_parameters_loading">Reading build parameters…</string>
     <string name="flash_run_parameters_failed">Could not parse build parameters: %1$s</string>
     <string name="flash_run_parameters_unavailable">This run has no parseable build parameters.</string>
