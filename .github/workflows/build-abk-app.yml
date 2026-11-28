@@ -633,6 +633,7 @@ jobs:
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/mapping.txt
             app/signing/abk-manager-cert.generated.env
             LICENSE
             THIRD_PARTY_NOTICES.md
