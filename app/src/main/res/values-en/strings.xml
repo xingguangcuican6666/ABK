@@ -1486,6 +1486,6 @@
     <string name="build_module_repos_no_modules">This repository has no usable modules</string>
     <string name="build_module_repos_refresh_hint">Refresh to read the repository index again.</string>
     <string name="build_module_repos_picked">Chosen modules</string>
-    <string name="build_module_repos_picked_hint">Edit patch_modules by hand in the wizard's Root step.</string>
+    <string name="build_module_repos_picked_hint">Patch modules can also be edited by hand on the wizard\'s Root step.</string>
 
 </resources>
