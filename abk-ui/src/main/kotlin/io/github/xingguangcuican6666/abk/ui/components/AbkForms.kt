@@ -10,10 +10,13 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +57,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcon
@@ -375,7 +380,9 @@ public fun AbkSegmented(
     require(options.map { it.id }.distinct().size == options.size) { "Option IDs must be unique" }
     require(options.size in 2..4) { "Use tabs or select for more than four options" }
     Surface(modifier, shape = AbkShapes.Pill, color = AbkTheme.colors.sunken, border = BorderStroke(1.dp, AbkTheme.colors.line)) {
-        Row(Modifier.padding(4.dp).selectableGroup()) {
+        // The row takes the tallest label, and every pill stretches to it, so a
+        // wrapping option never leaves its neighbours looking short.
+        Row(Modifier.padding(4.dp).height(IntrinsicSize.Min).selectableGroup()) {
             options.forEach { option ->
                 val selected = option.id == selectedId
                 // The pill and the label cross-fade into the selected state, the way the web
@@ -391,12 +398,18 @@ public fun AbkSegmented(
                     animationSpec = abkTween(AbkMotion.Fast, AbkMotion.EaseOut),
                     label = "abkSegmentedLabel",
                 )
-                Surface(Modifier.weight(1f), shape = AbkShapes.Pill, color = fill) {
-                    Box(Modifier.defaultMinSize(minHeight = 48.dp)
+                Surface(Modifier.weight(1f).fillMaxHeight(), shape = AbkShapes.Pill, color = fill) {
+                    Box(Modifier.fillMaxHeight().defaultMinSize(minHeight = 48.dp)
                         .selectable(selected, enabled = option.enabled, role = Role.RadioButton) { onSelect(option.id) }
                         .padding(horizontal = 8.dp, vertical = if (size == AbkSize.Small) 6.dp else 10.dp), contentAlignment = Alignment.Center) {
-                        Text(option.label, style = if (size == AbkSize.Small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                            color = label)
+                        Text(
+                            option.label,
+                            style = if (size == AbkSize.Small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                            color = label,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }

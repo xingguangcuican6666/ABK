@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The provider is not exported and only grants the exact URIs handed to a chooser, so the
+     broad roots below expose nothing on their own; they exist because downloaded artifacts
+     land in the shared Download folder and in the app's own files directory. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path
         name="cache"
+        path="." />
+    <files-path
+        name="files"
+        path="." />
+    <external-path
+        name="external"
         path="." />
 </paths>

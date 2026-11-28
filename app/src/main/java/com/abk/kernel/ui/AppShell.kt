@@ -25,9 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,6 @@ import com.abk.kernel.R
 import com.abk.kernel.ui.build.BuildDestination
 import com.abk.kernel.ui.flash.FlashDestination
 import com.abk.kernel.ui.home.StatusDestination
-import com.abk.kernel.ui.modules.ModulesDestination
 import com.abk.kernel.ui.settings.SettingsDestination
 import com.abk.kernel.utils.findActivity
 import com.abk.kernel.viewmodel.MainViewModel
@@ -56,14 +57,13 @@ enum class AbkDestination(val labelRes: Int, val icon: ImageVector) {
     Status(R.string.nav_status, AbkIcons.Home),
     Build(R.string.nav_build, AbkIcons.Build),
     Flash(R.string.nav_flash, AbkIcons.Upload),
-    Modules(R.string.nav_modules, AbkIcons.Modules),
     Settings(R.string.nav_settings, AbkIcons.Settings),
 }
 
 private const val EXIT_BACK_INTERVAL_MS = 2_000L
 
 /**
- * The application shell: a single background, five equal-weight destinations,
+ * The application shell: a single background, four equal-weight destinations,
  * a snackbar host driven by the view model's message/error fields, and a
  * second-press-to-exit back handler for top-level pages.
  *
@@ -82,16 +82,31 @@ fun AppShell(
     onModuleInstallUriConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var selected by rememberSaveable { mutableStateOf(AbkDestination.Status) }
     var childPageVisible by rememberSaveable { mutableStateOf(false) }
+    // Entry rows and queue links open a child page on another destination; the request is
+    // handed down once and cleared by the page that consumed it.
+    var flashRunRequest by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Which flash tab the overview asked for; reset when another destination is picked, so the
+    // page keeps whatever tab the user last chose unless they arrived through an entry row.
+    var flashTabRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    var buildPlansRequested by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.markMainUiEntered() }
 
-    LaunchedEffect(selected) { childPageVisible = false }
+    LaunchedEffect(selected) {
+        childPageVisible = false
+        if (selected != AbkDestination.Flash) flashTabRequest = null
+    }
 
     LaunchedEffect(pendingModuleInstallUri) {
+        // There is no separate module page any more: a shared module zip belongs to the
+        // build wizard's Root step, where module repositories are configured.
         if (!pendingModuleInstallUri.isNullOrBlank()) {
-            selected = AbkDestination.Modules
+            selected = AbkDestination.Build
+            vm.showSnackbar(context.getString(R.string.modules_pending_zip))
+            onModuleInstallUriConsumed()
         }
     }
 
@@ -182,22 +197,38 @@ fun AppShell(
                         vm = vm,
                         state = state,
                         onChildPageVisibleChange = { childPageVisible = it },
+                        onOpenFlashRuns = {
+                            flashTabRequest = "runs"
+                            selected = AbkDestination.Flash
+                        },
+                        onOpenFlashRun = { runId ->
+                            flashRunRequest = runId
+                            selected = AbkDestination.Flash
+                        },
+                        onOpenBuildPlans = {
+                            buildPlansRequested = true
+                            selected = AbkDestination.Build
+                        },
                     )
                     AbkDestination.Build -> BuildDestination(
                         vm = vm,
                         state = state,
                         onChildPageVisibleChange = { childPageVisible = it },
+                        openPlansRequest = buildPlansRequested,
+                        onOpenPlansRequestConsumed = { buildPlansRequested = false },
+                        onCopyText = { text, messageRes ->
+                            clipboard.setText(AnnotatedString(text))
+                            vm.showSnackbar(context.getString(messageRes))
+                        },
                     )
                     AbkDestination.Flash -> FlashDestination(
                         vm = vm,
                         state = state,
                         onChildPageVisibleChange = { childPageVisible = it },
-                    )
-                    AbkDestination.Modules -> ModulesDestination(
-                        vm = vm,
-                        state = state,
-                        pendingModuleInstallUri = pendingModuleInstallUri,
-                        onPendingModuleInstallUriConsumed = onModuleInstallUriConsumed,
+                        tabRequest = flashTabRequest,
+                        onTabRequestConsumed = { flashTabRequest = null },
+                        openRunRequest = flashRunRequest,
+                        onOpenRunRequestConsumed = { flashRunRequest = null },
                     )
                     AbkDestination.Settings -> SettingsDestination(
                         vm = vm,

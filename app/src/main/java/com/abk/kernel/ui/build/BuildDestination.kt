@@ -27,14 +27,8 @@ import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
 import com.abk.kernel.data.model.SOURCE_ACCESS_PUBLIC
-import com.abk.kernel.data.model.WorkflowRun
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
-import com.abk.kernel.ui.common.PageSection
-import com.abk.kernel.ui.common.StatusBadge
-import com.abk.kernel.ui.common.formatRunTimestamp
-import com.abk.kernel.ui.common.statusLabel
-import com.abk.kernel.ui.common.tone
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import io.github.xingguangcuican6666.abk.ui.components.AbkAlert
@@ -43,8 +37,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
-import io.github.xingguangcuican6666.abk.ui.components.AbkList
-import io.github.xingguangcuican6666.abk.ui.components.AbkListItem
+import io.github.xingguangcuican6666.abk.ui.components.AbkIconButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkOption
 import io.github.xingguangcuican6666.abk.ui.components.AbkSegmented
 import io.github.xingguangcuican6666.abk.ui.components.AbkSelect
@@ -52,8 +45,10 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSettingSwitch
 import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkStep
 import io.github.xingguangcuican6666.abk.ui.components.AbkSteps
+import io.github.xingguangcuican6666.abk.ui.components.AbkStepsMode
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
 import io.github.xingguangcuican6666.abk.ui.components.AbkTextField
+import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
 import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 
@@ -68,9 +63,13 @@ fun BuildDestination(
     vm: MainViewModel,
     state: MainUiState,
     onChildPageVisibleChange: (Boolean) -> Unit,
+    openPlansRequest: Boolean = false,
+    onOpenPlansRequestConsumed: () -> Unit = {},
+    onCopyText: (String, Int) -> Unit = { _, _ -> },
 ) {
     val config = state.buildConfig
     var stepIndex by rememberSaveable { mutableIntStateOf(0) }
+    var childPage by rememberSaveable { mutableStateOf<BuildChildPage?>(null) }
     var submitting by rememberSaveable { mutableStateOf(false) }
     // The dispatch has no completion callback: stop the spinner once a run starts or an error arrives.
     LaunchedEffect(state.kernelBuildStatus, state.managerBuildStatus, state.error) {
@@ -87,10 +86,50 @@ fun BuildDestination(
     val step = BuildWizardSteps[stepIndex.coerceIn(0, BuildWizardSteps.lastIndex)]
     val lastStep = step == BuildWizardStep.Review
 
-    // A system back press walks the wizard backwards; only the first step hands the
-    // gesture back to the shell, which is when the bottom bar may reappear.
-    BackHandler(enabled = stepIndex > 0) { stepIndex -= 1 }
-    LaunchedEffect(stepIndex) { onChildPageVisibleChange(stepIndex > 0) }
+    LaunchedEffect(openPlansRequest) {
+        if (openPlansRequest) {
+            childPage = BuildChildPage.Plans
+            onOpenPlansRequestConsumed()
+        }
+    }
+    // A system back press leaves a child page first, then walks the wizard backwards; only
+    // the first step without a child hands the gesture back to the shell.
+    BackHandler(enabled = childPage != null) { childPage = null }
+    BackHandler(enabled = childPage == null && stepIndex > 0) { stepIndex -= 1 }
+    LaunchedEffect(childPage, stepIndex) { onChildPageVisibleChange(childPage != null || stepIndex > 0) }
+
+    when (childPage) {
+        BuildChildPage.Plans -> {
+            BuildPlansPage(
+                vm = vm,
+                state = state,
+                onBack = { childPage = null },
+                onCopyCode = { code -> onCopyText(code, R.string.build_plan_share_copied) },
+            )
+            return
+        }
+        BuildChildPage.ModuleRepos -> {
+            ModuleReposPage(
+                vm = vm,
+                state = state,
+                currentPatchModules = config.patchModules,
+                onBack = { childPage = null },
+                onPick = { repoUrl ->
+                    val merged = listOf(config.patchModules, repoUrl)
+                        .filter(String::isNotBlank)
+                        .flatMap { it.lineSequence() }
+                        .map(String::trim)
+                        .filter(String::isNotBlank)
+                        .distinct()
+                        .joinToString("\n")
+                    vm.updateBuildConfig(config.copy(patchModules = merged))
+                    childPage = null
+                },
+            )
+            return
+        }
+        null -> Unit
+    }
 
     fun goTo(index: Int) {
         stepIndex = index.coerceIn(0, BuildWizardSteps.lastIndex)
@@ -102,6 +141,14 @@ fun BuildDestination(
             if (config.buildTarget == BUILD_TARGET_ONEPLUS) R.string.build_oneplus_hero_desc
             else R.string.build_hero_desc
         ),
+        topBarActions = {
+            AbkIconButton(
+                icon = AbkIcons.Controls,
+                contentDescription = stringResource(R.string.build_plans_open),
+                onClick = { childPage = BuildChildPage.Plans },
+                size = AbkSize.Small,
+            )
+        },
     ) {
         if (!state.isLoggedIn) {
             AbkAlert(
@@ -135,6 +182,7 @@ fun BuildDestination(
                 AbkStep(title = stringResource(wizardStep.titleRes()), state = states[index])
             },
             modifier = Modifier.fillMaxWidth(),
+            mode = AbkStepsMode.Compact,
             completeDescription = stringResource(R.string.build_wizard_step_complete),
             currentDescription = stringResource(R.string.build_wizard_step_current),
             pendingDescription = stringResource(R.string.build_wizard_step_pending),
@@ -157,6 +205,7 @@ fun BuildDestination(
             BuildWizardStep.Root -> RootStep(
                 config = config,
                 onChange = vm::updateBuildConfig,
+                onOpenModuleRepos = { childPage = BuildChildPage.ModuleRepos },
             )
             BuildWizardStep.Review -> ReviewStep(
                 config = config,
@@ -205,20 +254,6 @@ fun BuildDestination(
             MutedText(
                 stringResource(R.string.build_queue_summary, state.buildQueue.size, state.buildQueue.count { it.status == BuildQueueItemStatus.PENDING })
             )
-        }
-
-        PageSection(title = stringResource(R.string.status_workflows_title)) {
-            val runs = state.recentRuns
-            if (runs.isEmpty()) {
-                MutedText(stringResource(R.string.status_workflow_empty))
-            } else {
-                AbkList {
-                    runs.forEachIndexed { index, run ->
-                        if (index > 0) AbkDivider()
-                        WorkflowRow(run)
-                    }
-                }
-            }
         }
     }
 }
@@ -487,8 +522,7 @@ private fun FeaturesStep(config: KernelBuildConfig, onChange: (KernelBuildConfig
                 onCheckedChange = { onChange(config.copy(useRekernel = it)) },
             )
             AbkDivider()
-            AbkHeading(stringResource(R.string.build_virtualization_support))
-            // 6.12 / 6.18 只有开关两档；6.1 及更早才有 678/123/345 补丁栈。
+            // 6.12 / 6.18 只有开关两档；6.1 及更早才有 678/123/345 补丁栈，用下拉而不是分段。
             val virtualizationOptions = KernelSupport.virtualizationSupportOptions(config.kernelVersion)
             if (virtualizationOptions.size <= 2) {
                 AbkSettingSwitch(
@@ -500,15 +534,11 @@ private fun FeaturesStep(config: KernelBuildConfig, onChange: (KernelBuildConfig
                     },
                 )
             } else {
-                AbkSegmented(
-                    options = listOf(
-                        AbkOption("off", stringResource(R.string.build_virtualization_off)),
-                        AbkOption("678", stringResource(R.string.build_virtualization_slot_678)),
-                        AbkOption("123", stringResource(R.string.build_virtualization_slot_123)),
-                        AbkOption("345", stringResource(R.string.build_virtualization_slot_345)),
-                    ),
+                AbkSelect(
+                    options = virtualizationOptions.map { AbkOption(it, virtualizationLabel(it)) },
                     selectedId = config.virtualizationSupport,
                     onSelect = { onChange(config.copy(virtualizationSupport = it)) },
+                    label = stringResource(R.string.build_virtualization_support),
                 )
             }
         }
@@ -516,7 +546,11 @@ private fun FeaturesStep(config: KernelBuildConfig, onChange: (KernelBuildConfig
 }
 
 @Composable
-private fun RootStep(config: KernelBuildConfig, onChange: (KernelBuildConfig) -> Unit) {
+private fun RootStep(
+    config: KernelBuildConfig,
+    onChange: (KernelBuildConfig) -> Unit,
+    onOpenModuleRepos: () -> Unit,
+) {
     val isNone = config.kernelsuVariant == KSU_VARIANT_NONE
     AbkCard {
         AbkHeading(stringResource(R.string.build_section_root))
@@ -561,6 +595,12 @@ private fun RootStep(config: KernelBuildConfig, onChange: (KernelBuildConfig) ->
                 singleLine = false,
                 minLines = 2,
             )
+            // The catalogue is a convenience: typing the URL by hand stays the primary path.
+            AbkButton(
+                onClick = onOpenModuleRepos,
+                style = AbkButtonStyle.Soft,
+                size = AbkSize.Small,
+            ) { AbkText(stringResource(R.string.build_modules_pick)) }
         }
     }
 }
@@ -635,15 +675,6 @@ private fun buildWorkflowName(config: KernelBuildConfig): String = when (config.
     else -> "kernel-custom.yml"
 }
 
-@Composable
-private fun WorkflowRow(run: WorkflowRun) {
-    AbkListItem(
-        title = "#${run.runNumber} · ${run.displayTitle ?: run.name ?: "-"}",
-        description = formatRunTimestamp(run.createdAt),
-        trailing = { StatusBadge(run.tone(), run.statusLabel()) },
-    )
-}
-
 /** One-line description of the kernel the current config will build. */
 @Composable
 private fun buildTargetSummary(config: KernelBuildConfig): String = when (config.buildTarget) {
@@ -659,3 +690,6 @@ private fun buildTargetSummary(config: KernelBuildConfig): String = when (config
     )
     else -> stringResource(R.string.build_kernel_line, config.androidVersion, config.kernelVersion, config.subLevel)
 }
+
+/** Child pages the build wizard owns; the shell hides the bottom bar while either is open. */
+private enum class BuildChildPage { Plans, ModuleRepos }

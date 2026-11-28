@@ -1,5 +1,7 @@
 package com.abk.kernel.ui.home
 
+import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,15 +14,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.abk.kernel.ui.common.formatEpochTimestamp
 import com.abk.kernel.R
+import com.abk.kernel.data.model.BuildQueueItem
+import com.abk.kernel.data.model.BuildQueueItemStatus
 import com.abk.kernel.data.model.BuildStatus
-import com.abk.kernel.data.model.WorkflowRun
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.ui.common.PageSection
 import com.abk.kernel.ui.common.StatusBadge
 import com.abk.kernel.ui.common.formatRunTimestamp
-import com.abk.kernel.ui.common.statusLabel
 import com.abk.kernel.ui.common.tone
 import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.viewmodel.MainUiState
@@ -40,20 +43,26 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcon
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
+import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 
 private val ListRowInset = 20.dp
 
 /**
- * 状态：仓库同步、进行中的构建进度、最近构建记录。
- * Read-only summary; the only actions refresh data or ask for Root.
+ * 概览：设备一行摘要、当前构建进度、派发队列，以及通往构建记录与构建方案的入口。
+ *
+ * The record list itself lives on the flash page, grouped by workflow; this page answers
+ * "what is this device doing right now" and "where do I go next", nothing more.
  */
 @Composable
 fun StatusDestination(
     vm: MainViewModel,
     state: MainUiState,
     onChildPageVisibleChange: (Boolean) -> Unit,
+    onOpenFlashRuns: () -> Unit,
+    onOpenFlashRun: (Long) -> Unit,
+    onOpenBuildPlans: () -> Unit,
 ) {
     LaunchedEffect(Unit) {
         onChildPageVisibleChange(false)
@@ -64,7 +73,6 @@ fun StatusDestination(
 
     AbkPage(
         title = stringResource(R.string.status_title),
-        // The badge already names the Root state, so the headline carries no second sentence.
         heroActions = {
             StatusBadge(
                 tone = if (state.rootGranted) AbkTone.Success else AbkTone.Warning,
@@ -100,79 +108,219 @@ fun StatusDestination(
             )
         }
 
-        // The repository line: where builds are dispatched from and whether it has drifted.
-        AbkCard {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AbkText(
-                        stringResource(R.string.status_fork),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AbkTheme.colors.inkMuted,
-                    )
-                    AbkText(
-                        state.forkRepo?.name ?: stringResource(R.string.status_no_fork),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                if (state.forkRepo != null) {
-                    if (state.behindBy > 0) {
-                        StatusBadge(AbkTone.Warning, stringResource(R.string.status_fork_behind, state.behindBy))
-                    } else {
-                        StatusBadge(AbkTone.Success, stringResource(R.string.status_synced))
-                    }
-                }
-            }
-            // The running kernel is the one fact this page should always show; the manager
-            // version and the app version live in Settings, where they belong.
-            MutedText(kernelVersion)
-        }
+        OverviewSummary(
+            state = state,
+            kernelVersion = kernelVersion,
+        )
 
         BuildProgressCard(state, vm)
 
-        PageSection(title = stringResource(R.string.status_recent_runs_title)) {
-            val runs = state.recentRuns
-            if (runs.isEmpty()) {
-                AbkEmptyState(
-                    title = stringResource(R.string.status_no_build),
-                    description = stringResource(R.string.status_recent_empty_desc),
-                    icon = AbkIcons.Build,
+        QueueCard(
+            state = state,
+            onOpenRun = onOpenFlashRun,
+            onRemove = vm::removeBuildQueueItem,
+            onRetry = vm::retryBuildQueueItem,
+            onClearFinished = vm::clearCompletedBuildQueueItems,
+        )
+
+        PageSection(title = stringResource(R.string.status_overview_summary)) {
+            AbkList {
+                AbkListItem(
+                    title = stringResource(R.string.status_overview_entry_runs),
+                    description = if (state.recentRuns.isEmpty()) {
+                        stringResource(R.string.status_overview_entry_runs_desc)
+                    } else {
+                        stringResource(R.string.status_entry_desc, state.recentRuns.size)
+                    },
+                    leading = { AbkIconFor(AbkIcons.Build) },
+                    onClick = onOpenFlashRuns,
                 )
+                AbkDivider(Modifier.padding(horizontal = ListRowInset))
+                AbkListItem(
+                    title = stringResource(R.string.status_overview_entry_plans),
+                    description = if (state.buildPlans.isEmpty()) {
+                        stringResource(R.string.status_overview_entry_plans_desc)
+                    } else {
+                        stringResource(R.string.status_entry_plans_desc, state.buildPlans.size)
+                    },
+                    leading = { AbkIconFor(AbkIcons.Controls) },
+                    onClick = onOpenBuildPlans,
+                )
+            }
+        }
+    }
+}
+
+/** Device, Root and kernel on one card: the facts that never change between builds. */
+@Composable
+private fun OverviewSummary(state: MainUiState, kernelVersion: String) {
+    val device = remember {
+        listOf(Build.MANUFACTURER, Build.MODEL)
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinctBy(String::lowercase)
+            .joinToString(" ")
+    }
+    AbkCard {
+        AbkHeading(stringResource(R.string.status_overview_summary))
+        KeyValueRow(stringResource(R.string.status_overview_device), device.ifBlank { "-" })
+        KeyValueRow(
+            label = stringResource(R.string.status_overview_root),
+            value = stringResource(
+                if (state.rootGranted) R.string.status_root_authorized else R.string.status_root_unauthorized
+            ),
+        )
+        KeyValueRow(stringResource(R.string.status_overview_kernel), kernelVersion)
+        KeyValueRow(
+            label = stringResource(R.string.status_overview_fork),
+            value = state.forkRepo?.name ?: stringResource(R.string.status_no_fork),
+        )
+        if (state.forkRepo != null) {
+            if (state.behindBy > 0) {
+                StatusBadge(AbkTone.Warning, stringResource(R.string.status_fork_behind, state.behindBy))
             } else {
-                AbkList {
-                    runs.take(5).forEachIndexed { index, run ->
-                        if (index > 0) AbkDivider(Modifier.padding(horizontal = ListRowInset))
-                        AbkListItem(
-                            title = "#${run.runNumber} · ${run.displayTitle ?: run.name ?: "-"}",
-                            description = formatRunTimestamp(run.createdAt),
-                            leading = {
-                                AbkIcon(
-                                    imageVector = AbkIcons.Dot,
-                                    contentDescription = null,
-                                    tint = AbkTheme.colors.status(run.tone()).color,
-                                )
-                            },
-                            trailing = { RunTrailing(run) { vm.cancelWorkflowRun(run.id) } },
+                StatusBadge(AbkTone.Success, stringResource(R.string.status_synced))
+            }
+        }
+        if (state.isDownloading) {
+            StatusBadge(AbkTone.Info, stringResource(R.string.status_overview_downloading, state.downloadProgress.size))
+        }
+    }
+}
+
+@Composable
+private fun KeyValueRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Md)) {
+        AbkText(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = AbkTheme.colors.inkMuted,
+        )
+        AbkText(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AbkIconFor(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    AbkIcon(imageVector = icon, contentDescription = null, tint = AbkTheme.colors.inkMuted)
+}
+
+/**
+ * The sequential dispatch queue: which configurations are waiting, which is being sent,
+ * and which ended without reaching a run. The head of the card clears finished rows.
+ */
+@Composable
+private fun QueueCard(
+    state: MainUiState,
+    onOpenRun: (Long) -> Unit,
+    onRemove: (String) -> Unit,
+    onRetry: (String) -> Unit,
+    onClearFinished: () -> Unit,
+) {
+    val queue = state.buildQueue
+    val finished = queue.count { it.status.isFinished() }
+    PageSection(title = stringResource(R.string.queue_title)) {
+        MutedText(stringResource(R.string.queue_desc))
+        if (queue.isEmpty()) {
+            AbkEmptyState(
+                title = stringResource(R.string.queue_empty_title),
+                description = stringResource(R.string.queue_empty_desc),
+                icon = AbkIcons.Pending,
+            )
+            return@PageSection
+        }
+        AbkCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    if (state.buildQueueProcessing) {
+                        AbkText(
+                            stringResource(R.string.queue_processing),
+                            color = AbkTheme.colors.accent.color,
+                            style = MaterialTheme.typography.titleSmall,
                         )
                     }
                 }
+                if (finished > 0) {
+                    AbkButton(
+                        onClick = onClearFinished,
+                        style = AbkButtonStyle.Ghost,
+                        size = AbkSize.Small,
+                    ) { AbkText(stringResource(R.string.queue_clear_finished)) }
+                }
+            }
+            queue.forEachIndexed { index, item ->
+                if (index > 0) AbkDivider()
+                QueueRow(
+                    item = item,
+                    onOpenRun = onOpenRun,
+                    onRemove = onRemove,
+                    onRetry = onRetry,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun RunTrailing(run: WorkflowRun, onCancel: () -> Unit) {
-    val active = run.status in setOf("queued", "waiting", "requested", "pending", "in_progress")
-    if (active) {
-        AbkIconButton(
-            icon = AbkIcons.Close,
-            contentDescription = stringResource(R.string.status_cancel),
-            onClick = onCancel,
-            size = AbkSize.Small,
-        )
-    } else {
-        StatusBadge(run.tone(), run.statusLabel())
+private fun QueueRow(
+    item: BuildQueueItem,
+    onOpenRun: (Long) -> Unit,
+    onRemove: (String) -> Unit,
+    onRetry: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AbkText(item.name.ifBlank { item.id }, style = MaterialTheme.typography.bodyMedium)
+            MutedText(
+                if (item.runNumber > 0) stringResource(R.string.status_view_details, item.runNumber)
+                else formatEpochTimestamp(item.createdAt)
+            )
+            item.error?.takeIf { item.status == BuildQueueItemStatus.FAILED }?.let { error ->
+                AbkText(error, style = MaterialTheme.typography.bodySmall, color = AbkTheme.colors.status(AbkTone.Danger).color)
+            }
+        }
+        StatusBadge(queueTone(item.status), queueLabel(item.status))
+        when {
+            item.status.isFinished() && item.runId > 0L -> AbkIconButton(
+                icon = AbkIcons.Forward,
+                contentDescription = stringResource(R.string.queue_open),
+                onClick = { onOpenRun(item.runId) },
+                size = AbkSize.Small,
+            )
+            item.status == BuildQueueItemStatus.FAILED -> AbkIconButton(
+                icon = AbkIcons.Refresh,
+                contentDescription = stringResource(R.string.queue_retry),
+                onClick = { onRetry(item.id) },
+                size = AbkSize.Small,
+            )
+            item.status == BuildQueueItemStatus.PENDING -> AbkIconButton(
+                icon = AbkIcons.Trash,
+                contentDescription = stringResource(R.string.queue_remove),
+                onClick = { onRemove(item.id) },
+                size = AbkSize.Small,
+            )
+        }
     }
+}
+
+private fun BuildQueueItemStatus.isFinished(): Boolean =
+    this == BuildQueueItemStatus.DONE || this == BuildQueueItemStatus.FAILED || this == BuildQueueItemStatus.CANCELLED
+
+@Composable
+private fun queueLabel(status: BuildQueueItemStatus): String = when (status) {
+    BuildQueueItemStatus.PENDING -> stringResource(R.string.status_queued)
+    BuildQueueItemStatus.DISPATCHING, BuildQueueItemStatus.RUNNING -> stringResource(R.string.status_in_progress)
+    BuildQueueItemStatus.DONE -> stringResource(R.string.status_success)
+    BuildQueueItemStatus.FAILED -> stringResource(R.string.status_failure)
+    BuildQueueItemStatus.CANCELLED -> stringResource(R.string.status_cancelled_label)
+}
+
+private fun queueTone(status: BuildQueueItemStatus): AbkTone = when (status) {
+    BuildQueueItemStatus.PENDING, BuildQueueItemStatus.CANCELLED -> AbkTone.Neutral
+    BuildQueueItemStatus.DISPATCHING, BuildQueueItemStatus.RUNNING -> AbkTone.Accent
+    BuildQueueItemStatus.DONE -> AbkTone.Success
+    BuildQueueItemStatus.FAILED -> AbkTone.Danger
 }
 
 @Composable

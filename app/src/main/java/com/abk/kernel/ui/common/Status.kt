@@ -55,6 +55,14 @@ fun formatRunTimestamp(iso: String?): String {
     }.getOrDefault(iso)
 }
 
+/** Epoch millis → local "MM-dd HH:mm"; "—" when the item never got a timestamp. */
+fun formatEpochTimestamp(epochMillis: Long): String {
+    if (epochMillis <= 0L) return "—"
+    return DateTimeFormatter.ofPattern("MM-dd HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(epochMillis))
+}
+
 @Composable
 fun MutedText(text: String, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
     AbkText(text, modifier, MaterialTheme.typography.bodySmall, AbkTheme.colors.inkMuted)

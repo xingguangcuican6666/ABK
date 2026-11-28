@@ -1,5 +1,6 @@
 package com.abk.kernel.ui.common
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,8 +18,11 @@ import androidx.compose.ui.unit.dp
 import com.abk.kernel.R
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkHero
+import io.github.xingguangcuican6666.abk.ui.components.AbkIconButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkScaffold
+import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkTopBar
+import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
 import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 
 /** Horizontal page gutter shared by every destination. */
@@ -47,15 +51,33 @@ fun AbkPage(
     description: String? = null,
     heroActions: (@Composable () -> Unit)? = null,
     topBarActions: @Composable RowScope.() -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    backTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val backLabel = stringResource(R.string.back)
+    if (onBack != null) {
+        // A child page owns the whole width of the screen, so the gesture means "leave this
+        // page", never "leave the app": the shell's back handler stays off while one is open.
+        BackHandler(enabled = true, onBack = onBack)
+    }
     AbkScaffold(
         modifier = modifier,
         topBar = {
             AbkTopBar(
-                title = stringResource(R.string.app_name),
+                title = backTitle ?: stringResource(R.string.app_name),
                 scrolled = scrollState.value > 0,
+                navigationIcon = if (onBack != null) {
+                    {
+                        AbkIconButton(
+                            icon = AbkIcons.Back,
+                            contentDescription = backLabel,
+                            onClick = onBack,
+                            size = AbkSize.Small,
+                        )
+                    }
+                } else null,
                 actions = topBarActions,
             )
         },
