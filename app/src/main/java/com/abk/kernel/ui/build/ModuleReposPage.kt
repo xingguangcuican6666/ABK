@@ -276,11 +276,13 @@ private fun ExternalModulesSection(
                     .map { CustomExternalModuleStage.normalize(it.stage) }
                     .distinct()
                 val moduleName = nameByRepoUrl[module.url.trim().lowercase()].orEmpty().ifBlank { module.url }
+                // Resolved here, in composable scope: the join happens outside it.
+                val stageNames = selectedStages.map { stageLabel(it) }
                 ExternalModuleRow(
                     // Without the stage suffix a module enabled for both stages reads as two
                     // identical rows.
-                    name = if (selectedStages.size > 1) {
-                        "${moduleName} · ${selectedStages.joinToString(" + ") { stageLabel(it) }}"
+                    name = if (stageNames.size > 1) {
+                        "$moduleName · ${stageNames.joinToString(" + ")}"
                     } else {
                         moduleName
                     },
