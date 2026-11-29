@@ -336,6 +336,8 @@ private fun ExternalModulesSection(
         }
         .groupBy { it.groupRepoUrl.trim().lowercase() }
 
+    val stageLabels = rememberStageLabels()
+
     PageSection(title = stringResource(R.string.build_module_external_section)) {
         if (plain.isEmpty() && sets.isEmpty()) {
             AbkCard { MutedText(stringResource(R.string.build_module_external_empty)) }
@@ -356,7 +358,7 @@ private fun ExternalModulesSection(
                 val stageSummary = if (selectedStages.isEmpty()) {
                     stringResource(R.string.build_module_stage_none)
                 } else {
-                    stageNames(selectedStages)
+                    stageNames(selectedStages, stageLabels)
                 }
                 ExternalModuleRow(
                     name = nameByRepoUrl[module.url.trim().lowercase()].orEmpty().ifBlank { module.url },
@@ -383,7 +385,7 @@ private fun ExternalModulesSection(
                                     vm.setCustomExternalModuleStages(module.url, selectedStages - stage)
                                 }
                             },
-                            label = stageLabel(stage),
+                            label = stageName(stage, stageLabels),
                             enabled = stage in selectedStages || selectedStages.isNotEmpty(),
                         )
                     }
@@ -414,7 +416,7 @@ private fun ExternalModulesSection(
                         .groupBy({ it.first }, { it.second })
                         .forEach { (childName, stages) ->
                             AbkText(
-                                "$childName · ${stageNames(stages)}",
+                                "$childName · ${stageNames(stages, stageLabels)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AbkTheme.colors.inkSoft,
                             )
@@ -424,10 +426,6 @@ private fun ExternalModulesSection(
         }
     }
 }
-
-@Composable
-private fun stageNames(stages: Collection<String>): String =
-    stages.distinct().sorted().joinToString(" · ") { stageLabel(it) }
 
 /**
  * One chosen module (or module set): name, one line of state, and the row's actions.
@@ -508,11 +506,21 @@ private fun OneLineText(text: String, color: androidx.compose.ui.graphics.Color,
     )
 }
 
+/**
+ * Stage labels are resolved once, in composable scope, and passed down as a map: the rows build
+ * their summary strings inside `joinToString`/`groupBy` lambdas, which cannot call a composable.
+ */
 @Composable
-private fun stageLabel(stage: String): String = when (CustomExternalModuleStage.normalize(stage)) {
-    CustomExternalModuleStage.BEFORE_BUILD -> stringResource(R.string.build_module_stage_before_build)
-    else -> stringResource(R.string.build_module_stage_after_patch)
-}
+private fun rememberStageLabels(): Map<String, String> = mapOf(
+    CustomExternalModuleStage.AFTER_PATCH to stringResource(R.string.build_module_stage_after_patch),
+    CustomExternalModuleStage.BEFORE_BUILD to stringResource(R.string.build_module_stage_before_build),
+)
+
+private fun stageName(stage: String, labels: Map<String, String>): String =
+    labels[CustomExternalModuleStage.normalize(stage)] ?: labels[CustomExternalModuleStage.AFTER_PATCH].orEmpty()
+
+private fun stageNames(stages: Collection<String>, labels: Map<String, String>): String =
+    stages.distinct().sorted().joinToString(" · ") { stageName(it, labels) }
 
 // --- 仓库列表与详情 -------------------------------------------------------------------------
 
@@ -862,12 +870,14 @@ private fun ModuleSetSelectionPage(
                 icon = AbkIcons.Modules,
             )
             else -> {
+                val stageLabels = rememberStageLabels()
                 PageSection(title = stringResource(R.string.build_module_set_children_title)) {
                     MutedText(stringResource(R.string.build_module_set_selected, selection.size))
                     AbkList {
                         loaded.children.forEach { child ->
                             ModuleSetChildRow(
                                 child = child,
+                                stageLabels = stageLabels,
                                 stages = selection[child.id.trim().lowercase()],
                                 expanded = expandedChild == child.id,
                                 onExpand = { expandedChild = if (expandedChild == child.id) null else child.id },
@@ -920,6 +930,7 @@ private fun ModuleSetSelectionPage(
 @Composable
 private fun ModuleSetChildRow(
     child: ModuleSetChildMetadata,
+    stageLabels: Map<String, String>,
     stages: Set<String>?,
     expanded: Boolean,
     onExpand: () -> Unit,
@@ -938,7 +949,7 @@ private fun ModuleSetChildRow(
             state = if (included) ToggleableState.On else ToggleableState.Off,
             onClick = { onToggle(!included) },
             label = name,
-            description = if (included) stageNames(stages.orEmpty()) else null,
+            description = if (included) stageNames(stages.orEmpty(), stageLabels) else null,
         )
         child.description.takeIf { it.isNotBlank() }?.let { description ->
             if (expanded) {
@@ -962,7 +973,7 @@ private fun ModuleSetChildRow(
                 AbkSwitch(
                     checked = stage in stages.orEmpty(),
                     onCheckedChange = { checked -> onStageToggle(stage, checked) },
-                    label = stageLabel(stage),
+                    label = stageName(stage, stageLabels),
                     enabled = stage in stages.orEmpty() || stages.orEmpty().isNotEmpty(),
                 )
             }
