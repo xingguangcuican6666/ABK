@@ -103,8 +103,7 @@ fun ModuleReposPage(
 
     // Editing an entry already in the configuration reopens the same dialog rather than a second
     // one: stage edits, module-set child edits and catalogue adds all land in `custom_external_modules`.
-    val editingModuleStages = remember(mutableStateOf<CustomExternalModule?>(null))
-    var editingGroup by editingModuleStages
+    var editingGroup by remember { mutableStateOf<EditedModuleGroup?>(null) }
 
     fun toastAdded() {
         Toast.makeText(context, context.getString(R.string.module_repo_added_to_build), Toast.LENGTH_SHORT).show()
