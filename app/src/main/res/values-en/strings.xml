@@ -151,6 +151,7 @@
     <string name="build_plan_deleted">Plan deleted</string>
     <string name="build_select_injection_stage">Select injection stage</string>
     <string name="build_edit_injection_stage">Edit injection stage</string>
+    <string name="build_edit_module_set">Edit module set</string>
     <string name="build_remove_module">Remove module</string>
     <string name="build_workflow_required">Workflow must be enabled</string>
     <string name="build_workflow_required_desc_1">Before submitting a build, ABK can not confirm or enable the GitHub Actions build workflow.</string>
@@ -1477,6 +1478,11 @@
     <string name="build_modules_pick">Choose from module repositories</string>
     <string name="build_module_repos_title">Module repositories</string>
     <string name="build_module_repos_desc">Patch order, external modules and module sets are configured here.</string>
+    <string name="build_module_repos_manage">Manage repositories</string>
+    <string name="build_module_repos_empty_title">No module repositories yet</string>
+    <string name="build_module_repos_search">Search modules</string>
+    <string name="build_module_repos_search_empty">Try another keyword: module name, author or repository.</string>
+    <string name="build_module_repos_module">Module</string>
     <string name="build_module_repos_add">Add repository</string>
     <string name="build_module_repos_url">Repository URL</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>

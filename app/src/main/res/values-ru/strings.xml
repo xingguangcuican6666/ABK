@@ -151,6 +151,7 @@
     <string name="build_plan_deleted">Пресет удалён</string>
     <string name="build_select_injection_stage">Выбрать этап внедрения</string>
     <string name="build_edit_injection_stage">Изменить этап внедрения</string>
+    <string name="build_edit_module_set">Изменить набор модулей</string>
     <string name="build_remove_module">Убрать модуль</string>
     <string name="build_workflow_required">Workflow должен быть включён</string>
     <string name="build_workflow_required_desc_1">Перед отправкой сборки ABK не смог подтвердить или включить workflow сборки в GitHub Actions.</string>
@@ -1404,6 +1405,11 @@
     <string name="build_modules_pick">Выбрать из репозиториев модулей</string>
     <string name="build_module_repos_title">Репозитории модулей</string>
     <string name="build_module_repos_desc">Здесь настраиваются порядок патчей, внешние модули и наборы модулей.</string>
+    <string name="build_module_repos_manage">Управление репозиториями</string>
+    <string name="build_module_repos_empty_title">Репозиториев модулей пока нет</string>
+    <string name="build_module_repos_search">Поиск модулей</string>
+    <string name="build_module_repos_search_empty">Попробуйте другое слово: название модуля, автор или репозиторий.</string>
+    <string name="build_module_repos_module">Модуль</string>
     <string name="build_module_repos_add">Добавить репозиторий</string>
     <string name="build_module_repos_url">Адрес репозитория</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>

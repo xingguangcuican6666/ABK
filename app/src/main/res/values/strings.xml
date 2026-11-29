@@ -153,6 +153,7 @@
     <string name="build_plan_deleted">方案已删除</string>
     <string name="build_select_injection_stage">选择注入阶段</string>
     <string name="build_edit_injection_stage">编辑注入阶段</string>
+    <string name="build_edit_module_set">编辑模块集</string>
     <string name="build_remove_module">移除模块</string>
     <string name="build_workflow_required">需要启用工作流</string>
     <string name="build_workflow_required_desc_1">提交构建前，ABK 无法确认或启用 GitHub Actions 构建工作流。</string>
@@ -1618,6 +1619,11 @@
     <string name="build_modules_pick">从模块仓库选择</string>
     <string name="build_module_repos_title">模块仓库</string>
     <string name="build_module_repos_desc">补丁顺序、外部模块与模块集都在这里配置。</string>
+    <string name="build_module_repos_manage">管理仓库</string>
+    <string name="build_module_repos_empty_title">还没有模块仓库</string>
+    <string name="build_module_repos_search">搜索模块</string>
+    <string name="build_module_repos_search_empty">换个关键词试试，模块名、作者或仓库名都可以。</string>
+    <string name="build_module_repos_module">模块</string>
     <string name="build_module_repos_add">添加仓库</string>
     <string name="build_module_repos_url">仓库地址</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>

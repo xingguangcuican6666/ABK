@@ -1,14 +1,13 @@
 package com.abk.kernel.ui.build
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.clickable
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,13 +15,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abk.kernel.R
@@ -34,14 +37,11 @@ import com.abk.kernel.data.model.ModuleCatalogItem
 import com.abk.kernel.data.model.ModuleCatalogItemKind
 import com.abk.kernel.data.model.ModuleCatalogRepository
 import com.abk.kernel.data.model.ModuleSetChildMetadata
-import com.abk.kernel.logic.addPatchModules
-import com.abk.kernel.logic.movedPatchModules
 import com.abk.kernel.logic.patchModuleEntries
-import com.abk.kernel.logic.patchModuleLabel
 import com.abk.kernel.logic.patchModuleRepoUrl
-import com.abk.kernel.logic.withoutPatchModules
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
+import com.abk.kernel.ui.common.PageGutter
 import com.abk.kernel.ui.common.PageSection
 import com.abk.kernel.ui.common.formatEpochTimestamp
 import com.abk.kernel.viewmodel.MainUiState
@@ -66,17 +66,14 @@ import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
 import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
+import kotlinx.coroutines.launch
 
 /**
- * 模块仓库：补丁仓库的索引，以及外部模块 / 模块集的选用。
+ * 模块仓库：中央仓库的模块目录、补丁顺序、外部模块与模块集。
  *
- * 三类东西各有各的去处，不能共用一个"选用"：
- * - 补丁仓库写进 `patch_modules`，按选中顺序应用，可上下调序；
- * - 普通外部模块写进 `custom_external_modules`，要选注入阶段；
- * - 模块集本身不写配置，要逐个子模块挑选，子模块才写进 `custom_external_modules`。
- *
- * 每一行只说它在列表里的身份（名称 + 一句短说明 + 状态），完整元数据（描述、URL、备注）
- * 收在展开的编辑区里：把整段描述摊进每一行，行与行之间就看不出边界了。
+ * 沿用原有模块仓库页的结构：顶栏一个齿轮进"管理仓库"子页，正文先是搜索 + 模块卡片，
+ * 然后才是当前配置。卡片上的"加入"点开注入阶段对话框（模块集则是逐个子模块挑），
+ * 已加入的模块在下面的"外部模块"里以图标编辑阶段、以垃圾桶移除。
  */
 @Composable
 fun ModuleReposPage(
@@ -86,256 +83,729 @@ fun ModuleReposPage(
     onBack: () -> Unit,
     onPatchModulesChange: (String) -> Unit,
 ) {
-    var openedRepositoryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var openedModuleSetUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingPatch by rememberSaveable { mutableStateOf<String?>(null) }
-    var editingExternalUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
 
-    val openedRepository = state.buildModuleRepositories.firstOrNull { it.id == openedRepositoryId }
+    var showRepositorySettings by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    // The set picker is the deepest page. It can be opened from the index or from a repository,
-    // so it checks the repository id itself instead of returning into whichever branch ran.
-    if (openedModuleSetUrl != null) {
-        val backToRepository = state.buildModuleRepositories.firstOrNull { it.id == openedRepositoryId }
-        ModuleSetSelectionPage(
-            vm = vm,
-            state = state,
-            repositoryUrl = openedModuleSetUrl!!,
-            onBack = {
-                openedModuleSetUrl = null
-                if (backToRepository == null) openedRepositoryId = null
-            },
-        )
-        return
+    // Catalogue pickers. A module picks its injection stages before it is added; a module set
+    // opens the same way and asks for its children instead.
+    var pendingModule by remember { mutableStateOf<ModuleCatalogItem?>(null) }
+    var pendingStageSelections by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pendingSetMetadata by remember { mutableStateOf<ExternalModuleMetadata?>(null) }
+    var pendingSetChildren by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pendingSetStages by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    // A module set opened from the configuration is being edited, not added: its confirm label
+    // is Save and its current children start ticked.
+    var editingSetUrl by remember { mutableStateOf<String?>(null) }
+
+    // Editing an entry already in the configuration reopens the same dialog rather than a second
+    // one: stage edits, module-set child edits and catalogue adds all land in `custom_external_modules`.
+    val editingModuleStages = remember(mutableStateOf<CustomExternalModule?>(null))
+    var editingGroup by editingModuleStages
+
+    fun toastAdded() {
+        Toast.makeText(context, context.getString(R.string.module_repo_added_to_build), Toast.LENGTH_SHORT).show()
     }
 
-    if (openedRepository != null) {
-        RepositoryDetailPage(
-            vm = vm,
-            repository = openedRepository,
-            refreshing = openedRepository.id in state.refreshingBuildModuleRepositoryIds,
-            customExternalModules = state.buildConfig.customExternalModules,
-            onBack = {
-                openedRepositoryId = null
-                editingExternalUrl = null
-            },
-            onOpenModuleSet = { url -> openedModuleSetUrl = url },
-        )
-        return
+    fun closePickers() {
+        pendingModule = null
+        pendingStageSelections = emptyList()
+        pendingSetMetadata = null
+        pendingSetChildren = emptyList()
+        pendingSetStages = emptyMap()
+        editingSetUrl = null
     }
 
-    val nameByRepoUrl = remember(state.buildModuleRepositories, state.buildConfig.customExternalModules) {
-        buildMap {
-            state.buildModuleRepositories.forEach { repository ->
-                repository.modules.forEach { module ->
-                    if (module.repoUrl.isNotBlank()) put(module.repoUrl.trim().lowercase(), module.name)
-                }
+    fun openModuleSet(module: ModuleCatalogItem, preset: Map<String, List<String>>? = null) {
+        val setUrl = module.repoUrl
+        scope.launch {
+            val metadata = vm.checkCustomExternalModuleMetadata(setUrl)
+            if (metadata == null) {
+                val error = vm.uiState.value.customExternalModuleError
+                    ?: context.getString(R.string.build_module_set_load_failed, setUrl)
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                return@launch
             }
-            state.buildConfig.customExternalModules.forEach { module ->
-                if (module.url.isNotBlank() && module.childName.isNotBlank()) {
-                    put(module.url.trim().lowercase(), module.childName)
-                }
+            pendingModule = module
+            pendingSetMetadata = metadata
+            val presetChildren = preset?.keys
+            pendingSetChildren = metadata.children
+                .map { it.id }
+                .filter { presetChildren == null || it in presetChildren }
+            pendingSetStages = metadata.children.associate { child ->
+                child.id to (preset?.get(child.id) ?: child.defaultStages())
             }
         }
+    }
+
+    val mergedModules = remember(state.buildModuleRepositories) { mergeBuildCatalogModules(state.buildModuleRepositories) }
+    val filteredModules = remember(mergedModules, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isBlank()) mergedModules else mergedModules.filter { it.matchesQuery(query) }
+    }
+    val catalogueByUrl = remember(mergedModules) {
+        mergedModules.associateBy { it.module.repoUrl.trim().lowercase() }
+    }
+    val moduleNameByUrl = remember(mergedModules) {
+        mergedModules.associate { it.module.repoUrl.trim().lowercase() to it.module.name.ifBlank { it.module.repoUrl } }
+    }
+    val chosenStagesByUrl = remember(state.buildConfig.customExternalModules) {
+        state.buildConfig.customExternalModules
+            .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE }
+            .groupBy { it.url.trim().lowercase() }
+            .mapValues { (_, entries) -> entries.map { CustomExternalModuleStage.normalize(it.stage) }.toSet() }
+    }
+    val chosenSetSizeByUrl = remember(state.buildConfig.customExternalModules) {
+        state.buildConfig.customExternalModules
+            .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD }
+            .groupBy { it.groupRepoUrl.trim().lowercase() }
+            .mapValues { (_, entries) -> entries.map { it.childId }.distinct().size }
+    }
+    val initialRefreshing = state.refreshingBuildModuleRepositoryIds.isNotEmpty() ||
+        state.validatingCustomExternalModule
+
+    // --- 加入目录模块：先选阶段 ---------------------------------------------------------------
+    pendingModule?.let { module ->
+        val metadata = pendingSetMetadata
+        if (metadata != null) {
+            ModuleSetPickerDialog(
+                title = if (editingSetUrl != null) {
+                    stringResource(R.string.build_edit_module_set)
+                } else {
+                    stringResource(R.string.module_repo_select_stage)
+                },
+                name = module.name.ifBlank { metadata.name }.ifBlank { module.repoUrl },
+                description = module.description.ifBlank { metadata.description },
+                metadata = metadata,
+                selectedChildren = pendingSetChildren,
+                stageSelections = pendingSetStages,
+                confirmLabel = if (editingSetUrl != null) {
+                    stringResource(R.string.build_save)
+                } else {
+                    stringResource(R.string.module_repo_add_selected)
+                },
+                onToggleChild = { childId, included ->
+                    pendingSetChildren = if (included) {
+                        (pendingSetChildren + childId).distinct()
+                    } else {
+                        pendingSetChildren - childId
+                    }
+                },
+                onToggleStage = { childId, stage, on ->
+                    val current = pendingSetStages[childId].orEmpty()
+                    val next = if (on) (current + stage).distinct() else current - stage
+                    pendingSetStages = if (next.isEmpty()) pendingSetStages - childId else pendingSetStages + (childId to next)
+                },
+                onConfirm = {
+                    val selections = metadata.children
+                        .filter { it.id in pendingSetChildren }
+                        .map { child -> child to pendingSetStages[child.id].orEmpty() }
+                        .filter { (_, stages) -> stages.isNotEmpty() }
+                    vm.replaceModuleSetSelection(module.repoUrl, metadata, selections)
+                    val edited = editingSetUrl != null
+                    closePickers()
+                    if (!edited) toastAdded()
+                },
+                onDismiss = ::closePickers,
+            )
+        } else {
+            val supported = module.supportedStages.map { CustomExternalModuleStage.normalize(it) }.distinct()
+            val recommended = module.recommendedStages
+                .map { CustomExternalModuleStage.normalize(it) }
+                .filter { it in supported }
+                .toSet()
+            val alreadyAdded = chosenStagesByUrl[module.repoUrl.trim().lowercase()].orEmpty()
+            StageChecklistDialog(
+                title = stringResource(R.string.module_repo_select_stage),
+                name = module.name.ifBlank { module.repoUrl },
+                detail = listOfNotNull(
+                    module.version.takeIf { it.isNotBlank() }?.let { stringResource(R.string.module_repo_version, it) },
+                    module.description.takeIf { it.isNotBlank() },
+                ).joinToString("\n"),
+                stages = supported,
+                selected = pendingStageSelections.filter { it in supported && it !in alreadyAdded },
+                recommended = recommended,
+                added = alreadyAdded,
+                confirmLabel = stringResource(R.string.module_repo_add_selected),
+                onToggle = { stage, on ->
+                    pendingStageSelections = if (on) {
+                        (pendingStageSelections + stage).distinct()
+                    } else {
+                        pendingStageSelections - stage
+                    }
+                },
+                onConfirm = {
+                    pendingStageSelections
+                        .filter { it in supported && it !in alreadyAdded }
+                        .forEach { stage -> vm.addModuleFromCatalog(module, stage) }
+                    closePickers()
+                    toastAdded()
+                },
+                onAllStages = {
+                    supported
+                        .filterNot { it in alreadyAdded }
+                        .forEach { stage -> vm.addModuleFromCatalog(module, stage) }
+                    closePickers()
+                    toastAdded()
+                },
+                onDismiss = ::closePickers,
+            )
+        }
+    }
+
+    // --- 编辑已加入的模块 / 模块集 --------------------------------------------------------------
+    editingGroup?.let { group ->
+        if (CustomExternalModuleEntryKind.normalize(group.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
+            val groupUrl = group.groupRepoUrl.trim().ifBlank { group.url }
+            val preset = state.buildConfig.customExternalModules
+                .filter {
+                    CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
+                        it.groupRepoUrl.equals(groupUrl, ignoreCase = true)
+                }
+                .groupBy { it.childId }
+                .mapValues { (_, entries) -> entries.map { CustomExternalModuleStage.normalize(it.stage) }.distinct() }
+            val catalogue = catalogueByUrl[groupUrl.lowercase()]?.module
+            LaunchedEffect(groupUrl) {
+                editingGroup = null
+                editingSetUrl = groupUrl
+                openModuleSet(
+                    catalogue ?: ModuleCatalogItem(
+                        repoUrl = groupUrl,
+                        kind = ModuleCatalogItemKind.MODULE_SET,
+                        name = group.groupName,
+                    ),
+                    preset,
+                )
+            }
+        } else {
+            val stages = state.buildConfig.customExternalModules
+                .filter {
+                    CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE &&
+                        it.url.equals(group.url, ignoreCase = true)
+                }
+                .map { CustomExternalModuleStage.normalize(it.stage) }
+                .distinct()
+            var selected by remember(group.url) { mutableStateOf(stages) }
+            StageChecklistDialog(
+                title = stringResource(R.string.build_edit_injection_stage),
+                name = moduleNameByUrl[group.url.trim().lowercase()].orEmpty().ifBlank { group.url },
+                detail = group.url,
+                stages = CustomExternalModuleStage.options,
+                selected = selected,
+                recommended = emptySet(),
+                added = emptySet(),
+                confirmLabel = if (selected.isEmpty()) {
+                    stringResource(R.string.build_remove_module)
+                } else {
+                    stringResource(R.string.build_save)
+                },
+                onToggle = { stage, on ->
+                    selected = if (on) (selected + stage).distinct() else selected - stage
+                },
+                onConfirm = {
+                    vm.setCustomExternalModuleStages(group.url, selected)
+                    editingGroup = null
+                },
+                onAllStages = {
+                    selected = CustomExternalModuleStage.options
+                },
+                onDismiss = { editingGroup = null },
+            )
+        }
+    }
+
+    if (showRepositorySettings) {
+        RepositorySettingsPage(
+            state = state,
+            onBack = { showRepositorySettings = false },
+            onAdd = { url -> vm.addBuildModuleRepository(url) },
+            onRefreshAll = { vm.refreshAllBuildModuleRepositories() },
+            onRefresh = { id -> vm.refreshBuildModuleRepository(id) },
+            onDelete = { id -> vm.deleteBuildModuleRepository(id) },
+        )
+        return
     }
 
     AbkPage(
         title = stringResource(R.string.build_module_repos_title),
         description = stringResource(R.string.build_module_repos_desc),
         onBack = onBack,
+        topBarActions = {
+            AbkIconButton(
+                icon = AbkIcons.Settings,
+                contentDescription = stringResource(R.string.build_module_repos_manage),
+                onClick = { showRepositorySettings = true },
+                size = AbkSize.Small,
+            )
+        },
     ) {
-        OrderSection(
-            currentPatchModules = currentPatchModules,
-            nameByRepoUrl = nameByRepoUrl,
-            editingEntry = editingPatch,
-            onEdit = { entry -> editingPatch = if (editingPatch == entry) null else entry },
-            onPatchModulesChange = onPatchModulesChange,
-        )
-        ExternalModulesSection(
-            vm = vm,
-            modules = state.buildConfig.customExternalModules,
-            nameByRepoUrl = nameByRepoUrl,
-            editingUrl = editingExternalUrl,
-            onEdit = { url -> editingExternalUrl = if (editingExternalUrl == url) null else url },
-            onOpenModuleSet = { url -> openedModuleSetUrl = url },
-        )
-        RepositoriesSection(
-            state = state,
-            onOpen = { id -> openedRepositoryId = id },
-            onRefresh = { id -> vm.refreshBuildModuleRepository(id) },
-            onAdd = { url -> vm.addBuildModuleRepository(url) },
-        )
-    }
-}
-
-// --- 补丁仓库 -------------------------------------------------------------------------------
-
-/**
- * 补丁仓库的顺序。
- *
- * 行号就是应用序号——这是这一页唯一"顺序有意义"的列表。序号单独成列，不写进标题：
- * 写进标题的序号会跟着名字一起读，改序时看不出它只是位置。
- */
-@Composable
-private fun OrderSection(
-    currentPatchModules: String,
-    nameByRepoUrl: Map<String, String>,
-    editingEntry: String?,
-    onEdit: (String) -> Unit,
-    onPatchModulesChange: (String) -> Unit,
-) {
-    var draft by rememberSaveable { mutableStateOf("") }
-    val entries = patchModuleEntries(currentPatchModules)
-
-    PageSection(title = stringResource(R.string.build_module_patch_section)) {
-        AbkCard {
-            if (entries.isEmpty()) {
-                MutedText(stringResource(R.string.build_module_patch_empty))
-            } else {
-                Column(Modifier.fillMaxWidth().animateContentSize()) {
-                    AbkList(plain = true) {
-                        entries.forEachIndexed { index, entry ->
-                            PatchOrderRow(
-                                index = index,
-                                total = entries.size,
-                                entry = entry,
-                                label = patchModuleLabel(entry, nameByRepoUrl),
-                                pinned = entry != patchModuleRepoUrl(entry),
-                                editing = editingEntry == entry,
-                                onEdit = { onEdit(entry) },
-                                onMoveUp = { onPatchModulesChange(movedPatchModules(currentPatchModules, entry, -1)) },
-                                onMoveDown = { onPatchModulesChange(movedPatchModules(currentPatchModules, entry, 1)) },
-                                onRemove = {
-                                    if (editingEntry == entry) onEdit(entry)
-                                    onPatchModulesChange(withoutPatchModules(currentPatchModules, listOf(entry)))
+        PageSection {
+            AbkTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = stringResource(R.string.build_module_repos_search),
+            )
+            when {
+                state.buildModuleRepositories.isEmpty() -> AbkEmptyState(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = stringResource(R.string.build_module_repos_empty_title),
+                    description = stringResource(R.string.build_module_repos_empty),
+                    icon = AbkIcons.Modules,
+                    actions = {
+                        AbkButton(
+                            onClick = { showRepositorySettings = true },
+                            style = AbkButtonStyle.Soft,
+                            size = AbkSize.Small,
+                        ) { AbkText(stringResource(R.string.build_module_repos_manage)) }
+                    },
+                )
+                initialRefreshing && mergedModules.isEmpty() -> AbkCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
+                    ) {
+                        AbkSpinner(size = AbkSize.Small)
+                        MutedText(stringResource(R.string.module_repo_building_list))
+                    }
+                }
+                filteredModules.isEmpty() -> AbkEmptyState(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = stringResource(R.string.module_repo_no_matching),
+                    description = if (mergedModules.isEmpty()) {
+                        stringResource(R.string.module_repo_refresh_hint)
+                    } else {
+                        stringResource(R.string.build_module_repos_search_empty)
+                    },
+                    icon = AbkIcons.Search,
+                )
+                else -> PageSection {
+                    MutedText(stringResource(R.string.build_module_repos_modules, mergedModules.size))
+                    AbkList {
+                        filteredModules.forEachIndexed { index, merged ->
+                            if (index > 0) AbkDivider()
+                            CatalogModuleRow(
+                                merged = merged,
+                                chosenStages = chosenStagesByUrl[merged.module.repoUrl.trim().lowercase()].orEmpty(),
+                                chosenSetSize = chosenSetSizeByUrl[merged.module.repoUrl.trim().lowercase()] ?: 0,
+                                onAdd = {
+                                    pendingModule = merged.module
+                                    pendingStageSelections = merged.module.recommendedStages
+                                        .map { CustomExternalModuleStage.normalize(it) }
+                                        .filter { it in merged.module.supportedStages.map { s -> CustomExternalModuleStage.normalize(s) } }
+                                        .ifEmpty { listOf(CustomExternalModuleStage.normalize(merged.module.defaultStage)) }
+                                },
+                                onOpenModuleSet = { openModuleSet(merged.module) },
+                                onOpenRepository = {
+                                    val url = merged.module.homepage.ifBlank { merged.module.repoUrl }
+                                    runCatching { uriHandler.openUri(url) }.onFailure {
+                                        Toast.makeText(context, context.getString(R.string.module_repo_open_failed), Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                             )
                         }
                     }
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-            ) {
-                AbkTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = stringResource(R.string.build_module_patch_add),
-                    placeholder = stringResource(R.string.build_module_repos_url_placeholder),
-                    modifier = Modifier.weight(1f),
+        }
+
+        PatchOrderSection(
+            currentPatchModules = currentPatchModules,
+            moduleNameByUrl = moduleNameByUrl,
+            onPatchModulesChange = onPatchModulesChange,
+        )
+
+        ChosenModulesSection(
+            modules = state.buildConfig.customExternalModules,
+            moduleNameByUrl = moduleNameByUrl,
+            onEditModule = { editingGroup = it },
+            onEditModuleSet = { editingGroup = it },
+            onRemoveModule = { url, stages ->
+                stages.forEach { stage -> vm.removeCustomExternalModule(url, stage) }
+            },
+            onRemoveModuleSet = { groupUrl -> vm.removeModuleSetSelection(groupUrl) },
+        )
+    }
+}
+
+// --- 目录模块 -------------------------------------------------------------------------------
+
+private data class MergedCatalogModule(val module: ModuleCatalogItem, val sources: List<String>)
+
+private data class EditedModuleGroup(
+    val url: String,
+    val entryKind: String,
+    val groupRepoUrl: String = "",
+    val groupName: String = "",
+)
+
+private fun mergeBuildCatalogModules(repositories: List<ModuleCatalogRepository>): List<MergedCatalogModule> =
+    repositories
+        .flatMap { repository ->
+            repository.modules.map { module -> repository.name.ifBlank { repository.url } to module }
+        }
+        .groupBy { (_, module) -> module.repoUrl.trim().lowercase() }
+        .values
+        .map { entries -> MergedCatalogModule(entries.first().second, entries.map { it.first }.distinct()) }
+        .sortedBy { it.module.name.ifBlank { it.module.repoUrl }.lowercase() }
+
+private fun MergedCatalogModule.matchesQuery(query: String): Boolean =
+    listOf(
+        module.name,
+        module.version,
+        module.description,
+        module.repoUrl,
+        module.author,
+        module.homepage,
+        sources.joinToString(" "),
+    ).any { it.contains(query, ignoreCase = true) }
+
+/** `https://github.com/owner/repo(.git)` → `repo`, the short label a card shows for its source. */
+internal fun String.repoName(): String =
+    trim().trimEnd('/').removeSuffix(".git").substringAfterLast('/').ifBlank { this }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CatalogModuleRow(
+    merged: MergedCatalogModule,
+    chosenStages: Set<String>,
+    chosenSetSize: Int,
+    onAdd: () -> Unit,
+    onOpenModuleSet: () -> Unit,
+    onOpenRepository: () -> Unit,
+) {
+    val module = merged.module
+    val isModuleSet = ModuleCatalogItemKind.normalize(module.kind) == ModuleCatalogItemKind.MODULE_SET
+    val supported = module.supportedStages.map { CustomExternalModuleStage.normalize(it) }.distinct()
+    val allAdded = supported.isNotEmpty() && supported.all { it in chosenStages }
+    val meta = listOfNotNull(
+        module.version.takeIf { it.isNotBlank() }?.let { "v$it" },
+        module.author.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = AbkSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    module.name.ifBlank { module.repoUrl.repoName() },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                AbkButton(
-                    onClick = {
-                        onPatchModulesChange(addPatchModules(currentPatchModules, listOf(draft)))
-                        draft = ""
-                    },
-                    style = AbkButtonStyle.Primary,
+                if (meta.isNotBlank()) {
+                    AbkText(meta, style = MaterialTheme.typography.bodySmall, color = AbkTheme.colors.inkMuted)
+                }
+            }
+            if (merged.sources.size > 1) {
+                AbkBadge(stringResource(R.string.module_repo_source_count, merged.sources.size), tone = AbkTone.Neutral, dot = false)
+            }
+        }
+        if (module.description.isNotBlank()) {
+            Text(
+                module.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = AbkTheme.colors.inkMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs),
+            verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs),
+        ) {
+            ModuleTag(module.repoUrl.repoName())
+            supported.take(2).forEach { stage -> ModuleTag(stageText(stage), secondary = true) }
+            if (allAdded) ModuleTag(stringResource(R.string.module_repo_joined), secondary = true)
+            if (isModuleSet && chosenSetSize > 0) {
+                ModuleTag(stringResource(R.string.build_module_set_selected, chosenSetSize), secondary = true)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AbkIconButton(
+                icon = AbkIcons.Info,
+                contentDescription = stringResource(R.string.module_repo_open_repo),
+                onClick = onOpenRepository,
+                size = AbkSize.Small,
+            )
+            if (isModuleSet) {
+                AbkIconButton(
+                    icon = AbkIcons.Forward,
+                    contentDescription = stringResource(R.string.module_repo_add_to_build),
+                    onClick = onOpenModuleSet,
                     size = AbkSize.Small,
-                    enabled = draft.isNotBlank(),
-                ) { AbkText(stringResource(R.string.build_module_patch_add_action)) }
+                )
+            } else {
+                AbkIconButton(
+                    icon = if (allAdded) AbkIcons.Check else AbkIcons.Plus,
+                    contentDescription = if (allAdded) {
+                        stringResource(R.string.module_repo_joined)
+                    } else {
+                        stringResource(R.string.module_repo_add_to_build)
+                    },
+                    onClick = onAdd,
+                    enabled = !allAdded,
+                    size = AbkSize.Small,
+                )
             }
         }
     }
 }
 
+/** One non-interactive tag inside a card, so its 48dp target does not apply. */
 @Composable
-private fun PatchOrderRow(
-    index: Int,
-    total: Int,
-    entry: String,
-    label: String,
-    pinned: Boolean,
-    editing: Boolean,
-    onEdit: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onRemove: () -> Unit,
+private fun ModuleTag(label: String, secondary: Boolean = false) {
+    val tone = if (secondary) AbkTone.Neutral else AbkTone.Accent
+    val colors = AbkTheme.colors.status(tone)
+    AbkText(
+        label,
+        Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = if (secondary) AbkTheme.colors.inkMuted else colors.color,
+    )
+}
+
+// --- 阶段对话框 -----------------------------------------------------------------------------
+
+/**
+ * The stage checklist shared by "add from catalogue" and "edit an added module".
+ *
+ * [added] stages are shown checked and disabled: they are already in the configuration, and the
+ * row below is where they get removed. [onAllStages] is omitted for edits, where it would mean
+ * the same thing as ticking every box.
+ */
+@Composable
+private fun StageChecklistDialog(
+    title: String,
+    name: String,
+    detail: String,
+    stages: List<String>,
+    selected: List<String>,
+    recommended: Set<String>,
+    added: Set<String>,
+    confirmLabel: String,
+    onToggle: (String, Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onAllStages: (() -> Unit)?,
+    onDismiss: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-        ) {
-            AbkText(
-                "${index + 1}",
-                Modifier.width(20.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = AbkTheme.colors.inkFaint,
+    val pickable = stages.filterNot { it in added }
+    AbkDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        actions = {
+            if (onAllStages != null) {
+                AbkButton(
+                    onClick = onAllStages,
+                    style = AbkButtonStyle.Ghost,
+                    size = AbkSize.Small,
+                    enabled = pickable.isNotEmpty(),
+                ) { AbkText(stringResource(R.string.module_repo_all_stages)) }
+            }
+            AbkButton(onClick = onDismiss, size = AbkSize.Small) { AbkText(stringResource(R.string.cancel)) }
+            AbkButton(
+                onClick = onConfirm,
+                style = AbkButtonStyle.Primary,
+                size = AbkSize.Small,
+                enabled = onAllStages == null || pickable.any { it in selected },
+            ) { AbkText(confirmLabel) }
+        },
+    ) {
+        AbkText(name, style = MaterialTheme.typography.titleMedium, color = AbkTheme.colors.ink)
+        if (detail.isNotBlank()) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = AbkTheme.colors.inkMuted,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-                ) {
-                    AbkText(label, style = MaterialTheme.typography.bodyMedium)
-                    if (pinned) {
-                        AbkBadge(stringResource(R.string.build_module_state_pinned), tone = AbkTone.Warning, dot = false)
+        }
+        stages.forEach { stage ->
+            val already = stage in added
+            AbkCheckbox(
+                state = if (already || stage in selected) ToggleableState.On else ToggleableState.Off,
+                onClick = { onToggle(stage, stage !in selected) },
+                label = buildString {
+                    append(stageText(stage))
+                    if (stage in recommended) append(stringResource(R.string.module_repo_recommended))
+                    if (already) append(stringResource(R.string.module_repo_added_suffix))
+                },
+                enabled = !already,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModuleSetPickerDialog(
+    title: String,
+    name: String,
+    description: String,
+    metadata: ExternalModuleMetadata,
+    selectedChildren: List<String>,
+    stageSelections: Map<String, List<String>>,
+    confirmLabel: String,
+    onToggleChild: (String, Boolean) -> Unit,
+    onToggleStage: (String, String, Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AbkDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        actions = {
+            AbkButton(onClick = onDismiss, size = AbkSize.Small) { AbkText(stringResource(R.string.cancel)) }
+            AbkButton(
+                onClick = onConfirm,
+                style = AbkButtonStyle.Primary,
+                size = AbkSize.Small,
+                enabled = selectedChildren.any { childId -> stageSelections[childId].orEmpty().isNotEmpty() },
+            ) { AbkText(confirmLabel) }
+        },
+    ) {
+        AbkText(name, style = MaterialTheme.typography.titleMedium, color = AbkTheme.colors.ink)
+        if (description.isNotBlank()) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = AbkTheme.colors.inkMuted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        metadata.children.forEach { child ->
+            val included = child.id in selectedChildren
+            val stages = stageSelections[child.id].orEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
+                AbkCheckbox(
+                    state = if (included) ToggleableState.On else ToggleableState.Off,
+                    onClick = { onToggleChild(child.id, !included) },
+                    label = child.name.ifBlank { child.repoUrl.repoName() },
+                    description = child.description.takeIf { it.isNotBlank() },
+                )
+                if (included) {
+                    child.supportedStages.forEach { stage ->
+                        val normalized = CustomExternalModuleStage.normalize(stage)
+                        AbkSwitch(
+                            checked = normalized in stages,
+                            onCheckedChange = { on -> onToggleStage(child.id, normalized, on) },
+                            label = stageText(normalized),
+                            enabled = normalized in stages || stages.isNotEmpty(),
+                            size = AbkSize.Small,
+                        )
                     }
                 }
-                // The address is metadata, not the row's identity; keep one line until asked.
-                OneLineText(entry, AbkTheme.colors.inkMuted)
-            }
-            AbkIconButton(
-                icon = AbkIcons.Settings,
-                contentDescription = stringResource(
-                    if (editing) R.string.build_module_row_collapse else R.string.build_module_row_edit,
-                    label,
-                ),
-                onClick = onEdit,
-                size = AbkSize.Small,
-            )
-            AbkIconButton(
-                icon = AbkIcons.Trash,
-                contentDescription = stringResource(R.string.build_module_repos_remove, label),
-                onClick = onRemove,
-                size = AbkSize.Small,
-            )
-        }
-        if (editing) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 48.dp, end = 20.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AbkButton(
-                    onClick = onMoveUp,
-                    style = AbkButtonStyle.Soft,
-                    size = AbkSize.Small,
-                    enabled = index > 0,
-                ) { AbkText(stringResource(R.string.build_module_patch_move_up_full)) }
-                AbkButton(
-                    onClick = onMoveDown,
-                    style = AbkButtonStyle.Soft,
-                    size = AbkSize.Small,
-                    enabled = index < total - 1,
-                ) { AbkText(stringResource(R.string.build_module_patch_move_down_full)) }
             }
         }
     }
 }
 
-// --- 外部模块与模块集 -----------------------------------------------------------------------
+private fun ModuleSetChildMetadata.defaultStages(): List<String> {
+    val supported = supportedStages.map { CustomExternalModuleStage.normalize(it) }
+    return recommendedStages
+        .map { CustomExternalModuleStage.normalize(it) }
+        .filter { it in supported }
+        .ifEmpty { listOf(CustomExternalModuleStage.normalize(defaultStage)) }
+}
+
+// --- 补丁顺序 -------------------------------------------------------------------------------
+
+/**
+ * `patch_modules` 的顺序：这一页唯一"顺序有意义"的列表，序号单独成列，箭头移动一位。
+ */
+@Composable
+private fun PatchOrderSection(
+    currentPatchModules: String,
+    moduleNameByUrl: Map<String, String>,
+    onPatchModulesChange: (String) -> Unit,
+) {
+    val entries = patchModuleEntries(currentPatchModules)
+    PageSection(title = stringResource(R.string.build_module_patch_section)) {
+        if (entries.isEmpty()) {
+            AbkCard { MutedText(stringResource(R.string.build_module_patch_empty)) }
+        } else {
+            AbkList {
+                entries.forEachIndexed { index, entry ->
+                    if (index > 0) AbkDivider()
+                    val name = moduleNameByUrl[patchModuleRepoUrl(entry).lowercase()].orEmpty().ifBlank { entry }
+                    AbkListItem(
+                        title = name,
+                        description = entry,
+                        leading = {
+                            AbkText(
+                                "${index + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AbkTheme.colors.inkFaint,
+                            )
+                        },
+                        trailing = {
+                            AbkIconButton(
+                                icon = AbkIcons.ArrowUp,
+                                contentDescription = stringResource(R.string.build_module_repos_move_up, name),
+                                onClick = { onPatchModulesChange(moveEntry(currentPatchModules, index, -1)) },
+                                enabled = index > 0,
+                                size = AbkSize.Small,
+                            )
+                            AbkIconButton(
+                                icon = AbkIcons.ArrowDown,
+                                contentDescription = stringResource(R.string.build_module_repos_move_down, name),
+                                onClick = { onPatchModulesChange(moveEntry(currentPatchModules, index, 1)) },
+                                enabled = index < entries.lastIndex,
+                                size = AbkSize.Small,
+                            )
+                            AbkIconButton(
+                                icon = AbkIcons.Trash,
+                                contentDescription = stringResource(R.string.build_module_repos_remove, name),
+                                onClick = { onPatchModulesChange(removeEntry(currentPatchModules, index)) },
+                                size = AbkSize.Small,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun moveEntry(current: String, index: Int, delta: Int): String {
+    val entries = patchModuleEntries(current).toMutableList()
+    val to = (index + delta).coerceIn(0, entries.lastIndex)
+    if (to == index) return current
+    val entry = entries.removeAt(index)
+    entries.add(to, entry)
+    return entries.joinToString("|")
+}
+
+private fun removeEntry(current: String, index: Int): String =
+    patchModuleEntries(current).filterIndexed { i, _ -> i != index }.joinToString("|")
+
+// --- 已加入的外部模块 -----------------------------------------------------------------------
 
 @Composable
-private fun ExternalModulesSection(
-    vm: MainViewModel,
+private fun ChosenModulesSection(
     modules: List<CustomExternalModule>,
-    nameByRepoUrl: Map<String, String>,
-    editingUrl: String?,
-    onEdit: (String) -> Unit,
-    onOpenModuleSet: (String) -> Unit,
+    moduleNameByUrl: Map<String, String>,
+    onEditModule: (EditedModuleGroup) -> Unit,
+    onEditModuleSet: (EditedModuleGroup) -> Unit,
+    onRemoveModule: (String, List<String>) -> Unit,
+    onRemoveModuleSet: (String) -> Unit,
 ) {
-    val plain = modules.filter {
-        CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE
-    }.distinctBy { it.url.trim().lowercase() }
+    val plain = modules
+        .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE }
+        .groupBy { it.url.trim().lowercase() }
     val sets = modules
-        .filter {
-            CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD
-        }
+        .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD }
         .groupBy { it.groupRepoUrl.trim().lowercase() }
-
     val stageLabels = rememberStageLabels()
 
     PageSection(title = stringResource(R.string.build_module_external_section)) {
@@ -344,214 +814,104 @@ private fun ExternalModulesSection(
             return@PageSection
         }
         AbkList {
-            plain.forEachIndexed { index, module ->
-                if (index > 0) AbkDivider()
-                // The same URL can be configured for both stages; each stage is its own entry and
-                // removal is per entry, so the row removes every stage it is showing.
-                val selectedStages = modules
-                    .filter {
-                        CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE &&
-                            it.url.equals(module.url, ignoreCase = true)
-                    }
-                    .map { CustomExternalModuleStage.normalize(it.stage) }
-                    .distinct()
-                val stageSummary = if (selectedStages.isEmpty()) {
-                    stringResource(R.string.build_module_stage_none)
-                } else {
-                    stageNames(selectedStages, stageLabels)
+            var first = true
+            plain.forEach { (key, entries) ->
+                if (!first) AbkDivider()
+                first = false
+                val url = entries.first().url
+                val stages = entries.map { CustomExternalModuleStage.normalize(it.stage) }.distinct()
+                val name = entries.first().childName.ifBlank {
+                    moduleNameByUrl[key].orEmpty().ifBlank { url.repoName() }
                 }
-                ExternalModuleRow(
-                    name = nameByRepoUrl[module.url.trim().lowercase()].orEmpty().ifBlank { module.url },
-                    meta = stringResource(R.string.build_module_stage_summary, stageSummary),
-                    editing = editingUrl == module.url,
-                    onEdit = { onEdit(module.url) },
-                    onRemove = { selectedStages.forEach { vm.removeCustomExternalModule(module.url, it) } },
-                ) {
-                    AbkText(
-                        module.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AbkTheme.colors.inkMuted,
-                    )
-                    CustomExternalModuleStage.options.forEach { stage ->
-                        AbkSwitch(
-                            checked = stage in selectedStages,
-                            onCheckedChange = { checked ->
-                                // The last stage stays on: removing the entry is the row's
-                                // remove action, and an entry without a stage is not a valid
-                                // `custom_external_modules` line.
-                                if (checked) {
-                                    vm.setCustomExternalModuleStages(module.url, selectedStages + stage)
-                                } else if (selectedStages.size > 1) {
-                                    vm.setCustomExternalModuleStages(module.url, selectedStages - stage)
-                                }
+                AbkListItem(
+                    title = name,
+                    description = listOfNotNull(
+                        stageNames(stages, stageLabels),
+                        entries.first().childName.takeIf { it.isNotBlank() }?.let {
+                            stringResource(R.string.build_source_list, url.repoName())
+                        },
+                    ).joinToString(" · "),
+                    leading = { AbkBadge(stringResource(R.string.build_module_repos_module), tone = AbkTone.Accent, dot = false) },
+                    trailing = {
+                        AbkIconButton(
+                            icon = AbkIcons.Edit,
+                            contentDescription = stringResource(R.string.build_module_row_edit, name),
+                            onClick = {
+                                onEditModule(EditedModuleGroup(url = url, entryKind = CustomExternalModuleEntryKind.MODULE))
                             },
-                            label = stageName(stage, stageLabels),
-                            enabled = stage in selectedStages || selectedStages.isNotEmpty(),
+                            size = AbkSize.Small,
                         )
-                    }
-                }
-            }
-            sets.forEach { (groupKey, children) ->
-                AbkDivider()
-                val groupUrl = children.first().groupRepoUrl.trim().ifBlank { groupKey }
-                val groupName = children.first().groupName.trim().ifBlank { groupUrl }
-                val childCount = children.map { it.childId }.distinct().size
-                ExternalModuleRow(
-                    name = groupName,
-                    badge = stringResource(R.string.build_module_repos_module_set),
-                    meta = stringResource(R.string.build_module_set_selected, childCount),
-                    editing = editingUrl == groupUrl,
-                    onEdit = { onEdit(groupUrl) },
-                    onRemove = { vm.removeModuleSetSelection(groupUrl) },
-                    onOpen = { onOpenModuleSet(groupUrl) },
-                ) {
-                    AbkText(
-                        groupUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AbkTheme.colors.inkMuted,
-                    )
-                    children
-                        .map { it.childName.ifBlank { it.childId } to CustomExternalModuleStage.normalize(it.stage) }
-                        .distinct()
-                        .groupBy({ it.first }, { it.second })
-                        .forEach { (childName, stages) ->
-                            AbkText(
-                                "$childName · ${stageNames(stages, stageLabels)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AbkTheme.colors.inkSoft,
-                            )
-                        }
-                }
-            }
-        }
-    }
-}
-
-/**
- * One chosen module (or module set): name, one line of state, and the row's actions.
- *
- * The trailing slot is a fixed pair — "settings" and "remove" — so rows line up and the two
- * positions are learned once. A module set adds the open action in the middle.
- */
-@Composable
-private fun ExternalModuleRow(
-    name: String,
-    meta: String,
-    editing: Boolean,
-    onEdit: () -> Unit,
-    onRemove: () -> Unit,
-    onOpen: (() -> Unit)? = null,
-    badge: String? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-                ) {
-                    AbkText(name, style = MaterialTheme.typography.bodyMedium)
-                    if (badge != null) AbkBadge(badge, tone = AbkTone.Neutral, dot = false)
-                }
-                MutedText(meta)
-            }
-            AbkIconButton(
-                icon = AbkIcons.Settings,
-                contentDescription = stringResource(
-                    if (editing) R.string.build_module_row_collapse else R.string.build_module_row_edit,
-                    name,
-                ),
-                onClick = onEdit,
-                size = AbkSize.Small,
-            )
-            if (onOpen != null) {
-                AbkIconButton(
-                    icon = AbkIcons.Forward,
-                    contentDescription = stringResource(R.string.build_module_set_choose, name),
-                    onClick = onOpen,
-                    size = AbkSize.Small,
+                        AbkIconButton(
+                            icon = AbkIcons.Trash,
+                            contentDescription = stringResource(R.string.build_module_repos_remove, name),
+                            onClick = { onRemoveModule(url, stages) },
+                            size = AbkSize.Small,
+                        )
+                    },
                 )
             }
-            AbkIconButton(
-                icon = AbkIcons.Trash,
-                contentDescription = stringResource(R.string.build_module_repos_remove, name),
-                onClick = onRemove,
-                size = AbkSize.Small,
-            )
-        }
-        if (editing) {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(AbkSpacing.Md),
-            ) { content() }
+            sets.forEach { (groupKey, children) ->
+                if (!first) AbkDivider()
+                first = false
+                val groupUrl = children.first().groupRepoUrl.trim().ifBlank { groupKey }
+                val groupName = children.first().groupName.trim()
+                    .ifBlank { moduleNameByUrl[groupKey].orEmpty() }
+                    .ifBlank { groupUrl.repoName() }
+                AbkListItem(
+                    title = groupName,
+                    description = stringResource(
+                        R.string.build_module_set_selected,
+                        children.map { it.childId }.distinct().size,
+                    ),
+                    leading = { AbkBadge(stringResource(R.string.build_module_repos_module_set), tone = AbkTone.Neutral, dot = false) },
+                    trailing = {
+                        AbkIconButton(
+                            icon = AbkIcons.Edit,
+                            contentDescription = stringResource(R.string.build_module_row_edit, groupName),
+                            onClick = {
+                                onEditModuleSet(
+                                    EditedModuleGroup(
+                                        url = groupUrl,
+                                        entryKind = CustomExternalModuleEntryKind.MODULE_SET_CHILD,
+                                        groupRepoUrl = groupUrl,
+                                        groupName = groupName,
+                                    ),
+                                )
+                            },
+                            size = AbkSize.Small,
+                        )
+                        AbkIconButton(
+                            icon = AbkIcons.Trash,
+                            contentDescription = stringResource(R.string.build_module_repos_remove, groupName),
+                            onClick = { onRemoveModuleSet(groupUrl) },
+                            size = AbkSize.Small,
+                        )
+                    },
+                )
+            }
         }
     }
 }
 
-/** One line of secondary text that ends in an ellipsis instead of wrapping into the next row. */
-@Composable
-private fun OneLineText(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier.fillMaxWidth(),
-        color = color,
-        style = MaterialTheme.typography.bodySmall,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/**
- * Stage labels are resolved once, in composable scope, and passed down as a map: the rows build
- * their summary strings inside `joinToString`/`groupBy` lambdas, which cannot call a composable.
- */
-@Composable
-private fun rememberStageLabels(): Map<String, String> = mapOf(
-    CustomExternalModuleStage.AFTER_PATCH to stringResource(R.string.build_module_stage_after_patch),
-    CustomExternalModuleStage.BEFORE_BUILD to stringResource(R.string.build_module_stage_before_build),
-)
-
-private fun stageName(stage: String, labels: Map<String, String>): String =
-    labels[CustomExternalModuleStage.normalize(stage)] ?: labels[CustomExternalModuleStage.AFTER_PATCH].orEmpty()
-
-private fun stageNames(stages: Collection<String>, labels: Map<String, String>): String =
-    stages.distinct().sorted().joinToString(" · ") { stageName(it, labels) }
-
-// --- 仓库列表与详情 -------------------------------------------------------------------------
+// --- 管理仓库子页 ---------------------------------------------------------------------------
 
 @Composable
-private fun RepositoriesSection(
+private fun RepositorySettingsPage(
     state: MainUiState,
-    onOpen: (String) -> Unit,
-    onRefresh: (String) -> Unit,
+    onBack: () -> Unit,
     onAdd: (String) -> Unit,
+    onRefreshAll: () -> Unit,
+    onRefresh: (String) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf("") }
-    var adding by rememberSaveable { mutableStateOf(false) }
 
-    PageSection(title = stringResource(R.string.build_module_repos_repositories)) {
-        if (state.buildModuleRepositories.isEmpty()) {
-            AbkCard { MutedText(stringResource(R.string.build_module_repos_empty)) }
-        } else {
-            AbkList {
-                state.buildModuleRepositories.forEach { repository ->
-                    RepositoryRow(
-                        repository = repository,
-                        refreshing = repository.id in state.refreshingBuildModuleRepositoryIds,
-                        onOpen = { onOpen(repository.id) },
-                        onRefresh = { onRefresh(repository.id) },
-                    )
-                }
-            }
-        }
-        // Adding is an occasional action: it opens a card when asked for, instead of a text
-        // field that takes a third of the page for the rest of the visit.
-        if (adding) {
+    AbkPage(
+        title = stringResource(R.string.build_module_repos_manage),
+        description = stringResource(R.string.module_repo_delete_keep_modules),
+        onBack = onBack,
+    ) {
+        PageSection(title = stringResource(R.string.build_module_repos_repositories)) {
             AbkCard {
                 AbkTextField(
                     value = url,
@@ -567,25 +927,41 @@ private fun RepositoriesSection(
                         onClick = {
                             onAdd(url)
                             url = ""
-                            adding = false
                         },
                         style = AbkButtonStyle.Primary,
                         size = AbkSize.Small,
                         enabled = url.isNotBlank(),
-                    ) { AbkText(stringResource(R.string.build_module_repos_add)) }
+                    ) { AbkText(stringResource(R.string.add)) }
                     AbkButton(
-                        onClick = { adding = false },
-                        style = AbkButtonStyle.Ghost,
+                        onClick = onRefreshAll,
+                        style = AbkButtonStyle.Outline,
                         size = AbkSize.Small,
-                    ) { AbkText(stringResource(R.string.cancel)) }
+                        enabled = state.buildModuleRepositories.isNotEmpty(),
+                    ) { AbkText(stringResource(R.string.refresh_all)) }
                 }
             }
+        }
+        if (state.buildModuleRepositories.isEmpty()) {
+            AbkEmptyState(
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.build_module_repos_empty_title),
+                description = stringResource(R.string.build_module_repos_empty),
+                icon = AbkIcons.Modules,
+            )
         } else {
-            AbkButton(
-                onClick = { adding = true },
-                style = AbkButtonStyle.Soft,
-                size = AbkSize.Small,
-            ) { AbkText(stringResource(R.string.build_module_repos_add)) }
+            PageSection {
+                AbkList {
+                    state.buildModuleRepositories.forEachIndexed { index, repository ->
+                        if (index > 0) AbkDivider()
+                        RepositoryRow(
+                            repository = repository,
+                            refreshing = repository.id in state.refreshingBuildModuleRepositoryIds,
+                            onRefresh = { onRefresh(repository.id) },
+                            onDelete = { onDelete(repository.id) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -594,13 +970,14 @@ private fun RepositoriesSection(
 private fun RepositoryRow(
     repository: ModuleCatalogRepository,
     refreshing: Boolean,
-    onOpen: () -> Unit,
     onRefresh: () -> Unit,
+    onDelete: () -> Unit,
 ) {
+    val name = repository.name.ifBlank { repository.url }
+    var confirmingDelete by rememberSaveable(repository.id) { mutableStateOf(false) }
     AbkListItem(
-        title = repository.name.ifBlank { repository.url },
+        title = name,
         description = repositorySummary(repository),
-        onClick = onOpen,
         trailing = {
             if (refreshing) {
                 AbkSpinner(size = AbkSize.Small)
@@ -612,8 +989,35 @@ private fun RepositoryRow(
                     size = AbkSize.Small,
                 )
             }
+            AbkIconButton(
+                icon = AbkIcons.Trash,
+                contentDescription = stringResource(R.string.build_module_repos_delete),
+                onClick = { confirmingDelete = true },
+                size = AbkSize.Small,
+            )
         },
     )
+    if (confirmingDelete) {
+        AbkDialog(
+            title = stringResource(R.string.build_module_repos_delete),
+            onDismissRequest = { confirmingDelete = false },
+            actions = {
+                AbkButton(onClick = { confirmingDelete = false }, size = AbkSize.Small) {
+                    AbkText(stringResource(R.string.cancel))
+                }
+                AbkButton(
+                    onClick = {
+                        confirmingDelete = false
+                        onDelete()
+                    },
+                    style = AbkButtonStyle.Danger,
+                    size = AbkSize.Small,
+                ) { AbkText(stringResource(R.string.delete)) }
+            },
+        ) {
+            AbkText(stringResource(R.string.build_module_repos_delete_confirm, name))
+        }
+    }
 }
 
 /** "12 个模块 · 11-29 17:52", or the failed refresh as a word rather than a raw exception. */
@@ -627,364 +1031,28 @@ private fun repositorySummary(repository: ModuleCatalogRepository): String {
     ).joinToString(" · ")
 }
 
+// --- 共用小件 -------------------------------------------------------------------------------
+
+/**
+ * Stage labels are resolved once, in composable scope, and passed down as a map: rows build
+ * their summary strings inside `joinToString`/`groupBy` lambdas, which cannot call a composable.
+ */
 @Composable
-private fun RepositoryDetailPage(
-    vm: MainViewModel,
-    repository: ModuleCatalogRepository,
-    refreshing: Boolean,
-    customExternalModules: List<CustomExternalModule>,
-    onBack: () -> Unit,
-    onOpenModuleSet: (String) -> Unit,
-) {
-    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+private fun rememberStageLabels(): Map<String, String> = mapOf(
+    CustomExternalModuleStage.AFTER_PATCH to stringResource(R.string.build_module_stage_after_patch),
+    CustomExternalModuleStage.BEFORE_BUILD to stringResource(R.string.build_module_stage_before_build),
+)
 
-    val chosenModules = remember(customExternalModules) {
-        customExternalModules
-            .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE }
-            .map { it.url.trim().lowercase() }
-            .toSet()
-    }
-    val chosenSetGroups = remember(customExternalModules) {
-        customExternalModules
-            .filter { CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD }
-            .groupBy { it.groupRepoUrl.trim().lowercase() }
-    }
+private fun stageName(stage: String, labels: Map<String, String>): String =
+    labels[CustomExternalModuleStage.normalize(stage)] ?: labels[CustomExternalModuleStage.AFTER_PATCH].orEmpty()
 
-    AbkPage(
-        title = repository.name.ifBlank { repository.url },
-        description = repositorySummary(repository),
-        onBack = onBack,
-        topBarActions = {
-            if (refreshing) {
-                AbkSpinner(size = AbkSize.Small)
-            } else {
-                AbkIconButton(
-                    icon = AbkIcons.Refresh,
-                    contentDescription = stringResource(R.string.build_module_repos_refresh),
-                    onClick = { vm.refreshBuildModuleRepository(repository.id) },
-                    size = AbkSize.Small,
-                )
-            }
-            AbkIconButton(
-                icon = AbkIcons.Trash,
-                contentDescription = stringResource(R.string.build_module_repos_delete),
-                onClick = { confirmingDelete = true },
-                size = AbkSize.Small,
-            )
-        },
-    ) {
-        if (!repository.error.isNullOrBlank()) {
-            AbkCard {
-                AbkText(
-                    stringResource(R.string.build_module_repos_error, repository.error),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AbkTheme.colors.status(AbkTone.Danger).color,
-                )
-            }
-        }
+private fun stageNames(stages: Collection<String>, labels: Map<String, String>): String =
+    stages.distinct().sorted().joinToString(" · ") { stageName(it, labels) }
 
-        if (repository.modules.isEmpty()) {
-            AbkEmptyState(
-                title = stringResource(R.string.build_module_repos_no_modules),
-                description = stringResource(R.string.build_module_repos_refresh_hint),
-                icon = AbkIcons.Modules,
-            )
-        } else {
-            AbkList {
-                repository.modules.forEach { module ->
-                    CatalogModuleRow(
-                        module = module,
-                        chosen = module.repoUrl.trim().lowercase() in chosenModules,
-                        chosenSetChildren = chosenSetGroups[module.repoUrl.trim().lowercase()]?.size ?: 0,
-                        onAddModule = { vm.addModuleFromCatalog(module) },
-                        onOpenModuleSet = { onOpenModuleSet(module.repoUrl) },
-                    )
-                }
-            }
-        }
-    }
-
-    if (confirmingDelete) {
-        AbkDialog(
-            title = stringResource(R.string.build_module_repos_delete),
-            onDismissRequest = { confirmingDelete = false },
-            actions = {
-                AbkButton(onClick = { confirmingDelete = false }) { AbkText(stringResource(R.string.cancel)) }
-                AbkButton(
-                    onClick = {
-                        confirmingDelete = false
-                        vm.deleteBuildModuleRepository(repository.id)
-                        onBack()
-                    },
-                    style = AbkButtonStyle.Danger,
-                ) { AbkText(stringResource(R.string.delete)) }
-            },
-        ) {
-            AbkText(stringResource(R.string.build_module_repos_delete_confirm, repository.name.ifBlank { repository.url }))
-        }
-    }
-}
-
+/** Stage label for a composable context that has no label map (card tags, dialog checkboxes). */
 @Composable
-private fun CatalogModuleRow(
-    module: ModuleCatalogItem,
-    chosen: Boolean,
-    chosenSetChildren: Int,
-    onAddModule: () -> Unit,
-    onOpenModuleSet: () -> Unit,
-) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val isModuleSet = ModuleCatalogItemKind.normalize(module.kind) == ModuleCatalogItemKind.MODULE_SET
-    val title = module.name.ifBlank { module.repoUrl }
-    val description = module.description.takeIf { it.isNotBlank() } ?: if (isModuleSet) {
-        stringResource(R.string.build_module_repos_module_set_desc)
-    } else {
-        stringResource(R.string.build_module_row_tap_for_details)
+private fun stageText(stage: String): String =
+    when (CustomExternalModuleStage.normalize(stage)) {
+        CustomExternalModuleStage.BEFORE_BUILD -> stringResource(R.string.build_module_stage_before_build)
+        else -> stringResource(R.string.build_module_stage_after_patch)
     }
-
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
-                .clickable(role = Role.Button) { open = !open }
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-                ) {
-                    AbkText(title, style = MaterialTheme.typography.titleSmall)
-                    if (isModuleSet) {
-                        AbkBadge(stringResource(R.string.build_module_repos_module_set), tone = AbkTone.Neutral, dot = false)
-                    }
-                }
-                if (open) {
-                    AbkText(description, style = MaterialTheme.typography.bodyMedium, color = AbkTheme.colors.inkMuted)
-                } else {
-                    OneLineText(description, AbkTheme.colors.inkMuted)
-                }
-                if (open) {
-                    MutedText(module.repoUrl)
-                }
-            }
-            when {
-                isModuleSet -> {
-                    if (chosenSetChildren > 0) {
-                        AbkBadge(
-                            stringResource(R.string.build_module_set_selected, chosenSetChildren),
-                            tone = AbkTone.Accent,
-                            dot = false,
-                        )
-                    }
-                    AbkIconButton(
-                        icon = AbkIcons.Forward,
-                        contentDescription = stringResource(R.string.build_module_set_choose, title),
-                        onClick = onOpenModuleSet,
-                        size = AbkSize.Small,
-                    )
-                }
-                chosen -> AbkIconButton(
-                    icon = AbkIcons.Check,
-                    contentDescription = stringResource(R.string.build_module_external_added, title),
-                    onClick = {},
-                    enabled = false,
-                    size = AbkSize.Small,
-                )
-                else -> AbkIconButton(
-                    icon = AbkIcons.Plus,
-                    contentDescription = stringResource(R.string.build_module_external_add, title),
-                    onClick = onAddModule,
-                    size = AbkSize.Small,
-                )
-            }
-        }
-    }
-}
-
-// --- 模块集子模块挑选 -----------------------------------------------------------------------
-
-@Composable
-private fun ModuleSetSelectionPage(
-    vm: MainViewModel,
-    state: MainUiState,
-    repositoryUrl: String,
-    onBack: () -> Unit,
-) {
-    var metadata by remember(repositoryUrl) { mutableStateOf<ExternalModuleMetadata?>(null) }
-    var loading by remember(repositoryUrl) { mutableStateOf(true) }
-    var expandedChild by rememberSaveable(repositoryUrl) { mutableStateOf<String?>(null) }
-
-    val existingSelections = remember(repositoryUrl, state.buildConfig.customExternalModules) {
-        state.buildConfig.customExternalModules
-            .filter {
-                CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
-                    it.groupRepoUrl.equals(repositoryUrl, ignoreCase = true)
-            }
-            .groupBy { it.childId.trim().lowercase() }
-            .mapValues { (_, entries) -> entries.map { CustomExternalModuleStage.normalize(it.stage) } }
-    }
-    // child id -> stages; a child that is absent is not part of the set selection.
-    var selection by remember(repositoryUrl, existingSelections) {
-        mutableStateOf(existingSelections.mapValues { (_, stages) -> stages.toSet() })
-    }
-
-    LaunchedEffect(repositoryUrl) {
-        loading = true
-        metadata = vm.checkCustomExternalModuleMetadata(repositoryUrl)
-        loading = false
-    }
-
-    AbkPage(
-        title = metadata?.name?.ifBlank { repositoryUrl } ?: stringResource(R.string.build_module_repos_module_set),
-        // The set's own description can be several sentences; the page headline is not the place
-        // for it. The children list is what the user came for.
-        description = metadata?.children?.let { children ->
-            stringResource(R.string.build_module_set_children_count, children.size)
-        },
-        onBack = onBack,
-    ) {
-        val loaded = metadata
-        when {
-            loading -> AbkCard {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm),
-                ) {
-                    AbkSpinner(size = AbkSize.Small)
-                    MutedText(stringResource(R.string.build_module_set_loading))
-                }
-            }
-            loaded == null -> AbkCard {
-                AbkText(
-                    text = state.customExternalModuleError
-                        ?: stringResource(R.string.build_module_set_load_failed, repositoryUrl),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AbkTheme.colors.status(AbkTone.Danger).color,
-                )
-            }
-            loaded.children.isEmpty() -> AbkEmptyState(
-                title = stringResource(R.string.build_module_repos_no_modules),
-                description = stringResource(R.string.build_module_set_no_children),
-                icon = AbkIcons.Modules,
-            )
-            else -> {
-                val stageLabels = rememberStageLabels()
-                PageSection(title = stringResource(R.string.build_module_set_children_title)) {
-                    MutedText(stringResource(R.string.build_module_set_selected, selection.size))
-                    AbkList {
-                        loaded.children.forEach { child ->
-                            ModuleSetChildRow(
-                                child = child,
-                                stageLabels = stageLabels,
-                                stages = selection[child.id.trim().lowercase()],
-                                expanded = expandedChild == child.id,
-                                onExpand = { expandedChild = if (expandedChild == child.id) null else child.id },
-                                onToggle = { include ->
-                                    val key = child.id.trim().lowercase()
-                                    selection = if (include) {
-                                        selection + (key to child.recommendedStages.toSet())
-                                    } else {
-                                        selection - key
-                                    }
-                                },
-                                onStageToggle = { stage, checked ->
-                                    val key = child.id.trim().lowercase()
-                                    val current = selection[key] ?: emptySet()
-                                    val next = if (checked) current + stage else current - stage
-                                    selection = if (next.isEmpty()) selection - key else selection + (key to next)
-                                },
-                            )
-                        }
-                    }
-                }
-                AbkButton(
-                    onClick = {
-                        vm.replaceModuleSetSelection(
-                            repositoryUrl,
-                            loaded,
-                            loaded.children.mapNotNull { child ->
-                                selection[child.id.trim().lowercase()]?.let { stages -> child to stages.toList() }
-                            },
-                        )
-                        onBack()
-                    },
-                    style = AbkButtonStyle.Primary,
-                    enabled = selection.isNotEmpty(),
-                ) { AbkText(stringResource(R.string.build_module_set_save)) }
-                if (existingSelections.isNotEmpty()) {
-                    AbkButton(
-                        onClick = {
-                            vm.removeModuleSetSelection(repositoryUrl)
-                            onBack()
-                        },
-                        style = AbkButtonStyle.Ghost,
-                    ) { AbkText(stringResource(R.string.build_module_set_remove)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModuleSetChildRow(
-    child: ModuleSetChildMetadata,
-    stageLabels: Map<String, String>,
-    stages: Set<String>?,
-    expanded: Boolean,
-    onExpand: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-    onStageToggle: (String, Boolean) -> Unit,
-) {
-    val included = stages != null
-    val name = child.name.ifBlank { child.repoUrl }
-    Column(
-        Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs),
-    ) {
-        AbkCheckbox(
-            state = if (included) ToggleableState.On else ToggleableState.Off,
-            onClick = { onToggle(!included) },
-            label = name,
-            description = if (included) stageNames(stages.orEmpty(), stageLabels) else null,
-        )
-        child.description.takeIf { it.isNotBlank() }?.let { description ->
-            if (expanded) {
-                AbkText(
-                    description,
-                    Modifier.padding(start = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AbkTheme.colors.inkMuted,
-                )
-            } else {
-                OneLineText(description, AbkTheme.colors.inkMuted, Modifier.padding(start = 4.dp))
-            }
-        }
-        // Stage toggles and the address belong to one child; each state is one switch instead of
-        // a wrap of pills that reads like part of the description.
-        if (expanded && included) {
-            child.repoUrl.takeIf { it.isNotBlank() }?.let { url ->
-                AbkText(url, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = AbkTheme.colors.inkFaint)
-            }
-            child.supportedStages.forEach { stage ->
-                AbkSwitch(
-                    checked = stage in stages.orEmpty(),
-                    onCheckedChange = { checked -> onStageToggle(stage, checked) },
-                    label = stageName(stage, stageLabels),
-                    enabled = stage in stages.orEmpty() || stages.orEmpty().isNotEmpty(),
-                )
-            }
-        }
-        AbkText(
-            stringResource(if (expanded) R.string.build_module_row_collapse_short else R.string.build_module_row_details),
-            Modifier.defaultMinSize(minHeight = 48.dp)
-                .padding(start = 4.dp)
-                .clickable(role = Role.Button, onClick = onExpand),
-            style = MaterialTheme.typography.labelMedium,
-            color = AbkTheme.colors.accent.color,
-        )
-    }
-}
