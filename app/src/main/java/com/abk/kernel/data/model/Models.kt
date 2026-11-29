@@ -256,7 +256,9 @@ data class PrebuiltGkiRelease(
     val htmlUrl: String,
     val publishedAt: String,
     val body: String = "",
-    val assetCount: Int = 0
+    val assetCount: Int = 0,
+    /** KSU variant from the matrix release body ("SukiSU", "ReSukiSU"…), when the release states it. */
+    val ksuVariant: String = ""
 )
 
 const val APP_UPDATE_STABILITY_STABLE = "stable"

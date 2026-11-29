@@ -31,9 +31,10 @@ import com.abk.kernel.ui.common.formatRunTimestamp
 import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
+import com.abk.kernel.viewmodel.PrebuiltGkiAssetTarget
+import com.abk.kernel.viewmodel.groupPrebuiltGkiAssets
+import com.abk.kernel.viewmodel.prebuiltGkiAssetVariant
 import io.github.xingguangcuican6666.abk.ui.components.AbkBadge
-import io.github.xingguangcuican6666.abk.ui.components.AbkButton
-import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
 import io.github.xingguangcuican6666.abk.ui.components.AbkEmptyState
@@ -290,7 +291,7 @@ private fun PrebuiltSection(
         )
         return
     }
-    MutedText(stringResource(R.string.flash_prebuilt_list_desc, state.prebuiltGkiReleases.size))
+    MutedText(stringResource(R.string.flash_prebuilt_desc_bundle))
     state.prebuiltGkiReleases.forEach { release ->
         val expanded = expandedReleaseId == release.id
         AbkCard(onClick = { onToggleRelease(release.id, release) }) {
@@ -298,6 +299,9 @@ private fun PrebuiltSection(
                 Column(Modifier.weight(1f)) {
                     AbkText(release.name.ifBlank { release.tagName }, style = MaterialTheme.typography.titleMedium)
                     MutedText(release.publishedAt)
+                    if (release.ksuVariant.isNotBlank()) {
+                        MutedText(stringResource(R.string.flash_prebuilt_ksu_variant, release.ksuVariant))
+                    }
                 }
                 StatusBadge(AbkTone.Neutral, stringResource(R.string.flash_asset_count, release.assetCount))
             }
@@ -307,29 +311,104 @@ private fun PrebuiltSection(
                 when {
                     loading -> MutedText(stringResource(R.string.flash_loading_prebuilt, release.tagName))
                     assets.isNullOrEmpty() -> MutedText(stringResource(R.string.flash_no_matching_assets))
-                    else -> AbkList(plain = true) {
-                        assets.forEachIndexed { index, asset ->
-                            if (index > 0) AbkDivider()
-                            AbkListItem(
-                                title = asset.name,
-                                description = DownloadUtils.formatSize(asset.sizeBytes),
-                                trailing = {
-                                    val progress = state.downloadProgress[asset.id]
-                                    if (progress != null && progress < 100) {
-                                        AbkText(stringResource(R.string.flash_download_progress, progress))
-                                    } else {
-                                        AbkButton(
-                                            onClick = { onDownload(asset) },
-                                            style = AbkButtonStyle.Soft,
-                                            size = AbkSize.Small,
-                                        ) { AbkText(stringResource(R.string.flash_download)) }
-                                    }
-                                },
-                            )
-                        }
-                    }
+                    else -> PrebuiltTargetList(
+                        targets = remember(assets) { groupPrebuiltGkiAssets(assets) },
+                        downloadProgress = state.downloadProgress,
+                        onDownload = onDownload,
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * 一个矩阵 Release 有三四百个 asset，每个目标四种形态；平铺出来既读不完也选不准。
+ * 这里按目标合成一行：推荐下载排在最前（按设备推荐编译配置打分），其余形态收在下面。
+ */
+@Composable
+private fun PrebuiltTargetList(
+    targets: List<PrebuiltGkiAssetTarget>,
+    downloadProgress: Map<Long, Int>,
+    onDownload: (com.abk.kernel.data.model.PrebuiltGkiAsset) -> Unit,
+) {
+    MutedText(stringResource(R.string.flash_prebuilt_targets, targets.size))
+    AbkList(plain = true) {
+        targets.forEachIndexed { index, target ->
+            if (index > 0) AbkDivider()
+            PrebuiltTargetRow(
+                target = target,
+                downloadProgress = downloadProgress,
+                onDownload = onDownload,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrebuiltTargetRow(
+    target: PrebuiltGkiAssetTarget,
+    downloadProgress: Map<Long, Int>,
+    onDownload: (com.abk.kernel.data.model.PrebuiltGkiAsset) -> Unit,
+) {
+    // AnyKernel3 first: it is the only form that is safe to flash on a device whose exact
+    // partition layout is unknown; the raw images stay available for the boot-partition case.
+    val primary = target.assets.firstOrNull() ?: return
+    val rest = target.assets.drop(1)
+    Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
+                    AbkText(
+                        if (target.android.isNotBlank()) target.key else primary.name.whiteoutBundleSuffix(),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    // A word, not a colour: the recommendation has to read as one in the list.
+                    AbkBadge(stringResource(R.string.flash_prebuilt_recommended), tone = AbkTone.Success, dot = false)
+                }
+                MutedText(
+                    stringResource(
+                        R.string.flash_prebuilt_recommended_meta,
+                        prebuiltGkiAssetVariant(primary.name).ifBlank { primary.name.whiteoutBundleSuffix() },
+                        DownloadUtils.formatSize(primary.sizeBytes),
+                    )
+                )
+            }
+            val progress = downloadProgress[primary.id]
+            if (progress != null && progress < 100) {
+                AbkText(stringResource(R.string.flash_download_progress, progress))
+            } else {
+                AbkIconButton(
+                    icon = AbkIcons.Download,
+                    contentDescription = stringResource(R.string.flash_prebuilt_download_recommended),
+                    onClick = { onDownload(primary) },
+                    size = AbkSize.Small,
+                )
+            }
+        }
+        rest.forEach { asset ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AbkText(
+                    asset.name.whiteoutBundleSuffix(),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                val progress = downloadProgress[asset.id]
+                if (progress != null && progress < 100) {
+                    AbkText(stringResource(R.string.flash_download_progress, progress))
+                } else {
+                    AbkIconButton(
+                        icon = AbkIcons.Download,
+                        contentDescription = stringResource(R.string.flash_download),
+                        onClick = { onDownload(asset) },
+                        size = AbkSize.Small,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 文件名去掉签名外壳的 `.bundle.zip`，列表里留给人看的是真正的目标名。 */
+internal fun String.whiteoutBundleSuffix(): String =
+    if (endsWith(".bundle.zip", ignoreCase = true)) dropLast(".bundle.zip".length) else this

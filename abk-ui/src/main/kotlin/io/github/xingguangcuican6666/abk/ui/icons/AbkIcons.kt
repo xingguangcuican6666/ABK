@@ -621,6 +621,36 @@ public object AbkIcons {
         }.build()
     }
 
+    public val ArrowUp: ImageVector by lazy {
+        ImageVector.Builder("Abk.ArrowUp", 24.dp, 24.dp, 24f, 24f, autoMirror = false).apply {
+            addPath(
+                pathData = addPathNodes("m5 12 7-7 7 7"),
+                fill = null, stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+            addPath(
+                pathData = addPathNodes("M12 19V5"),
+                fill = null, stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+    }
+
+    public val ArrowDown: ImageVector by lazy {
+        ImageVector.Builder("Abk.ArrowDown", 24.dp, 24.dp, 24f, 24f, autoMirror = false).apply {
+            addPath(
+                pathData = addPathNodes("M12 5v14"),
+                fill = null, stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+            addPath(
+                pathData = addPathNodes("m19 12-7 7-7-7"),
+                fill = null, stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+    }
+
     public val all: Map<String, ImageVector> by lazy {
         linkedMapOf(
             "home" to Home,
@@ -653,6 +683,8 @@ public object AbkIcons {
             "terminal" to Terminal,
             "controls" to Controls,
             "trash" to Trash,
+            "arrow-up" to ArrowUp,
+            "arrow-down" to ArrowDown,
         )
     }
 }

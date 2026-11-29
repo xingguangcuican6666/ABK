@@ -6414,8 +6414,6 @@ private const val SUMMARY_VALUE_NONE_ZH = "\u65e0"
 private const val PREBUILT_TERM_ZH = "\u9884\u7f16\u8bd1"
 private const val KERNEL_IMAGE_TERM_ZH = "\u5185\u6838\u955c\u50cf"
 private const val FLASH_PACKAGE_TERM_ZH = "\u5237\u5199\u5305"
-private const val APP_TERM_ZH = "\u5e94\u7528"
-private const val CLIENT_TERM_ZH = "\u5ba2\u6237\u7aef"
 
 internal fun parseBuildParameterSummary(
     logs: String,
@@ -6602,7 +6600,8 @@ internal fun prebuiltGkiReleaseFromGitHub(release: GitHubReleaseSummary): Prebui
         htmlUrl = release.htmlUrl,
         publishedAt = release.publishedAt.orEmpty(),
         body = release.body.orEmpty(),
-        assetCount = 0
+        assetCount = 0,
+        ksuVariant = prebuiltGkiReleaseKsuVariant(release.body.orEmpty())
     )
 }
 
@@ -6632,44 +6631,149 @@ internal fun prebuiltGkiReleaseComparator(): Comparator<PrebuiltGkiRelease> =
     compareByDescending<PrebuiltGkiRelease> { it.publishedAt }
         .thenBy { it.name }
 
+/**
+ * 这个 Release 是不是"预编译内核"，而不是 App 自己的安装包发布。
+ *
+ * 判定只看 tag / 标题 / 正文里是否出现内核镜像的实据，并且**绝不**接受 App 发布——
+ * App 发布正文里写"修复 GKI 刷写"之类的话，早先的实现就是因为把这种说明当证据，
+ * 让 `app_v1.2.9`、`app_v1.2.7` 这类安装包混进了预编译列表。
+ */
 internal fun isPrebuiltGkiReleaseCandidate(release: GitHubReleaseSummary): Boolean {
-    val haystack = listOf(release.tagName, release.name.orEmpty(), release.body.orEmpty())
-        .joinToString(" ")
+    val tag = release.tagName.lowercase().replace('_', '-').trim()
+    // App / CLI / WSL 发布用固定 tag 前缀；它们是本仓库自己的交付物，不是内核。
+    if (tag.startsWith("app")) return false
+    if (tag.startsWith("v1.") || tag.startsWith("v0.") || tag.startsWith("wsl")) return false
+
+    val title = release.name.orEmpty()
         .lowercase()
-        .replace('_', '-')
-    val strongPrebuiltTerms = listOf(
+        .replace('_', ' ')
+    val haystack = "$tag $title"
+    // 标题要能说明它装的是内核："AnyBase Kernel 全属性矩阵 …" / "Prebuilt GKI …"。
+    val kernelTitleTerms = listOf(
+        "kernel",
+        KERNEL_IMAGE_TERM_ZH,
         "gki",
         "prebuilt",
         "pre-built",
         PREBUILT_TERM_ZH,
-        "boot.img",
         "anykernel",
         "ak3",
-        "kernel image",
-        KERNEL_IMAGE_TERM_ZH,
         FLASH_PACKAGE_TERM_ZH
     )
-    if (strongPrebuiltTerms.any { haystack.contains(it) }) return true
+    return kernelTitleTerms.any { haystack.contains(it) }
+}
 
-    val appReleaseTerms = listOf(
-        ".apk",
-        "apk",
-        "app",
-        "android application",
-        APP_TERM_ZH,
-        CLIENT_TERM_ZH,
-        "abk"
-    )
-    return appReleaseTerms.none { haystack.contains(it) } &&
-        listOf("boot-", "boot_", "image", "img").any { haystack.contains(it) }
+/**
+ * 全属性矩阵 Release 的 asset 名形如
+ * `android14-6.1.162-2026-03-AnyKernel3.zip.bundle.zip`；账号只是签名/清单的外壳，
+ * 真正的载荷在内层 zip 里。返回展示用的目标名（去掉外壳、后缀和刷写形态）。
+ */
+internal fun prebuiltGkiAssetTarget(name: String): String {
+    val stem = prebuiltGkiAssetStem(name)
+    if (prebuiltGkiTargetParts(stem).first.isNotBlank()) return stem
+    // `-boot-gz` must be tried before `-boot`, or the stem keeps a stray `-gz`.
+    return PREBUILT_GKI_VARIANT_SUFFIXES.firstNotNullOfOrNull { suffix ->
+        stem.takeIf { it.endsWith(suffix) }?.dropLast(suffix.length)
+            ?.takeIf { prebuiltGkiTargetParts(it).first.isNotBlank() }
+    } ?: stem
+}
+
+/** The file name without the signature shell and extension: `…-AnyKernel3.zip.bundle.zip` → `…-AnyKernel3`. */
+private fun prebuiltGkiAssetStem(name: String): String {
+    var base = name.trim()
+    if (base.endsWith(".bundle.zip", ignoreCase = true)) base = base.dropLast(".bundle.zip".length)
+    return base.removeSuffix(".zip").removeSuffix(".img")
+}
+
+/** "android14-6.1.162-2026-03" → ["android14", "6.1.162", "2026-03"]；不合格式返回空串。 */
+internal fun prebuiltGkiTargetParts(target: String): Triple<String, String, String> {
+    val match = Regex("""^(android\d+)-([0-9][0-9.]*)(?:-(\d{4}-\d{2}))?$""").find(target.trim())
+        ?: return Triple("", "", "")
+    return Triple(match.groupValues[1], match.groupValues[2], match.groupValues[3])
+}
+
+internal val PREBUILT_GKI_VARIANTS = listOf("AnyKernel3", "boot", "boot-gz", "boot-lz4")
+
+/** Longest suffix first: `-boot-gz` would otherwise be read as `-boot`. */
+private val PREBUILT_GKI_VARIANT_SUFFIXES = listOf("-AnyKernel3", "-boot-gz", "-boot-lz4", "-boot")
+
+/** 驱动/子工程这类不是内核镜像的载荷，不列进"预编译 GKI"，避免把整仓当刷写包。 */
+private val NON_KERNEL_ASSET_TERMS = listOf("ksud", "manager", "driver", "susfs", "magisk", "kpm")
+
+/** 同一套内核的四种刷写形态，按"推荐先用 AnyKernel3"的固定次序排。 */
+internal fun prebuiltGkiAssetVariant(name: String): String {
+    val stem = prebuiltGkiAssetStem(name)
+    return when {
+        stem.endsWith("-AnyKernel3") || stem.endsWith("AnyKernel3") -> "AnyKernel3"
+        stem.endsWith("-boot-gz") -> "boot-gz"
+        stem.endsWith("-boot-lz4") -> "boot-lz4"
+        stem.endsWith("-boot") -> "boot"
+        else -> ""
+    }
+}
+
+/**
+ * 把一套目标（同一 android / 内核版本 / 补丁级别）的 asset 收成一组。
+ * 不是矩阵命名（例如 `boot-android14-6.1.162.img`）的 asset 各自成组，
+ * 这样非矩阵的预编译发布也能继续列出。
+ */
+internal fun groupPrebuiltGkiAssets(assets: List<PrebuiltGkiAsset>): List<PrebuiltGkiAssetTarget> {
+    val groups = linkedMapOf<String, MutableList<PrebuiltGkiAsset>>()
+    assets.forEach { asset ->
+        val target = prebuiltGkiAssetTarget(asset.name)
+        val (android, kernel, patch) = prebuiltGkiTargetParts(target)
+        val key = if (android.isNotBlank()) "$android|$kernel|$patch" else "single|${asset.name}"
+        groups.getOrPut(key) { mutableListOf() }.add(asset)
+    }
+    return groups.map { (key, members) ->
+        val sorted = members.sortedWith(
+            compareBy<PrebuiltGkiAsset> { PREBUILT_GKI_VARIANTS.indexOf(prebuiltGkiAssetVariant(it.name)).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE }
+                .thenBy { it.name }
+        )
+        val (android, kernel, patch) = if (key.startsWith("single|")) {
+            Triple("", "", "")
+        } else {
+            key.split("|").let { Triple(it[0], it[1], it[2]) }
+        }
+        PrebuiltGkiAssetTarget(
+            key = key,
+            android = android,
+            kernel = kernel,
+            patchLevel = patch,
+            assets = sorted
+        )
+    }
+}
+
+/** 一个可刷写目标：同一内核版本的 AnyKernel3 / boot 等形态，推荐先下载的排第一。 */
+data class PrebuiltGkiAssetTarget(
+    val key: String,
+    val android: String,
+    val kernel: String,
+    val patchLevel: String,
+    val assets: List<PrebuiltGkiAsset>
+)
+
+/** 正文表格里的 `| KSU 变体 | ReSukiSU |` 一行，或标题尾部；取不到返回空串。 */
+internal fun prebuiltGkiReleaseKsuVariant(body: String): String {
+    val row = Regex("""(?m)^\|\s*KSU\s*变体\s*\|\s*([^|\n]+?)\s*\|""")
+        .find(body)
+        ?.groupValues
+        ?.get(1)
+        ?.trim()
+        .orEmpty()
+    if (row.isNotBlank() && !row.equals("无", ignoreCase = true)) return row
+    val title = Regex("""全属性矩阵\s+(\S+)""").find(body)?.groupValues?.get(1).orEmpty()
+    return title
 }
 
 internal fun isPrebuiltGkiCandidate(asset: PrebuiltGkiAsset): Boolean {
     val lower = asset.name.lowercase()
     val type = DownloadUtils.classifyArtifact(asset.name)
-    if (type in setOf(ArtifactType.KERNEL_PACKAGE, ArtifactType.KERNEL_IMG, ArtifactType.ANYKERNEL3)) return true
     if (type in setOf(ArtifactType.ABK_MANAGER, ArtifactType.KSU_MANAGER)) return false
     if (lower.endsWith(".apk")) return false
+    if (NON_KERNEL_ASSET_TERMS.any { lower.contains(it) }) return false
+    if (type in setOf(ArtifactType.KERNEL_PACKAGE, ArtifactType.KERNEL_IMG, ArtifactType.ANYKERNEL3)) return true
     return listOf("gki", "kernel", "boot", "anykernel", "ak3").any { lower.contains(it) }
 }
 
