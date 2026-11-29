@@ -2,6 +2,8 @@ package com.abk.kernel.ui.flash
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -292,30 +294,32 @@ private fun PrebuiltSection(
         return
     }
     MutedText(stringResource(R.string.flash_prebuilt_desc_bundle))
-    state.prebuiltGkiReleases.forEach { release ->
-        val expanded = expandedReleaseId == release.id
-        AbkCard(onClick = { onToggleRelease(release.id, release) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    AbkText(release.name.ifBlank { release.tagName }, style = MaterialTheme.typography.titleMedium)
-                    MutedText(release.publishedAt)
-                    if (release.ksuVariant.isNotBlank()) {
-                        MutedText(stringResource(R.string.flash_prebuilt_ksu_variant, release.ksuVariant))
+    Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Md)) {
+        state.prebuiltGkiReleases.forEach { release ->
+            val expanded = expandedReleaseId == release.id
+            AbkCard(onClick = { onToggleRelease(release.id, release) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
+                        AbkText(release.name.ifBlank { release.tagName }, style = MaterialTheme.typography.titleMedium)
+                        MutedText(release.publishedAt)
+                        if (release.ksuVariant.isNotBlank()) {
+                            MutedText(stringResource(R.string.flash_prebuilt_ksu_variant, release.ksuVariant))
+                        }
                     }
+                    StatusBadge(AbkTone.Neutral, stringResource(R.string.flash_asset_count, release.assetCount))
                 }
-                StatusBadge(AbkTone.Neutral, stringResource(R.string.flash_asset_count, release.assetCount))
-            }
-            if (expanded) {
-                val assets = state.prebuiltGkiAssetsByReleaseId[release.id]
-                val loading = release.id in state.loadingPrebuiltGkiAssetReleaseIds
-                when {
-                    loading -> MutedText(stringResource(R.string.flash_loading_prebuilt, release.tagName))
-                    assets.isNullOrEmpty() -> MutedText(stringResource(R.string.flash_no_matching_assets))
-                    else -> PrebuiltTargetList(
-                        targets = remember(assets) { groupPrebuiltGkiAssets(assets) },
-                        downloadProgress = state.downloadProgress,
-                        onDownload = onDownload,
-                    )
+                if (expanded) {
+                    val assets = state.prebuiltGkiAssetsByReleaseId[release.id]
+                    val loading = release.id in state.loadingPrebuiltGkiAssetReleaseIds
+                    when {
+                        loading -> MutedText(stringResource(R.string.flash_loading_prebuilt, release.tagName))
+                        assets.isNullOrEmpty() -> MutedText(stringResource(R.string.flash_no_matching_assets))
+                        else -> PrebuiltTargetList(
+                            targets = remember(assets) { groupPrebuiltGkiAssets(assets) },
+                            downloadProgress = state.downloadProgress,
+                            onDownload = onDownload,
+                        )
+                    }
                 }
             }
         }
@@ -332,15 +336,17 @@ private fun PrebuiltTargetList(
     downloadProgress: Map<Long, Int>,
     onDownload: (com.abk.kernel.data.model.PrebuiltGkiAsset) -> Unit,
 ) {
-    MutedText(stringResource(R.string.flash_prebuilt_targets, targets.size))
-    AbkList(plain = true) {
-        targets.forEachIndexed { index, target ->
-            if (index > 0) AbkDivider()
-            PrebuiltTargetRow(
-                target = target,
-                downloadProgress = downloadProgress,
-                onDownload = onDownload,
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
+        MutedText(stringResource(R.string.flash_prebuilt_targets, targets.size))
+        AbkList(plain = true) {
+            targets.forEachIndexed { index, target ->
+                if (index > 0) AbkDivider()
+                PrebuiltTargetRow(
+                    target = target,
+                    downloadProgress = downloadProgress,
+                    onDownload = onDownload,
+                )
+            }
         }
     }
 }
@@ -355,7 +361,12 @@ private fun PrebuiltTargetRow(
     // partition layout is unknown; the raw images stay available for the boot-partition case.
     val primary = target.assets.firstOrNull() ?: return
     val rest = target.assets.drop(1)
-    Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
+    // Targets are the unit the user picks between: one gap inside a target, a wider one between
+    // targets, so four boot forms never read as one block.
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(AbkSpacing.Md),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs)) {
@@ -386,8 +397,11 @@ private fun PrebuiltTargetRow(
                 )
             }
         }
+        if (rest.isNotEmpty()) {
+            MutedText(stringResource(R.string.flash_prebuilt_other_variants))
+        }
         rest.forEach { asset ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
                 AbkText(
                     asset.name.whiteoutBundleSuffix(),
                     Modifier.weight(1f),

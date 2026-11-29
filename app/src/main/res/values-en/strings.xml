@@ -1476,7 +1476,7 @@
     <string name="build_plans_open">Plan library</string>
     <string name="build_modules_pick">Choose from module repositories</string>
     <string name="build_module_repos_title">Module repositories</string>
-    <string name="build_module_repos_desc">Patch repositories, external modules and module sets are configured here.</string>
+    <string name="build_module_repos_desc">Patch order, external modules and module sets are configured here.</string>
     <string name="build_module_repos_add">Add repository</string>
     <string name="build_module_repos_url">Repository URL</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
@@ -1490,20 +1490,16 @@
     <string name="build_module_repos_no_modules">This repository has no usable modules</string>
     <string name="build_module_repos_refresh_hint">Refresh to read the repository index again.</string>
     <string name="build_module_patch_section">Patch repositories (KernelSU patch modules)</string>
-    <string name="build_module_patch_desc">Selected repositories run in this order; move them up or down to reorder.</string>
-    <string name="build_module_patch_empty">No patch repositories chosen yet. Add one below, or type an address directly.</string>
+    <string name="build_module_patch_empty">No patch repositories yet. Add one below, or type an address.</string>
     <string name="build_module_patch_add">Repository address</string>
     <string name="build_module_patch_add_action">Add patch repository</string>
     <string name="build_module_external_section">External modules and module sets</string>
-    <string name="build_module_external_desc">External modules are written with an injection stage; a module set needs its child modules picked.</string>
-    <string name="build_module_external_empty">No external modules or module sets yet.</string>
+    <string name="build_module_external_empty">No external modules or module sets yet; add them from a repository's module list.</string>
     <string name="build_module_external_add">Add %1$s</string>
     <string name="build_module_external_added">%1$s added</string>
     <string name="build_module_set_selected">%1$d child modules chosen</string>
     <string name="build_module_set_choose">Choose child modules of %1$s</string>
     <string name="build_module_set_children_title">Child modules</string>
-    <string name="build_module_set_child_include">Include %1$s</string>
-    <string name="build_module_set_child_included">Remove %1$s</string>
     <string name="build_module_set_load_failed">Could not read the module set: %1$s</string>
     <string name="build_module_set_save">Save selection</string>
     <string name="build_module_set_remove">Disable the whole module set</string>
@@ -1514,5 +1510,20 @@
     <string name="build_module_repos_move_up">Move %1$s up</string>
     <string name="build_module_repos_move_down">Move %1$s down</string>
     <string name="build_module_repos_remove">Remove %1$s</string>
+    <string name="build_module_row_edit">Settings for %1$s</string>
+    <string name="build_module_row_collapse">Hide settings for %1$s</string>
+    <string name="build_module_row_details">Details</string>
+    <string name="build_module_row_collapse_short">Less</string>
+    <string name="build_module_row_tap_for_details">Tap to read the full description</string>
+    <string name="build_module_state_pinned">Pinned ref</string>
+    <string name="build_module_stage_summary">Stages: %1$s</string>
+    <string name="build_module_stage_none">No stage</string>
+    <string name="build_module_patch_move_up_full">Move up</string>
+    <string name="build_module_patch_move_down_full">Move down</string>
+    <string name="build_module_set_loading">Reading the module set…</string>
+    <string name="build_module_set_children_count">%1$d child modules</string>
+    <string name="build_module_set_no_children">This module set has no selectable children.</string>
+    <string name="build_module_repos_error_short">Refresh failed</string>
+    <string name="build_module_repos_delete_confirm">Removing it means adding it again later. Delete %1$s?</string>
 
 </resources>

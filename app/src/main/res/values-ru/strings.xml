@@ -1403,7 +1403,7 @@
     <string name="build_plans_open">Библиотека планов</string>
     <string name="build_modules_pick">Выбрать из репозиториев модулей</string>
     <string name="build_module_repos_title">Репозитории модулей</string>
-    <string name="build_module_repos_desc">Здесь настраиваются репозитории патчей, внешние модули и наборы модулей.</string>
+    <string name="build_module_repos_desc">Здесь настраиваются порядок патчей, внешние модули и наборы модулей.</string>
     <string name="build_module_repos_add">Добавить репозиторий</string>
     <string name="build_module_repos_url">Адрес репозитория</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
@@ -1417,20 +1417,16 @@
     <string name="build_module_repos_no_modules">В этом репозитории нет доступных модулей</string>
     <string name="build_module_repos_refresh_hint">Обновите, чтобы прочитать индекс репозитория заново.</string>
     <string name="build_module_patch_section">Репозитории патчей (модули-патчи KernelSU)</string>
-    <string name="build_module_patch_desc">Выбранные репозитории применяются в этом порядке; их можно перемещать.</string>
     <string name="build_module_patch_empty">Репозитории патчей ещё не выбраны. Добавьте ниже или введите адрес.</string>
     <string name="build_module_patch_add">Адрес репозитория</string>
     <string name="build_module_patch_add_action">Добавить репозиторий патчей</string>
     <string name="build_module_external_section">Внешние модули и наборы модулей</string>
-    <string name="build_module_external_desc">Внешние модули записываются с этапом внедрения; для набора модулей нужно выбрать дочерние.</string>
-    <string name="build_module_external_empty">Внешних модулей и наборов пока нет.</string>
+    <string name="build_module_external_empty">Внешних модулей и наборов пока нет; добавьте их из списка модулей репозитория.</string>
     <string name="build_module_external_add">Добавить %1$s</string>
     <string name="build_module_external_added">%1$s добавлен</string>
     <string name="build_module_set_selected">Выбрано: %1$d</string>
     <string name="build_module_set_choose">Выбрать дочерние модули %1$s</string>
     <string name="build_module_set_children_title">Дочерние модули</string>
-    <string name="build_module_set_child_include">Включить %1$s</string>
-    <string name="build_module_set_child_included">Убрать %1$s</string>
     <string name="build_module_set_load_failed">Не удалось прочитать набор модулей: %1$s</string>
     <string name="build_module_set_save">Сохранить выбор</string>
     <string name="build_module_set_remove">Отключить набор модулей</string>
@@ -1441,5 +1437,20 @@
     <string name="build_module_repos_move_up">Переместить %1$s вверх</string>
     <string name="build_module_repos_move_down">Переместить %1$s вниз</string>
     <string name="build_module_repos_remove">Убрать %1$s</string>
+    <string name="build_module_row_edit">Настроить %1$s</string>
+    <string name="build_module_row_collapse">Свернуть настройки %1$s</string>
+    <string name="build_module_row_details">Подробнее</string>
+    <string name="build_module_row_collapse_short">Свернуть</string>
+    <string name="build_module_row_tap_for_details">Нажмите, чтобы прочитать описание</string>
+    <string name="build_module_state_pinned">Закреплённая ссылка</string>
+    <string name="build_module_stage_summary">Этапы: %1$s</string>
+    <string name="build_module_stage_none">Этап не выбран</string>
+    <string name="build_module_patch_move_up_full">Выше</string>
+    <string name="build_module_patch_move_down_full">Ниже</string>
+    <string name="build_module_set_loading">Чтение набора модулей…</string>
+    <string name="build_module_set_children_count">Дочерних модулей: %1$d</string>
+    <string name="build_module_set_no_children">В этом наборе нет доступных дочерних модулей.</string>
+    <string name="build_module_repos_error_short">Ошибка обновления</string>
+    <string name="build_module_repos_delete_confirm">После удаления его придётся добавлять снова. Удалить %1$s?</string>
 
 </resources>

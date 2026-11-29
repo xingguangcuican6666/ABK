@@ -1617,7 +1617,7 @@
     <string name="build_plans_open">方案库</string>
     <string name="build_modules_pick">从模块仓库选择</string>
     <string name="build_module_repos_title">模块仓库</string>
-    <string name="build_module_repos_desc">补丁仓库、外部模块与模块集都在这里配置。</string>
+    <string name="build_module_repos_desc">补丁顺序、外部模块与模块集都在这里配置。</string>
     <string name="build_module_repos_add">添加仓库</string>
     <string name="build_module_repos_url">仓库地址</string>
     <string name="build_module_repos_url_placeholder">https://github.com/owner/repo</string>
@@ -1631,20 +1631,16 @@
     <string name="build_module_repos_no_modules">这个仓库没有可用的模块</string>
     <string name="build_module_repos_refresh_hint">点刷新重新读取仓库索引。</string>
     <string name="build_module_patch_section">补丁仓库（KernelSU 补丁模块）</string>
-    <string name="build_module_patch_desc">选中的仓库按下面的顺序应用，可上下调序。</string>
-    <string name="build_module_patch_empty">还没有选用补丁仓库。可以在下方仓库里添加，也可以直接填地址。</string>
+    <string name="build_module_patch_empty">还没有选用补丁仓库。在下方添加，或直接填地址。</string>
     <string name="build_module_patch_add">直接填仓库地址</string>
     <string name="build_module_patch_add_action">添加补丁仓库</string>
     <string name="build_module_external_section">外部模块与模块集</string>
-    <string name="build_module_external_desc">外部模块按注入阶段写进自定义外部模块配置；模块集要逐个挑选子模块。</string>
-    <string name="build_module_external_empty">还没有外部模块或模块集。</string>
+    <string name="build_module_external_empty">还没有外部模块或模块集，可在仓库的模块列表里添加。</string>
     <string name="build_module_external_add">添加 %1$s</string>
     <string name="build_module_external_added">%1$s 已添加</string>
     <string name="build_module_set_selected">已选 %1$d 个子模块</string>
     <string name="build_module_set_choose">挑选 %1$s 的子模块</string>
     <string name="build_module_set_children_title">子模块</string>
-    <string name="build_module_set_child_include">加入 %1$s</string>
-    <string name="build_module_set_child_included">移除 %1$s</string>
     <string name="build_module_set_load_failed">读取模块集失败：%1$s</string>
     <string name="build_module_set_save">保存选择</string>
     <string name="build_module_set_remove">停用整个模块集</string>
@@ -1655,5 +1651,20 @@
     <string name="build_module_repos_move_up">上移 %1$s</string>
     <string name="build_module_repos_move_down">下移 %1$s</string>
     <string name="build_module_repos_remove">移除 %1$s</string>
+    <string name="build_module_row_edit">设置 %1$s</string>
+    <string name="build_module_row_collapse">收起 %1$s 的设置</string>
+    <string name="build_module_row_details">详情</string>
+    <string name="build_module_row_collapse_short">收起</string>
+    <string name="build_module_row_tap_for_details">点开查看完整说明</string>
+    <string name="build_module_state_pinned">固定引用</string>
+    <string name="build_module_stage_summary">阶段：%1$s</string>
+    <string name="build_module_stage_none">未选阶段</string>
+    <string name="build_module_patch_move_up_full">上移</string>
+    <string name="build_module_patch_move_down_full">下移</string>
+    <string name="build_module_set_loading">正在读取模块集…</string>
+    <string name="build_module_set_children_count">%1$d 个子模块</string>
+    <string name="build_module_set_no_children">这个模块集没有可选的子模块。</string>
+    <string name="build_module_repos_error_short">刷新失败</string>
+    <string name="build_module_repos_delete_confirm">删除后需要重新添加才能再用。确定删除 %1$s 吗？</string>
 
 </resources>
