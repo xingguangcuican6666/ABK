@@ -1494,7 +1494,7 @@
     <string name="build_module_patch_add">Repository address</string>
     <string name="build_module_patch_add_action">Add patch repository</string>
     <string name="build_module_external_section">External modules and module sets</string>
-    <string name="build_module_external_empty">No external modules or module sets yet; add them from a repository's module list.</string>
+    <string name="build_module_external_empty">No external modules or module sets yet; add them from a repository\'s module list.</string>
     <string name="build_module_external_add">Add %1$s</string>
     <string name="build_module_external_added">%1$s added</string>
     <string name="build_module_set_selected">%1$d child modules chosen</string>
