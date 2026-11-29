@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -274,13 +275,7 @@ private fun PatchOrderRow(
                     }
                 }
                 // The address is metadata, not the row's identity; keep one line until asked.
-                AbkText(
-                    entry,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AbkTheme.colors.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                OneLineText(entry, AbkTheme.colors.inkMuted)
             }
             AbkIconButton(
                 icon = AbkIcons.Settings,
@@ -358,16 +353,14 @@ private fun ExternalModulesSection(
                     }
                     .map { CustomExternalModuleStage.normalize(it.stage) }
                     .distinct()
+                val stageSummary = if (selectedStages.isEmpty()) {
+                    stringResource(R.string.build_module_stage_none)
+                } else {
+                    stageNames(selectedStages)
+                }
                 ExternalModuleRow(
                     name = nameByRepoUrl[module.url.trim().lowercase()].orEmpty().ifBlank { module.url },
-                    meta = stringResource(
-                        R.string.build_module_stage_summary,
-                        if (selectedStages.isEmpty()) {
-                            stringResource(R.string.build_module_stage_none)
-                        } else {
-                            stageNames(selectedStages)
-                        },
-                    ),
+                    meta = stringResource(R.string.build_module_stage_summary, stageSummary),
                     editing = editingUrl == module.url,
                     onEdit = { onEdit(module.url) },
                     onRemove = { selectedStages.forEach { vm.removeCustomExternalModule(module.url, it) } },
@@ -500,6 +493,19 @@ private fun ExternalModuleRow(
             ) { content() }
         }
     }
+}
+
+/** One line of secondary text that ends in an ellipsis instead of wrapping into the next row. */
+@Composable
+private fun OneLineText(text: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.fillMaxWidth(),
+        color = color,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -746,13 +752,11 @@ private fun CatalogModuleRow(
                         AbkBadge(stringResource(R.string.build_module_repos_module_set), tone = AbkTone.Neutral, dot = false)
                     }
                 }
-                AbkText(
-                    description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AbkTheme.colors.inkMuted,
-                    maxLines = if (open) Int.MAX_VALUE else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (open) {
+                    AbkText(description, style = MaterialTheme.typography.bodyMedium, color = AbkTheme.colors.inkMuted)
+                } else {
+                    OneLineText(description, AbkTheme.colors.inkMuted)
+                }
                 if (open) {
                     MutedText(module.repoUrl)
                 }
@@ -937,14 +941,16 @@ private fun ModuleSetChildRow(
             description = if (included) stageNames(stages.orEmpty()) else null,
         )
         child.description.takeIf { it.isNotBlank() }?.let { description ->
-            AbkText(
-                description,
-                Modifier.padding(start = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = AbkTheme.colors.inkMuted,
-                maxLines = if (expanded) Int.MAX_VALUE else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (expanded) {
+                AbkText(
+                    description,
+                    Modifier.padding(start = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AbkTheme.colors.inkMuted,
+                )
+            } else {
+                OneLineText(description, AbkTheme.colors.inkMuted, Modifier.padding(start = 4.dp))
+            }
         }
         // Stage toggles and the address belong to one child; each state is one switch instead of
         // a wrap of pills that reads like part of the description.
