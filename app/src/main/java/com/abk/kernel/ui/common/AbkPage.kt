@@ -49,6 +49,7 @@ fun AbkPage(
     title: String,
     modifier: Modifier = Modifier,
     description: String? = null,
+    eyebrow: String? = null,
     heroActions: (@Composable () -> Unit)? = null,
     topBarActions: @Composable RowScope.() -> Unit = {},
     onBack: (() -> Unit)? = null,
@@ -91,7 +92,7 @@ fun AbkPage(
                 .padding(top = AbkSpacing.Sm, bottom = BottomBarClearance),
             verticalArrangement = Arrangement.spacedBy(AbkSpacing.Xxl),
         ) {
-            AbkHero(title = title, description = description, actions = heroActions)
+            AbkHero(title = title, eyebrow = eyebrow, description = description, actions = heroActions)
             content()
         }
     }

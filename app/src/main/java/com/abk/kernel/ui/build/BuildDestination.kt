@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
+import io.github.xingguangcuican6666.abk.ui.components.AbkFeatureSurface
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkIconButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkOption
@@ -46,6 +48,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkStep
 import io.github.xingguangcuican6666.abk.ui.components.AbkSteps
 import io.github.xingguangcuican6666.abk.ui.components.AbkStepsMode
+import io.github.xingguangcuican6666.abk.ui.components.AbkSurfaceSecondaryText
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
 import io.github.xingguangcuican6666.abk.ui.components.AbkTextField
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
@@ -131,6 +134,9 @@ fun BuildDestination(
 
     AbkPage(
         title = stringResource(R.string.build_title),
+        // The wizard's position is the page's live state, so it sits in the eyebrow and in the
+        // one emphasised surface below, not in a separate banner.
+        eyebrow = stringResource(R.string.build_wizard_step_position, stepIndex + 1, BuildWizardSteps.size),
         description = stringResource(
             if (config.buildTarget == BUILD_TARGET_ONEPLUS) R.string.build_oneplus_hero_desc
             else R.string.build_hero_desc
@@ -170,17 +176,29 @@ fun BuildDestination(
             )
         }
 
-        val states = stepStates(stepIndex)
-        AbkSteps(
-            steps = BuildWizardSteps.mapIndexed { index, wizardStep ->
-                AbkStep(title = stringResource(wizardStep.titleRes()), state = states[index])
-            },
-            modifier = Modifier.fillMaxWidth(),
-            mode = AbkStepsMode.Compact,
-            completeDescription = stringResource(R.string.build_wizard_step_complete),
-            currentDescription = stringResource(R.string.build_wizard_step_current),
-            pendingDescription = stringResource(R.string.build_wizard_step_pending),
-        )
+        AbkFeatureSurface {
+            // The step being worked on, named once and then explained in the wizard's own words.
+            AbkText(stringResource(step.titleRes()), style = MaterialTheme.typography.titleMedium)
+            AbkSurfaceSecondaryText(
+                stringResource(R.string.build_wizard_current_desc, currentStepSummary(config, step)),
+            )
+            val states = stepStates(stepIndex)
+            Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
+                AbkSteps(
+                    steps = BuildWizardSteps.mapIndexed { index, wizardStep ->
+                        AbkStep(title = stringResource(wizardStep.titleRes()), state = states[index])
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    mode = AbkStepsMode.Compact,
+                    completeDescription = stringResource(R.string.build_wizard_step_complete),
+                    currentDescription = stringResource(R.string.build_wizard_step_current),
+                    pendingDescription = stringResource(R.string.build_wizard_step_pending),
+                )
+                AbkSurfaceSecondaryText(
+                    stringResource(R.string.build_build_workflow_line, buildWorkflowName(config)),
+                )
+            }
+        }
 
         when (step) {
             BuildWizardStep.Target -> TargetStep(
@@ -258,6 +276,49 @@ private fun BuildWizardStep.titleRes(): Int = when (this) {
     BuildWizardStep.Features -> R.string.build_wizard_step_features
     BuildWizardStep.Root -> R.string.build_wizard_step_root
     BuildWizardStep.Review -> R.string.build_wizard_step_review
+}
+
+/** What the current step has chosen so far, in the words the step's own controls use. */
+@Composable
+private fun currentStepSummary(config: KernelBuildConfig, step: BuildWizardStep): String = when (step) {
+    BuildWizardStep.Target -> when (config.buildTarget) {
+        BUILD_TARGET_ONEPLUS -> stringResource(R.string.build_target_oneplus)
+        BUILD_TARGET_CUSTOM_SOURCE -> stringResource(R.string.build_target_custom_source)
+        else -> stringResource(R.string.build_target_gki)
+    }
+    BuildWizardStep.Kernel -> buildTargetSummary(config)
+    BuildWizardStep.Features -> featureSummary(config)
+    BuildWizardStep.Root -> stringResource(
+        R.string.build_section_root_line,
+        ksuVariantLabel(config.kernelsuVariant),
+        if (config.kernelsuVariant == KSU_VARIANT_NONE) "-" else config.kernelsuBranch,
+    )
+    BuildWizardStep.Review -> stringResource(R.string.build_confirm_submit)
+}
+
+/** The switches that are on, named; the surface under it wraps, so they can be several words. */
+@Composable
+private fun featureSummary(config: KernelBuildConfig): String {
+    val onePlus = config.buildTarget == BUILD_TARGET_ONEPLUS
+    val enabled = if (onePlus) {
+        listOfNotNull(
+            stringResource(R.string.build_oneplus_lz4kd).takeIf { config.onePlusUseLz4kd },
+            stringResource(R.string.build_enable_bbg).takeIf { config.useBbg },
+            stringResource(R.string.build_oneplus_bbr).takeIf { config.onePlusUseBbr },
+            stringResource(R.string.build_oneplus_proxy_optimization).takeIf { config.onePlusUseProxyOptimization },
+            stringResource(R.string.build_oneplus_unicode_bypass).takeIf { config.onePlusUseUnicodeBypass },
+        )
+    } else {
+        listOfNotNull(
+            stringResource(R.string.build_enable_zram).takeIf { config.useZram },
+            stringResource(R.string.build_enable_bbg).takeIf { config.useBbg },
+            stringResource(R.string.build_enable_ddk).takeIf { config.useDdk },
+            stringResource(R.string.build_enable_ntsync).takeIf { config.useNtsync },
+            stringResource(R.string.build_enable_networking).takeIf { config.useNetworking },
+            stringResource(R.string.build_enable_rekernel).takeIf { config.useRekernel },
+        )
+    }
+    return if (enabled.isEmpty()) stringResource(R.string.build_features_none_summary) else enabled.joinToString(" · ")
 }
 
 @Composable

@@ -65,8 +65,10 @@ private fun CompactSteps(steps: List<AbkStep>, modifier: Modifier, labels: Map<A
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         steps.forEachIndexed { index, step ->
             val selected = step.state == AbkStepState.Current
+            // The step being worked on owns a wider share of the line: the wizard's current
+            // position is the one fact this strip has to make visible at a glance.
             Column(
-                Modifier.weight(1f).semantics(mergeDescendants = true) {
+                Modifier.weight(if (selected) 1.25f else 1f).semantics(mergeDescendants = true) {
                     stateDescription = "${step.title}：${labels.getValue(step.state)}"
                 },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -106,13 +108,12 @@ private fun CompactSteps(steps: List<AbkStep>, modifier: Modifier, labels: Map<A
                 }
                 Text(
                     step.title,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
                     color = when (step.state) {
                         AbkStepState.Current -> c.accent.color
                         AbkStepState.Complete -> c.ink
                         AbkStepState.Pending -> c.inkFaint
                     },
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,

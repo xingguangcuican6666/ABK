@@ -34,12 +34,17 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
 import io.github.xingguangcuican6666.abk.ui.components.AbkEmptyState
+import io.github.xingguangcuican6666.abk.ui.components.AbkFeatureSurface
+import io.github.xingguangcuican6666.abk.ui.components.AbkFigure
+import io.github.xingguangcuican6666.abk.ui.components.AbkFigureRow
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkIconButton
+import io.github.xingguangcuican6666.abk.ui.components.AbkKeyValue
 import io.github.xingguangcuican6666.abk.ui.components.AbkLinearProgress
 import io.github.xingguangcuican6666.abk.ui.components.AbkList
 import io.github.xingguangcuican6666.abk.ui.components.AbkListItem
 import io.github.xingguangcuican6666.abk.ui.components.AbkSize
+import io.github.xingguangcuican6666.abk.ui.components.AbkSurfaceSecondaryText
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcon
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcons
@@ -73,6 +78,11 @@ fun StatusDestination(
 
     AbkPage(
         title = stringResource(R.string.status_title),
+        // The overview changes from visit to visit; the eyebrow says which state this visit is in.
+        eyebrow = stringResource(
+            if (state.rootGranted) R.string.status_overview_eyebrow
+            else R.string.status_overview_eyebrow_unrooted
+        ),
         heroActions = {
             StatusBadge(
                 tone = if (state.rootGranted) AbkTone.Success else AbkTone.Warning,
@@ -108,12 +118,13 @@ fun StatusDestination(
             )
         }
 
+        // The page's one emphasised surface: what the device is doing right now.
+        BuildProgressCard(state, vm)
+
         OverviewSummary(
             state = state,
             kernelVersion = kernelVersion,
         )
-
-        BuildProgressCard(state, vm)
 
         QueueCard(
             state = state,
@@ -163,15 +174,15 @@ private fun OverviewSummary(state: MainUiState, kernelVersion: String) {
     }
     AbkCard {
         AbkHeading(stringResource(R.string.status_overview_summary))
-        KeyValueRow(stringResource(R.string.status_overview_device), device.ifBlank { "-" })
-        KeyValueRow(
+        AbkKeyValue(stringResource(R.string.status_overview_device), device.ifBlank { "-" })
+        AbkKeyValue(
             label = stringResource(R.string.status_overview_root),
             value = stringResource(
                 if (state.rootGranted) R.string.status_root_authorized else R.string.status_root_unauthorized
             ),
         )
-        KeyValueRow(stringResource(R.string.status_overview_kernel), kernelVersion)
-        KeyValueRow(
+        AbkKeyValue(stringResource(R.string.status_overview_kernel), kernelVersion)
+        AbkKeyValue(
             label = stringResource(R.string.status_overview_fork),
             value = state.forkRepo?.name ?: stringResource(R.string.status_no_fork),
         )
@@ -185,19 +196,6 @@ private fun OverviewSummary(state: MainUiState, kernelVersion: String) {
         if (state.isDownloading) {
             StatusBadge(AbkTone.Info, stringResource(R.string.status_overview_downloading, state.downloadProgress.size))
         }
-    }
-}
-
-@Composable
-private fun KeyValueRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Md)) {
-        AbkText(
-            label,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = AbkTheme.colors.inkMuted,
-        )
-        AbkText(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -231,15 +229,18 @@ private fun QueueCard(
             return@PageSection
         }
         AbkCard(
-            header = if (state.buildQueueProcessing) {
-                {
-                    AbkText(
-                        stringResource(R.string.queue_processing),
-                        color = AbkTheme.colors.accent.color,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-            } else null,
+            header = {
+                // The queue's own state always owns this line, so the header does not jump in
+                // and out as dispatching starts and stops.
+                AbkText(
+                    stringResource(
+                        if (state.buildQueueProcessing) R.string.status_overview_queue_summary
+                        else R.string.status_overview_queue_idle
+                    ),
+                    color = if (state.buildQueueProcessing) AbkTheme.colors.accent.color else AbkTheme.colors.inkMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
             // "Clear finished" belongs under the rows it acts on, not on a header row of its
             // own — a single small button alone at the top read as a stray artifact.
             footer = if (finished > 0) {
@@ -329,34 +330,48 @@ private fun queueTone(status: BuildQueueItemStatus): AbkTone = when (status) {
     BuildQueueItemStatus.FAILED -> AbkTone.Danger
 }
 
+/**
+ * The page's one emphasised surface: the figures of the current build (or the last one) set
+ * larger than the quiet summary beneath them.
+ */
 @Composable
 private fun BuildProgressCard(state: MainUiState, vm: MainViewModel) {
     val status = state.kernelBuildStatus
     val run = state.kernelCurrentRun
     val progress = state.kernelBuildProgress
-    AbkCard {
+    val live = status == BuildStatus.IN_PROGRESS || status == BuildStatus.QUEUED
+    // A finished run is a record, not a live state: only an active build takes the accent tone.
+    AbkFeatureSurface(tone = if (live) AbkTone.Accent else AbkTone.Neutral) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AbkHeading(stringResource(R.string.status_build), Modifier.weight(1f))
+            AbkHeading(
+                stringResource(if (live) R.string.status_build_live else R.string.status_build),
+                Modifier.weight(1f),
+            )
             StatusBadge(status.tone(), buildStatusLabel(status))
         }
         when {
-            status == BuildStatus.IN_PROGRESS || status == BuildStatus.QUEUED -> {
-                val fraction = if (progress.percent > 0) progress.percent / 100f else null
+            live -> {
+                AbkFigureRow(
+                    figures = listOf(
+                        AbkFigure(stringResource(R.string.status_build_progress_label), "${progress.percent}%"),
+                        AbkFigure(
+                            stringResource(R.string.status_build_steps_label),
+                            "${progress.completedSteps}/${progress.totalSteps}",
+                        ),
+                    ),
+                )
                 AbkLinearProgress(
-                    progress = fraction,
+                    progress = if (progress.percent > 0) progress.percent / 100f else null,
                     tone = AbkTone.Accent,
                     label = stringResource(R.string.build_progress_title),
                 )
                 val step = progress.currentStep
-                val steps = stringResource(
-                    R.string.status_steps_complete,
-                    progress.completedSteps,
-                    progress.totalSteps,
-                )
-                AbkText(
-                    text = if (step.isNullOrBlank()) steps else "$step · $steps",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AbkTheme.colors.inkSoft,
+                AbkSurfaceSecondaryText(
+                    if (step.isNullOrBlank()) {
+                        stringResource(R.string.status_steps_complete, progress.completedSteps, progress.totalSteps)
+                    } else {
+                        step
+                    },
                 )
                 if (run != null) {
                     AbkButton(

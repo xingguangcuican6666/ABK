@@ -93,13 +93,17 @@ public fun AbkTopBar(
     }
 }
 
+/**
+ * The page headline. The eyebrow sits in accent ink directly above the title — the web
+ * catalogue's `.hero__eyebrow` — so a page states where it is before it states its name.
+ */
 @Composable
 public fun AbkHero(
     title: String, modifier: Modifier = Modifier, eyebrow: String? = null, description: String? = null,
     actions: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (eyebrow != null) AbkEyebrow(eyebrow)
+        if (eyebrow != null) AbkPageEyebrow(eyebrow)
         AbkHeading(title, large = true)
         if (description != null) AbkText(description, color = AbkTheme.colors.inkMuted)
         actions?.invoke()
