@@ -201,8 +201,8 @@ internal fun SusfsControlScreen(
         }
         state.susfsError?.takeIf { it.isNotBlank() }?.let { error ->
             ExpressiveSectionCard(
-                title = "状态",
-                subtitle = "SUSFS 探测或应用过程返回了错误",
+                title = stringResource(R.string.susfs_error_status_title),
+                subtitle = stringResource(R.string.susfs_error_status_desc),
                 icon = Icons.Default.Info
             ) {
                 Text(error, style = MaterialTheme.typography.bodyMedium)
@@ -210,8 +210,8 @@ internal fun SusfsControlScreen(
         }
         formError?.takeIf { it.isNotBlank() }?.let { error ->
             ExpressiveSectionCard(
-                title = "表单错误",
-                subtitle = "请先修正配置格式，再重新应用",
+                title = stringResource(R.string.susfs_form_error_title),
+                subtitle = stringResource(R.string.susfs_form_error_desc),
                 icon = Icons.Default.Info
             ) {
                 Text(error, style = MaterialTheme.typography.bodyMedium)

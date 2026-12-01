@@ -772,19 +772,19 @@ open class GitHubRepository(
             ?: return@withContext Result.Error("NON_GITHUB")
         val resolvedRef = ref.trim().ifBlank { parts.branch.orEmpty() }
         if (resolvedRef.isBlank()) {
-            return@withContext Result.Error("源码 ref 为空")
+            return@withContext Result.Error(tr(R.string.build_source_ref_required))
         }
         val api = apiService
         val response = runCatching {
             api.getFileRaw(parts.owner, parts.repo, "Makefile", resolvedRef)
-        }.getOrElse { return@withContext Result.Error(it.message ?: "网络请求失败") }
+        }.getOrElse { return@withContext Result.Error(it.message ?: tr(R.string.gh_network_request_failed)) }
         if (!response.isSuccessful) {
             return@withContext Result.Error("HTTP ${response.code()}", response.code())
         }
         val body = response.body()?.string().orEmpty()
         parseMakefileKernelVersion(body)
             ?.let { Result.Success(it) }
-            ?: Result.Error("无法从 Makefile 解析内核版本")
+            ?: Result.Error(tr(R.string.github_kernel_version_parse_failed))
     }
 
     internal fun parseMakefileKernelVersion(makefile: String): DetectedKernelVersion? {

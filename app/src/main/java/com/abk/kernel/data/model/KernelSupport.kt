@@ -411,48 +411,48 @@ object KernelSupport {
         if (normalizeBuildTarget(config.buildTarget) != BUILD_TARGET_CUSTOM_SOURCE) return null
         val url = config.sourceUrl.trim()
         val parsed = runCatching { URI(url) }.getOrNull()
-            ?: return "源码仓库 URL 无效"
+            ?: return tr(R.string.build_source_url_invalid)
         if (parsed.scheme?.lowercase() != "https" || parsed.host.isNullOrBlank()) {
-            return "源码仓库必须使用 HTTPS"
+            return tr(R.string.build_source_requires_https)
         }
         if (parsed.userInfo != null || parsed.query != null || parsed.fragment != null) {
-            return "源码仓库 URL 不能包含凭据、查询参数或片段"
+            return tr(R.string.build_source_url_has_credentials)
         }
-        if (parsed.port !in setOf(-1, 443)) return "源码仓库必须使用默认 HTTPS 端口"
+        if (parsed.port !in setOf(-1, 443)) return tr(R.string.build_source_requires_default_port)
         val pathParts = parsed.path.orEmpty().split('/').filter(String::isNotBlank)
         if (pathParts.isEmpty() || pathParts.any { it == "." || it == ".." }) {
-            return "源码仓库路径无效"
+            return tr(R.string.build_source_path_invalid)
         }
         if (config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE &&
             (!parsed.host.equals("github.com", ignoreCase = true) || pathParts.size != 2)
         ) {
-            return "私仓源码仅支持 github.com/OWNER/REPO"
+            return tr(R.string.build_source_private_requires_github)
         }
         val sourceRef = config.sourceRef.trim()
-        if (sourceRef.isBlank()) return "源码 ref 不能为空"
+        if (sourceRef.isBlank()) return tr(R.string.build_source_ref_required)
         if (sourceRef.length > 512 || sourceRef.any { it.code < 0x20 } ||
             sourceRef.startsWith("/") || sourceRef.endsWith("/") ||
             sourceRef.contains("//") || sourceRef.contains("..")
         ) {
-            return "源码 ref 格式无效"
+            return tr(R.string.build_source_ref_invalid)
         }
         if (!Regex("^(?:\\d{4}-(0[1-9]|1[0-2])|lts)$", RegexOption.IGNORE_CASE).matches(config.osPatchLevel.trim())) {
             return tr(R.string.build_source_patch_month_invalid)
         }
         val configs = config.sourceDefconfigs.map(String::trim).filter(String::isNotBlank)
         if (configs.isEmpty() || "gki_defconfig" !in configs) {
-            return "defconfig 列表必须包含 gki_defconfig"
+            return tr(R.string.build_source_defconfig_requires_gki)
         }
         configs.forEach { entry ->
             if (entry.startsWith('/') || '\\' in entry ||
                 entry.split('/').any { it.isBlank() || it == "." || it == ".." }
             ) {
-                return "defconfig 路径无效: $entry"
+                return tr(R.string.build_source_defconfig_path_invalid, entry)
             }
         }
         val kernelOverride = config.sourceKernelVersionOverride.trim()
         if (kernelOverride.isNotBlank() && !Regex("""^\d+\.\d+(\.\d+)?$""").matches(kernelOverride)) {
-            return "内核版本格式无效，应为 X.Y 或 X.Y.Z"
+            return tr(R.string.build_source_kernel_version_invalid)
         }
         return null
     }
