@@ -894,7 +894,7 @@ private fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus) {
             RuntimeInfoRow(stringResource(R.string.build_kernel_version), systemKernelVersion)
             RuntimeInfoRow(stringResource(R.string.runtime_patch_level), build.osPatchLevel)
             RuntimeInfoRow(stringResource(R.string.runtime_revision), build.revision)
-            RuntimeInfoRow("KSU", listOf(build.kernelsuVariant, build.kernelsuBranch).filter { it.isNotBlank() }.joinToString(" / "))
+            RuntimeInfoRow("KSU", listOf(build.kernelsuVariant, ksuBranchDisplayName(build.kernelsuBranch)).filter { it.isNotBlank() }.joinToString(" / "))
             RuntimeInfoRow(stringResource(R.string.runtime_build_time), build.buildTime)
             RuntimeInfoRow(stringResource(R.string.runtime_virtualization), build.virtualizationSupport)
             RuntimeInfoRow(stringResource(R.string.runtime_zram_extra_algos), build.zramExtraAlgos)

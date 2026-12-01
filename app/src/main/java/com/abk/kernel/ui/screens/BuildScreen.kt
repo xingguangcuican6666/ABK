@@ -72,6 +72,7 @@ import com.abk.kernel.data.model.ExternalModuleMetadata
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KSU_BRANCH_CUSTOM
+import com.abk.kernel.data.model.KSU_BRANCH_DEV
 import com.abk.kernel.data.model.KSU_BRANCH_LATEST
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
 import com.abk.kernel.data.model.KSU_VARIANT_NONE
@@ -150,6 +151,12 @@ fun BuildScreen(
         }
     }
     val ksuBranchOptions = remember { KernelSupport.ksuBranchOptions() }
+    val ksuBranchLabels = mapOf(
+        KSU_BRANCH_STABLE to stringResource(R.string.build_ksu_branch_stable),
+        KSU_BRANCH_DEV to stringResource(R.string.build_ksu_branch_dev),
+        KSU_BRANCH_LATEST to stringResource(R.string.build_ksu_branch_latest),
+        KSU_BRANCH_CUSTOM to stringResource(R.string.build_ksu_branch_custom),
+    )
     val virtualizationSupportOptions = remember(config.kernelVersion) {
         KernelSupport.virtualizationSupportOptions(config.kernelVersion)
     }
@@ -527,7 +534,7 @@ fun BuildScreen(
                             if (noRootScheme) {
                                 "KSU: ${ksuVariantDisplayName(config.kernelsuVariant)}"
                             } else {
-                                "KSU: ${config.kernelsuVariant} (${config.kernelsuBranch})"
+                                "KSU: ${config.kernelsuVariant} (${ksuBranchDisplayName(config.kernelsuBranch)})"
                             }
                         )
                         Text(stringResource(R.string.build_patch_level_line, config.osPatchLevel))
@@ -1454,7 +1461,7 @@ fun BuildScreen(
                         value = config.sourceRef,
                         onValueChange = { vm.updateBuildConfig(config.copy(sourceRef = it)) },
                         label = { Text(stringResource(R.string.build_source_ref)) },
-                        placeholder = { Text("lineage-23.2 或 40 位 commit SHA") },
+                        placeholder = { Text(stringResource(R.string.build_source_ref_placeholder)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { focusState ->
@@ -1707,6 +1714,7 @@ fun BuildScreen(
                         label = stringResource(R.string.build_ksu_branch),
                         value = KernelSupport.normalizeKsuBranch(config.kernelsuBranch),
                         options = ksuBranchOptions,
+                        optionLabel = { ksuBranchLabels[it] ?: it },
                         onSelect = {
                             vm.updateBuildConfig(
                                 KernelSupport.normalize(config.copy(kernelsuBranch = it))
@@ -3551,7 +3559,7 @@ private fun buildPlanSummary(config: KernelBuildConfig): String {
         if (config.onePlusUseBbr) enabled += "BBR"
         if (config.onePlusUseProxyOptimization) enabled += stringResource(R.string.build_oneplus_proxy_short)
         if (config.onePlusUseUnicodeBypass) enabled += stringResource(R.string.build_oneplus_unicode_short)
-        val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString("、")
+        val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString(stringResource(R.string.build_feature_separator))
         return "${buildTargetLabel(config.buildTarget)} · ${KernelSupport.onePlusDeviceLabel(config.onePlusDeviceManifest)}\n" +
             "${config.kernelVersion} · ${config.androidVersion} · ${ksuVariantDisplayName(config.kernelsuVariant)} · $featureSummary"
     }
@@ -3568,14 +3576,14 @@ private fun buildPlanSummary(config: KernelBuildConfig): String {
     if (config.virtualizationSupport != "off") {
         enabled += stringResource(R.string.build_feature_virtualization, virtualizationSupportLabel(config.virtualizationSupport))
     }
-    val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString("、")
+    val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString(stringResource(R.string.build_feature_separator))
     val externalModuleCount = if (config.useCustomExternalModules) config.customExternalModules.size else 0
     val kernelOptionCount = config.customKernelOptions.size
     val ksuSummary = when {
         config.kernelsuVariant == KSU_VARIANT_NONE -> ksuVariantDisplayName(config.kernelsuVariant)
         config.kernelsuBranch == KSU_BRANCH_CUSTOM && config.customRef.isNotBlank() ->
-            "${config.kernelsuVariant} / ${config.kernelsuBranch} / ${config.customRef}"
-        else -> "${config.kernelsuVariant} / ${config.kernelsuBranch}"
+            "${config.kernelsuVariant} / ${ksuBranchDisplayName(config.kernelsuBranch)} / ${config.customRef}"
+        else -> "${config.kernelsuVariant} / ${ksuBranchDisplayName(config.kernelsuBranch)}"
     }
     return "${config.kernelVersion}.${config.subLevel} · Android $android · ${config.osPatchLevel}\n" +
         "$ksuSummary · $featureSummary · ${stringResource(R.string.build_summary_external_modules, externalModuleCount)} · ${stringResource(R.string.build_summary_kernel_options, kernelOptionCount)}"
@@ -4278,6 +4286,15 @@ private fun ksuVariantDisplayName(variant: String): String =
     } else {
         variant
     }
+
+@Composable
+internal fun ksuBranchDisplayName(branch: String): String = when (branch) {
+    KSU_BRANCH_STABLE -> stringResource(R.string.build_ksu_branch_stable)
+    KSU_BRANCH_DEV -> stringResource(R.string.build_ksu_branch_dev)
+    KSU_BRANCH_LATEST -> stringResource(R.string.build_ksu_branch_latest)
+    KSU_BRANCH_CUSTOM -> stringResource(R.string.build_ksu_branch_custom)
+    else -> branch
+}
 
 @Composable
 fun ReadOnlyField(

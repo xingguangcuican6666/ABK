@@ -1,5 +1,7 @@
 package com.abk.kernel.utils
 
+import com.abk.kernel.R
+import com.abk.kernel.tr
 import com.abk.kernel.data.model.SusfsConfig
 import com.abk.kernel.data.model.SusfsKstatEntry
 import com.abk.kernel.data.model.SusfsOpenRedirectRule
@@ -215,10 +217,10 @@ fun parseSusfsPathRules(raw: String): List<SusfsPathRule> =
         .map { line ->
             val parts = line.split(Regex("""\s+"""), limit = 2)
             val path = parts.firstOrNull().orEmpty().trim()
-            require(path.isNotBlank()) { "存在空路径规则" }
+            require(path.isNotBlank()) { tr(R.string.susfs_rule_empty_path) }
             val maxTries = parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.toIntOrNull()
                 ?: parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }?.let {
-                    error("路径规则重试次数无效: $line")
+                    error(tr(R.string.susfs_rule_invalid_retry, line))
                 }
             SusfsPathRule(path = path, maxTries = maxTries)
         }
@@ -259,10 +261,10 @@ fun parseSusfsOpenRedirects(raw: String): List<SusfsOpenRedirectRule> =
         .filter { it.isNotBlank() && !it.startsWith("#") }
         .map { line ->
             val parts = line.split(Regex("""\s+"""))
-            require(parts.size >= 3) { "Open redirect 行至少需要 original redirected stage: $line" }
+            require(parts.size >= 3) { tr(R.string.susfs_rule_open_redirect_incomplete, line) }
             val stage = normalizeOpenRedirectStage(parts[2])
             val uidScheme = parts.getOrNull(3)?.toIntOrNull()
-                ?: parts.getOrNull(3)?.let { error("Open redirect uid_scheme 无效: $line") }
+                ?: parts.getOrNull(3)?.let { error(tr(R.string.susfs_rule_open_redirect_uid_invalid, line)) }
             SusfsOpenRedirectRule(
                 originalPath = parts[0],
                 redirectedPath = parts[1],
@@ -300,7 +302,7 @@ fun parseSusfsKstatJson(raw: String): List<SusfsKstatEntry> {
     return array.map { element ->
         val obj = element.asJsonObject
         val path = obj.get("path")?.asString?.trim().orEmpty()
-        require(path.isNotBlank()) { "KSTAT 条目缺少 path" }
+        require(path.isNotBlank()) { tr(R.string.susfs_kstat_missing_path) }
         SusfsKstatEntry(
             path = path,
             ino = obj.get("ino")?.asString ?: "default",
