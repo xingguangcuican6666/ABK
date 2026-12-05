@@ -704,6 +704,21 @@ private fun ReviewStep(config: KernelBuildConfig, state: MainUiState) {
         MutedText(stringResource(R.string.build_rekernel_line, featureLabel(config.useRekernel)))
         MutedText(stringResource(R.string.build_virtualization_line, virtualizationLabel(config.virtualizationSupport)))
         MutedText(stringResource(R.string.build_build_workflow_line, buildWorkflowName(config)))
+        // Where this build will actually run; the fork is the default and is not repeated
+        // beyond its own name.
+        val repoSlug = state.buildRepo?.fullName?.takeIf { it.isNotBlank() }
+            ?: state.forkRepo?.fullName?.takeIf { it.isNotBlank() }
+        if (repoSlug != null) {
+            MutedText(
+                stringResource(
+                    R.string.build_workflow_target_line,
+                    repoSlug,
+                    state.buildBranch.ifBlank {
+                        state.buildRepo?.defaultBranch ?: state.forkRepo?.defaultBranch ?: "main"
+                    },
+                )
+            )
+        }
     }
     if (state.buildQueue.isNotEmpty()) {
         MutedText(stringResource(R.string.build_active_queue_notice))

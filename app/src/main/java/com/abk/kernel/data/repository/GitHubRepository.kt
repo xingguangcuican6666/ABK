@@ -264,6 +264,60 @@ open class GitHubRepository(
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 
+    /** Repository metadata for [owner]/[repo], used to confirm a picked build target. */
+    suspend fun getRepo(owner: String, repo: String): Result<GitHubRepo> {
+        val api = apiService
+        return runCatching {
+            val resp = api.getRepo(owner, repo)
+            val body = resp.body()
+            if (resp.isSuccessful && body != null) Result.Success(body)
+            else Result.Error("Load repository failed: ${resp.code()}", resp.code())
+        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
+    }
+
+    /**
+     * Every repository the account can reach, paged to the API's end. The build screen
+     * filters this down to the ones that actually carry ABK workflows.
+     */
+    open suspend fun listUserRepos(): Result<List<GitHubRepo>> {
+        val api = apiService
+        return runCatching<Result<List<GitHubRepo>>> {
+            val collected = mutableListOf<GitHubRepo>()
+            var page = 1
+            while (true) {
+                val resp = api.listUserRepos(page = page)
+                if (!resp.isSuccessful) {
+                    return@runCatching Result.Error("List repositories failed: ${resp.code()}", resp.code())
+                }
+                val repos = resp.body().orEmpty()
+                collected += repos
+                if (repos.size < 100) break
+                page += 1
+            }
+            Result.Success(collected)
+        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
+    }
+
+    /** Branch names of [owner]/[repo], following the API's pages. */
+    suspend fun listBranches(owner: String, repo: String): Result<List<GitHubBranch>> {
+        val api = apiService
+        return runCatching<Result<List<GitHubBranch>>> {
+            val collected = mutableListOf<GitHubBranch>()
+            var page = 1
+            while (true) {
+                val resp = api.listBranches(owner, repo, page = page)
+                if (!resp.isSuccessful) {
+                    return@runCatching Result.Error("List branches failed: ${resp.code()}", resp.code())
+                }
+                val branches = resp.body().orEmpty()
+                collected += branches
+                if (branches.size < 100) break
+                page += 1
+            }
+            Result.Success(collected)
+        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
+    }
+
     open suspend fun forkRepo(owner: String, repo: String): Result<GitHubRepo> {
         val api = apiService
         return runCatching {

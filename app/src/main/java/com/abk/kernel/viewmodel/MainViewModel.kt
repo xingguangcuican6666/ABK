@@ -126,6 +126,17 @@ data class MainUiState(
     val isLoggedIn: Boolean = false,
     val user: GitHubUser? = null,
     val forkRepo: GitHubRepo? = null,
+    /** The account's repository builds are dispatched into, once the user did not keep the fork. */
+    val buildRepo: GitHubRepo? = null,
+    /** Repositories the account may dispatch into, filled by [refreshBuildTargetOptions]. */
+    val buildRepoOptions: List<GitHubRepo> = emptyList(),
+    /** Branch builds are dispatched from; the repository's default until the user picks another. */
+    val buildBranch: String = "",
+    val buildBranchOptions: List<String> = emptyList(),
+    val buildBranchLoading: Boolean = false,
+    val buildBranchError: String? = null,
+    val buildTargetLoading: Boolean = false,
+    val buildTargetError: String? = null,
     val behindBy: Int = 0,
     val showSyncPrompt: Boolean = false,
     val showOobe: Boolean = false,
@@ -469,12 +480,13 @@ class MainViewModel @JvmOverloads constructor(
             gson = gson,
             readState = { _uiState.value },
             updateState = { transform -> _uiState.update(transform) },
+            repoSlug = { state -> buildRepoTarget(state) },
             workflowRunTitle = { runId -> text(R.string.vm_workflow_run_title, runId) },
             toBuildArtifact = { artifact, runId, title -> artifact.toBuildArtifact(runId, title) },
             burstMaybeStart = { runId, run ->
                 val state = _uiState.value
                 val owner = state.user?.login ?: return@WorkflowArtifactCoordinator
-                val repoName = state.forkRepo?.name ?: return@WorkflowArtifactCoordinator
+                val repoName = buildRepoTarget(state)?.second ?: return@WorkflowArtifactCoordinator
                 workflowBurstController.maybeStart(
                     runId,
                     owner,
@@ -712,6 +724,13 @@ class MainViewModel @JvmOverloads constructor(
                         uiCustomFontMissing = customSelected && path == null,
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            combine(prefs.buildRepoFullName, prefs.buildRepoBranch) { fullName, branch ->
+                fullName?.trim().orEmpty() to branch?.trim().orEmpty()
+            }.distinctUntilChanged().collect { (fullName, branch) ->
+                applyBuildRepoTarget(fullName, branch)
             }
         }
         viewModelScope.launch {
@@ -1074,11 +1093,163 @@ class MainViewModel @JvmOverloads constructor(
                     runtimeNavigationEnabled = it.runtimeNavigationEnabled,
                     webViewDebugEnabled = it.webViewDebugEnabled,
                     runtimeModuleRepositories = it.runtimeModuleRepositories,
-                    buildModuleRepositories = it.buildModuleRepositories
+                    buildModuleRepositories = it.buildModuleRepositories,
+                    // The picked repository/branch is per-account; the pref is cleared too.
+                    buildRepo = null,
+                    buildBranch = ""
                 )
             }
         }
     }
+
+    // ── Build Repository & Branch ─────────────────────────────────────────
+
+    /**
+     * Where builds are dispatched. The fork stays the default; a repository and branch the
+     * user picked explicitly win. Reading this at every call site keeps a launch or a
+     * setting change from leaving the rest of the app on the fork.
+     */
+    internal fun buildRepoTarget(state: MainUiState = _uiState.value): Pair<String, String>? {
+        val repo = state.buildRepo ?: state.forkRepo ?: return null
+        val name = repo.name.takeIf { it.isNotBlank() } ?: return null
+        // An organisation's repository belongs to that organisation, not to the account.
+        val owner = repo.fullName.substringBefore('/', "").takeIf { it.isNotBlank() }
+            ?: repo.owner?.login?.takeIf { it.isNotBlank() }
+            ?: state.user?.login
+            ?: return null
+        val branch = state.buildBranch.takeIf { it.isNotBlank() } ?: repo.defaultBranch.ifBlank { "main" }
+        return owner to name
+    }
+
+    /** `owner/repo` a build goes to; the fork when no repository was picked. */
+    internal fun buildRepoSlug(state: MainUiState = _uiState.value): String? =
+        buildRepoTarget(state)?.let { (owner, name) -> owner + "/" + name }
+
+    /** Branch a build goes to; the repository's default when none was picked. */
+    internal fun buildBranchRef(state: MainUiState = _uiState.value): String? {
+        val repo = state.buildRepo ?: state.forkRepo ?: return null
+        return state.buildBranch.takeIf { it.isNotBlank() } ?: repo.defaultBranch.ifBlank { "main" }
+    }
+
+    /** Re-reads the saved preference against the session. Runs on launch, login and each change. */
+    private fun applyBuildRepoTarget(fullName: String, branch: String) {
+        viewModelScope.launch {
+            val owner = _uiState.value.user?.login
+            if (owner.isNullOrBlank() || fullName.isBlank()) {
+                // No repository picked: the fork itself, possibly on a chosen branch.
+                _uiState.update { it.copy(buildRepo = null, buildBranch = branch) }
+                if (branch.isNotBlank()) refreshBuildBranchOptions()
+                if (_uiState.value.isLoggedIn) loadRecentRuns()
+                return@launch
+            }
+            // Metadata first: a stored preference holds `owner/repo`, and the account may
+            // not be the owner (a collaborator's fork, an organisation's mirror).
+            val resp = withContext(Dispatchers.IO) {
+                github.getRepo(fullName.substringBefore('/'), fullName.substringAfter('/'))
+            }
+            when (resp) {
+                is Result.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            buildRepo = resp.data,
+                            buildBranch = branch,
+                            buildTargetError = null
+                        )
+                    }
+                    refreshBuildBranchOptions()
+                    // Runs and artifacts belong to the picked repository now.
+                    if (_uiState.value.isLoggedIn) loadRecentRuns()
+                }
+                is Result.Error -> {
+                    val repoName = fullName.substringAfter('/', fullName)
+                    val message = text(R.string.settings_build_repo_unreachable, fullName, resp.message)
+                    // Keep the raw target so the settings page can still show what was picked
+                    // and offer a way back to the fork; builds refuse to dispatch meanwhile.
+                    _uiState.update {
+                        it.copy(
+                            buildRepo = GitHubRepo(
+                                id = 0L,
+                                name = repoName,
+                                fullName = fullName,
+                                fork = false,
+                                private = false,
+                                htmlUrl = "https://github.com/$fullName",
+                                defaultBranch = it.forkRepo?.defaultBranch ?: "main"
+                            ),
+                            buildBranch = branch,
+                            buildTargetError = message
+                        )
+                    }
+                }
+                Result.Loading -> Unit
+            }
+        }
+    }
+
+    /**
+     * Every repository the account can reach, so the settings page can offer a repository
+     * picker. Whether a repository carries an ABK workflow is checked when it is chosen:
+     * probing every repo's Actions up front would spend the whole rate limit per refresh.
+     */
+    fun refreshBuildTargetOptions() {
+        if (_uiState.value.buildTargetLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(buildTargetLoading = true, buildTargetError = null) }
+            try {
+                val repos = when (val result = github.listUserRepos()) {
+                    is Result.Success -> result.data
+                    is Result.Error -> {
+                        _uiState.update { it.copy(buildTargetError = result.message) }
+                        return@launch
+                    }
+                    Result.Loading -> return@launch
+                }
+                _uiState.update { it.copy(buildRepoOptions = repos) }
+            } finally {
+                _uiState.update { it.copy(buildTargetLoading = false) }
+            }
+        }
+    }
+
+    fun refreshBuildBranchOptions() {
+        val (owner, name) = buildRepoTarget() ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(buildBranchLoading = true, buildBranchError = null) }
+            try {
+                when (val result = github.listBranches(owner, name)) {
+                    is Result.Success -> {
+                        val names = result.data.map { it.name }.distinct().sorted()
+                        _uiState.update {
+                            // A saved branch that no longer exists falls back to the default.
+                            it.copy(
+                                buildBranchOptions = names,
+                                buildBranch = names.firstOrNull { b -> b == it.buildBranch }
+                                    ?: _uiState.value.buildRepo?.defaultBranch?.takeIf { d -> d in names }
+                                    ?: names.firstOrNull().orEmpty()
+                            )
+                        }
+                    }
+                    is Result.Error -> _uiState.update { it.copy(buildBranchError = result.message) }
+                    Result.Loading -> Unit
+                }
+            } finally {
+                _uiState.update { it.copy(buildBranchLoading = false) }
+            }
+        }
+    }
+
+    /** Persists the repository/branch pair; the preference collector applies it. */
+    fun setBuildTarget(repo: GitHubRepo?, branch: String?) {
+        val fullName = repo?.fullName.orEmpty()
+        val branchName = branch?.trim().orEmpty()
+        viewModelScope.launch {
+            _uiState.update { it.copy(buildTargetError = null) }
+            prefs.saveBuildRepoTarget(fullName, branchName)
+        }
+    }
+
+    /** Back to dispatching into the ABK fork's default branch. */
+    fun resetBuildTarget() = setBuildTarget(null, null)
 
     // ── Fork Management ───────────────────────────────────────────────────
 
@@ -1302,7 +1473,12 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     private fun onForkContextReady() {
-        loadRecentRuns()
+        // The saved target may have been written before this account's session existed.
+        viewModelScope.launch {
+            val fullName = prefs.buildRepoFullName.first().orEmpty()
+            val branch = prefs.buildRepoBranch.first().orEmpty()
+            if (fullName.isNotBlank()) applyBuildRepoTarget(fullName, branch) else loadRecentRuns()
+        }
         ensureBuildWorkflowEnabled()
         processBuildQueue()
     }
@@ -1950,8 +2126,8 @@ class MainViewModel @JvmOverloads constructor(
 
     fun refreshCustomSourceSecretStatus() {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
-        val repo = state.forkRepo?.name ?: return
+        // The pair the build will dispatch with: a private source needs its token where it runs.
+        val (owner, repo) = buildRepoTarget(state) ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true) }
             try {
@@ -1977,8 +2153,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun deleteCustomSourceSecret() {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
-        val repo = state.forkRepo?.name ?: return
+        val (owner, repo) = buildRepoTarget(state) ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true, error = null) }
             try {
@@ -1995,8 +2170,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun updateCustomSourceSecret(secretValue: String = "", useDeviceFlowToken: Boolean = false) {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
-        val repo = state.forkRepo?.name ?: return
+        val (owner, repo) = buildRepoTarget(state) ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true, error = null) }
             try {
@@ -2084,8 +2258,9 @@ class MainViewModel @JvmOverloads constructor(
         if (snapshot.buildQueueProcessing || buildQueueJob?.isActive == true) return
         val next = snapshot.buildQueue.firstOrNull { it.status == BuildQueueItemStatus.PENDING } ?: return
         val username = snapshot.user?.login ?: return
-        val repoName = snapshot.forkRepo?.name ?: BuildConfig.SOURCE_REPO_NAME
-        val ref = snapshot.forkRepo?.defaultBranch ?: "main"
+        val target = buildRepoTarget(snapshot) ?: return
+        val repoName = target.second
+        val ref = buildBranchRef(snapshot) ?: "main"
         val workflowFile = workflowFileFor(next.config)
 
         buildQueueJob = viewModelScope.launch {
@@ -2242,7 +2417,7 @@ class MainViewModel @JvmOverloads constructor(
     ) {
         val state = _uiState.value
         val username = state.user?.login ?: return
-        val repoName = state.forkRepo?.name ?: return
+        val repoName = buildRepoTarget(state)?.second ?: return
         val userInitiatedFull = showRefreshIndicator && !lightweight
         val shouldIncludeCompleted = shouldIncludeCompletedArtifacts(
             lightweight = lightweight,
@@ -2476,7 +2651,7 @@ class MainViewModel @JvmOverloads constructor(
         if (runId <= 0L || runId in _uiState.value.cancellingWorkflowRunIds) return
         val state = _uiState.value
         val owner = state.user?.login ?: return
-        val repoName = state.forkRepo?.name ?: return
+        val repoName = buildRepoTarget(state)?.second ?: return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -2890,7 +3065,7 @@ class MainViewModel @JvmOverloads constructor(
                 }
                 if (shouldDeleteRemoteRun) {
                     val owner = _uiState.value.user?.login
-                    val repoName = _uiState.value.forkRepo?.name
+                    val repoName = buildRepoTarget()?.second
                     if (owner.isNullOrBlank() || repoName.isNullOrBlank()) {
                         _uiState.update { it.copy(error = text(R.string.vm_remote_workflow_delete_missing_repo)) }
                         return@launch
@@ -3016,7 +3191,7 @@ class MainViewModel @JvmOverloads constructor(
         if (!force && current.workflowJobsByRunId.containsKey(runId)) return
         if (runId in current.workflowJobsLoading) return
         val username = current.user?.login ?: return
-        val repoName = current.forkRepo?.name ?: return
+        val repoName = buildRepoTarget(current)?.second ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
                 it.copy(
@@ -3047,7 +3222,7 @@ class MainViewModel @JvmOverloads constructor(
         if (!force && current.failedRunLogExcerpts.containsKey(runId)) return
         if (runId in current.failedRunLogLoading) return
         val username = current.user?.login ?: return
-        val repoName = current.forkRepo?.name ?: return
+        val repoName = buildRepoTarget(current)?.second ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(failedRunLogLoading = it.failedRunLogLoading + runId) }
             val jobs = current.workflowJobsByRunId[runId]
@@ -3331,8 +3506,8 @@ class MainViewModel @JvmOverloads constructor(
         ensureArtifactDownloadActive(artifact.id)
         val state = _uiState.value
         val username = state.user?.login ?: return null
-        val repoName = state.forkRepo?.name ?: return null
-        val ref = state.forkRepo?.defaultBranch ?: "main"
+        val repoName = buildRepoTarget(state)?.second ?: return null
+        val ref = buildBranchRef(state) ?: "main"
         val cached = preparedMirrorArtifacts[artifact.runId]?.contains(artifact.name) == true
         if (cached) {
             markMirrorProgress(artifact.id, 50)
@@ -5465,7 +5640,7 @@ class MainViewModel @JvmOverloads constructor(
         if (!force && current.buildParameterSummaries.containsKey(runId)) return
         if (runId in current.loadingBuildParameterRunIds) return
         val username = current.user?.login ?: return
-        val repoName = current.forkRepo?.name ?: return
+        val repoName = buildRepoTarget(current)?.second ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
                 it.copy(

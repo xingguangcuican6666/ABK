@@ -186,6 +186,16 @@ private fun OverviewSummary(state: MainUiState, kernelVersion: String) {
             label = stringResource(R.string.status_overview_fork),
             value = state.forkRepo?.name ?: stringResource(R.string.status_no_fork),
         )
+        // Only worth a line when builds actually go somewhere other than the fork.
+        state.buildRepo?.takeIf { repo ->
+            state.forkRepo?.fullName == null || repo.fullName != state.forkRepo.fullName ||
+                state.buildBranch.isNotBlank() && state.buildBranch != repo.defaultBranch
+        }?.let { repo ->
+            AbkKeyValue(
+                label = stringResource(R.string.status_overview_build_target),
+                value = repo.fullName + " · " + state.buildBranch.ifBlank { repo.defaultBranch },
+            )
+        }
         if (state.forkRepo != null) {
             if (state.behindBy > 0) {
                 StatusBadge(AbkTone.Warning, stringResource(R.string.status_fork_behind, state.behindBy))

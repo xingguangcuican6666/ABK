@@ -79,6 +79,22 @@ interface GitHubApiService {
         @Path("secret_name") secretName: String,
     ): Response<Unit>
 
+    @GET("user/repos")
+    suspend fun listUserRepos(
+        @Query("affiliation") affiliation: String = "owner,collaborator,organization_member",
+        @Query("sort") sort: String = "updated",
+        @Query("per_page") perPage: Int = 100,
+        @Query("page") page: Int = 1
+    ): Response<List<GitHubRepo>>
+
+    @GET("repos/{owner}/{repo}/branches")
+    suspend fun listBranches(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 100,
+        @Query("page") page: Int = 1
+    ): Response<List<GitHubBranch>>
+
     @POST("repos/{owner}/{repo}/forks")
     suspend fun forkRepo(
         @Path("owner") owner: String,

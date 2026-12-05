@@ -560,7 +560,9 @@
     <string name="status_manager_build">Recent manager build</string>
     <string name="status_manager_progress_sync">Manager app build (KSU Manager / Build ABK App)</string>
     <string name="status_not_login">Not signed in</string>
+    <string name="status_overview_fork">Fork repository</string>
     <string name="status_no_fork">No fork</string>
+    <string name="status_overview_build_target">Build target</string>
     <string name="status_no_build">No build records</string>
     <string name="status_recent_empty_desc">No builds yet. Triggered builds show up here.</string>
     <string name="status_working">Working</string>
@@ -642,6 +644,17 @@
     <string name="settings_back">Back</string>
     <string name="settings_logout_desc">Sign out</string>
     <string name="settings_fork_repo">Fork repository</string>
+    <string name="settings_build_target">Build repository &amp; branch</string>
+    <string name="settings_build_repo">Build repository</string>
+    <string name="settings_build_repo_placeholder">Use the fork repository</string>
+    <string name="settings_build_repo_hint">Workflows are dispatched into this repository; the list comes from the repositories your account can access.</string>
+    <string name="settings_build_repo_fork_tag">Fork</string>
+    <string name="settings_build_branch">Workflow branch</string>
+    <string name="settings_build_branch_placeholder">Use the default branch</string>
+    <string name="settings_build_branch_hint">The workflow file runs from this branch; the run list follows it too.</string>
+    <string name="settings_build_target_loading">Reading repositories and branches…</string>
+    <string name="settings_build_target_reset">Back to the fork\'s default branch</string>
+    <string name="settings_build_repo_unreachable">Cannot reach %1$s: %2$s</string>
     <string name="settings_not_logged_in">Not signed in</string>
     <string name="settings_login_hint">Tap to sign in with GitHub</string>
     <string name="settings_auto_download_desc">Applies only to the next newly submitted build. Turning it off will not auto-download.</string>
@@ -1405,6 +1418,7 @@
     <string name="build_patch_modules_empty">Patch modules: none (NyaSU driver only)</string>
     <string name="build_patch_modules_line">Patch modules: %1$s</string>
     <string name="build_build_workflow_line">Workflow: %1$s</string>
+    <string name="build_workflow_target_line">Build target: %1$s · %2$s</string>
     <!-- Overview, flash runs and settings categories -->
     <string name="status_overview_summary">Device overview</string>
     <string name="status_overview_device">Device</string>

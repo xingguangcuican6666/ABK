@@ -669,6 +669,17 @@
     <string name="settings_back">返回</string>
     <string name="settings_logout_desc">退出登录</string>
     <string name="settings_fork_repo">Fork 仓库</string>
+    <string name="settings_build_target">构建仓库与分支</string>
+    <string name="settings_build_repo">构建仓库</string>
+    <string name="settings_build_repo_placeholder">使用 Fork 仓库</string>
+    <string name="settings_build_repo_hint">在此仓库派发工作流；列表来自你账号下有权限的仓库。</string>
+    <string name="settings_build_repo_fork_tag">Fork</string>
+    <string name="settings_build_branch">工作流分支</string>
+    <string name="settings_build_branch_placeholder">使用默认分支</string>
+    <string name="settings_build_branch_hint">工作流文件在该分支上执行；更改后运行记录也会随之切换。</string>
+    <string name="settings_build_target_loading">正在读取仓库与分支…</string>
+    <string name="settings_build_target_reset">恢复为 Fork 默认分支</string>
+    <string name="settings_build_repo_unreachable">无法访问 %1$s：%2$s</string>
     <string name="settings_not_logged_in">未登录</string>
     <string name="settings_login_hint">点击前往登录 GitHub 账户</string>
     <string name="settings_auto_download_desc">仅对下一次新提交的构建生效，关闭后不会自动下载</string>
@@ -1542,12 +1553,14 @@
     <string name="build_patch_modules_empty">补丁模块：未配置（只集成 NyaSU 驱动）</string>
     <string name="build_patch_modules_line">补丁模块：%1$s</string>
     <string name="build_build_workflow_line">工作流：%1$s</string>
+    <string name="build_workflow_target_line">构建位置：%1$s · %2$s</string>
     <!-- Overview, flash runs and settings categories -->
     <string name="status_overview_summary">设备概览</string>
     <string name="status_overview_device">设备</string>
     <string name="status_overview_root">Root</string>
     <string name="status_overview_kernel">内核</string>
     <string name="status_overview_fork">派发仓库</string>
+    <string name="status_overview_build_target">构建位置</string>
     <string name="status_overview_downloading">%1$d 个文件正在下载</string>
     <string name="status_entry_desc">%1$d 条记录</string>
     <string name="status_entry_plans_desc">%1$d 个方案</string>

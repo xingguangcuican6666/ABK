@@ -38,6 +38,10 @@ class PreferencesRepository(private val context: Context) {
         val KEY_USERNAME = stringPreferencesKey("github_username")
         val KEY_AVATAR_URL = stringPreferencesKey("github_avatar_url")
         val KEY_FORK_REPO_NAME = stringPreferencesKey("fork_repo_name")
+        /** The account's repository a build is dispatched into; blank means its ABK fork. */
+        val KEY_BUILD_REPO_FULL_NAME = stringPreferencesKey("build_repo_full_name")
+        /** Branch a build is dispatched from; blank means the repository's default branch. */
+        val KEY_BUILD_REPO_BRANCH = stringPreferencesKey("build_repo_branch")
         val KEY_AUTO_DOWNLOAD = booleanPreferencesKey("auto_download")
         val KEY_NOTIFY_BUILD = booleanPreferencesKey("notify_build")
         val KEY_WORKFLOW_FOREGROUND_REFRESH_ENABLED = booleanPreferencesKey("workflow_foreground_refresh_enabled")
@@ -107,6 +111,8 @@ class PreferencesRepository(private val context: Context) {
     val username: Flow<String?> = context.dataStore.data.map { it[KEY_USERNAME] }
     val avatarUrl: Flow<String?> = context.dataStore.data.map { it[KEY_AVATAR_URL] }
     val forkRepoName: Flow<String?> = context.dataStore.data.map { it[KEY_FORK_REPO_NAME] }
+    val buildRepoFullName: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_REPO_FULL_NAME] }
+    val buildRepoBranch: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_REPO_BRANCH] }
     val autoDownload: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_DOWNLOAD] ?: true }
     val notifyBuild: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIFY_BUILD] ?: true }
     val workflowForegroundRefreshEnabled: Flow<Boolean> = context.dataStore.data.map {
@@ -231,6 +237,11 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveUsername(name: String) = context.dataStore.edit { it[KEY_USERNAME] = name }
     suspend fun saveAvatarUrl(url: String) = context.dataStore.edit { it[KEY_AVATAR_URL] = url }
     suspend fun saveForkRepoName(name: String) = context.dataStore.edit { it[KEY_FORK_REPO_NAME] = name }
+    /** A blank [fullName] or [branch] clears the override and returns to the fork's default. */
+    suspend fun saveBuildRepoTarget(fullName: String, branch: String) = context.dataStore.edit {
+        if (fullName.isBlank()) it.remove(KEY_BUILD_REPO_FULL_NAME) else it[KEY_BUILD_REPO_FULL_NAME] = fullName
+        if (branch.isBlank()) it.remove(KEY_BUILD_REPO_BRANCH) else it[KEY_BUILD_REPO_BRANCH] = branch
+    }
     suspend fun setAutoDownload(v: Boolean) = context.dataStore.edit { it[KEY_AUTO_DOWNLOAD] = v }
     suspend fun setNotifyBuild(v: Boolean) = context.dataStore.edit { it[KEY_NOTIFY_BUILD] = v }
     suspend fun setWorkflowForegroundRefreshEnabled(v: Boolean) = context.dataStore.edit {
@@ -425,6 +436,8 @@ class PreferencesRepository(private val context: Context) {
         it.remove(KEY_USERNAME)
         it.remove(KEY_AVATAR_URL)
         it.remove(KEY_FORK_REPO_NAME)
+        it.remove(KEY_BUILD_REPO_FULL_NAME)
+        it.remove(KEY_BUILD_REPO_BRANCH)
         it.remove(KEY_LAST_RUN_ID)
         it.remove(KEY_BUILD_QUEUE)
         it.remove(KEY_REMOTE_ARTIFACTS)

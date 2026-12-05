@@ -34,6 +34,8 @@ class WorkflowArtifactCoordinator(
     private val gson: Gson,
     private val readState: () -> MainUiState,
     private val updateState: ((MainUiState) -> MainUiState) -> Unit,
+    /** `owner/repo` the runs belong to: the picked build target, else the fork. */
+    private val repoSlug: (MainUiState) -> Pair<String, String>?,
     private val workflowRunTitle: (Long) -> String,
     private val toBuildArtifact: (Artifact, Long, String) -> BuildArtifact,
     private val burstMaybeStart: (Long, WorkflowRun) -> Unit,
@@ -51,8 +53,7 @@ class WorkflowArtifactCoordinator(
     ) {
         if (runId <= 0L) return
         val state = readState()
-        val username = state.user?.login ?: return
-        val repoName = state.forkRepo?.name ?: return
+        val (username, repoName) = repoSlug(state) ?: return
         if (!force && loadJobs[runId]?.isActive == true) return
 
         loadJobs[runId]?.cancel()

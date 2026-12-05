@@ -12,9 +12,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.abk.kernel.R
+import com.abk.kernel.data.model.GitHubRepo
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.ui.common.PageSection
@@ -28,6 +30,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkOption
 import io.github.xingguangcuican6666.abk.ui.components.AbkSegmented
+import io.github.xingguangcuican6666.abk.ui.components.AbkSelect
 import io.github.xingguangcuican6666.abk.ui.components.AbkSettingSwitch
 import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkSlider
@@ -193,11 +196,59 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
 
 @Composable
 internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: () -> Unit) {
+    // The repository list costs an API page; fetch it once per visit to this page.
+    LaunchedEffect(Unit) {
+        if (state.buildRepoOptions.isEmpty()) vm.refreshBuildTargetOptions()
+        if (state.buildBranchOptions.isEmpty()) vm.refreshBuildBranchOptions()
+    }
+    val repoOptions = buildRepoOptions(state)
+    val branchOptions = buildBranchOptions(state)
+
     AbkPage(
         title = stringResource(R.string.settings_category_build),
         description = stringResource(R.string.settings_category_build_desc),
         onBack = onBack,
     ) {
+        PageSection(title = stringResource(R.string.settings_build_target)) {
+            AbkCard {
+                val targetError = state.buildTargetError ?: state.buildBranchError
+                AbkSelect(
+                    options = repoOptions,
+                    selectedId = state.buildRepo?.fullName,
+                    onSelect = { fullName ->
+                        val repo = state.selectableBuildRepos().firstOrNull { it.fullName == fullName }
+                        // A repository switch starts from that repository's default branch;
+                        // a branch that only exists in the old one would not dispatch.
+                        vm.setBuildTarget(repo, repo?.defaultBranch.orEmpty())
+                    },
+                    label = stringResource(R.string.settings_build_repo),
+                    placeholder = state.forkRepo?.name ?: stringResource(R.string.settings_build_repo_placeholder),
+                    enabled = state.isLoggedIn && !state.buildTargetLoading,
+                    hint = stringResource(R.string.settings_build_repo_hint),
+                    error = targetError,
+                )
+                AbkDivider()
+                AbkSelect(
+                    options = branchOptions,
+                    selectedId = state.buildBranch.ifBlank { state.buildRepo?.defaultBranch.orEmpty() },
+                    onSelect = { branch -> vm.setBuildTarget(state.buildRepo, branch) },
+                    label = stringResource(R.string.settings_build_branch),
+                    placeholder = stringResource(R.string.settings_build_branch_placeholder),
+                    enabled = state.isLoggedIn && !state.buildBranchLoading,
+                    hint = stringResource(R.string.settings_build_branch_hint),
+                )
+                if (state.buildTargetLoading || state.buildBranchLoading) {
+                    MutedText(stringResource(R.string.settings_build_target_loading))
+                }
+                AbkButton(
+                    onClick = { vm.resetBuildTarget() },
+                    style = AbkButtonStyle.Ghost,
+                    size = AbkSize.Small,
+                    enabled = state.buildRepo != null || state.buildBranch.isNotBlank(),
+                ) { AbkText(stringResource(R.string.settings_build_target_reset)) }
+            }
+        }
+
         PageSection(title = stringResource(R.string.settings_build)) {
             AbkCard {
                 AbkSettingSwitch(
@@ -243,4 +294,36 @@ internal fun SettingsNotificationsPage(vm: MainViewModel, state: MainUiState, on
             }
         }
     }
+}
+
+/** Fork first (the default), then the account's repositories, then any saved target. */
+private fun MainUiState.selectableBuildRepos(): List<GitHubRepo> = buildList {
+    forkRepo?.let { add(it) }
+    buildRepoOptions.forEach { repo -> if (none { it.fullName == repo.fullName }) add(repo) }
+    buildRepo?.takeIf { picked -> none { it.fullName == picked.fullName } }?.let { add(it) }
+}
+
+/** The repository picker's options; the fork is tagged because its bare name is the default. */
+@Composable
+private fun buildRepoOptions(state: MainUiState): List<AbkOption> {
+    val fork = state.forkRepo
+    val repos = state.selectableBuildRepos()
+    val forkTag = stringResource(R.string.settings_build_repo_fork_tag)
+    return repos.map { repo ->
+        AbkOption(
+            id = repo.fullName,
+            label = if (repo.fullName == fork?.fullName) "${repo.name} · $forkTag" else repo.fullName,
+        )
+    }
+}
+
+/** The branches of the target repository; the default branch is always offered first. */
+@Composable
+private fun buildBranchOptions(state: MainUiState): List<AbkOption> {
+    val default = state.buildRepo?.defaultBranch ?: state.forkRepo?.defaultBranch.orEmpty()
+    val names = buildList {
+        if (default.isNotBlank()) add(default)
+        state.buildBranchOptions.forEach { if (it !in this) add(it) }
+    }
+    return names.map { AbkOption(id = it, label = it) }
 }

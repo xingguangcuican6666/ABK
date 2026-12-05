@@ -389,6 +389,15 @@ data class CreateReleaseRequest(
     @SerializedName("generate_release_notes") val generateReleaseNotes: Boolean = false
 )
 
+data class GitHubBranch(
+    val name: String,
+    @SerializedName("commit") val commit: GitHubBranchCommit? = null
+)
+
+data class GitHubBranchCommit(
+    @SerializedName("sha") val sha: String? = null
+)
+
 data class Workflow(
     val id: Long,
     val name: String,

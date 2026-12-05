@@ -560,7 +560,9 @@
     <string name="status_manager_build">Последняя сборка менеджера</string>
     <string name="status_manager_progress_sync">Сборка manager-приложения (KSU Manager / Build ABK App)</string>
     <string name="status_not_login">Не выполнен вход</string>
+    <string name="status_overview_fork">Fork-репозиторий</string>
     <string name="status_no_fork">Нет Fork</string>
+    <string name="status_overview_build_target">Место сборки</string>
     <string name="status_no_build">Записей о сборках нет</string>
     <string name="status_recent_empty_desc">Сборок пока нет. Запущенные сборки появятся здесь.</string>
     <string name="status_working">Работает</string>
@@ -640,6 +642,17 @@
     <string name="settings_back">Назад</string>
     <string name="settings_logout_desc">Выйти</string>
     <string name="settings_fork_repo">Fork-репозиторий</string>
+    <string name="settings_build_target">Репозиторий и ветка сборки</string>
+    <string name="settings_build_repo">Репозиторий сборки</string>
+    <string name="settings_build_repo_placeholder">Использовать fork-репозиторий</string>
+    <string name="settings_build_repo_hint">Сборки запускаются в этом репозитории; список берётся из доступных вашему аккаунту репозиториев.</string>
+    <string name="settings_build_repo_fork_tag">Fork</string>
+    <string name="settings_build_branch">Ветка рабочего процесса</string>
+    <string name="settings_build_branch_placeholder">Использовать ветку по умолчанию</string>
+    <string name="settings_build_branch_hint">Файл рабочего процесса берётся из этой ветки; список запусков тоже следует за ней.</string>
+    <string name="settings_build_target_loading">Чтение репозиториев и веток…</string>
+    <string name="settings_build_target_reset">Вернуться к ветке fork по умолчанию</string>
+    <string name="settings_build_repo_unreachable">Нет доступа к %1$s: %2$s</string>
     <string name="settings_not_logged_in">Не выполнен вход</string>
     <string name="settings_login_hint">Нажмите, чтобы войти через GitHub</string>
     <string name="settings_auto_download_desc">Применяется только к следующей новой сборке. Если выключить, автозагрузки не будет.</string>
@@ -1332,6 +1345,7 @@
     <string name="build_patch_modules_empty">Патч-модули: не заданы (только драйвер NyaSU)</string>
     <string name="build_patch_modules_line">Патч-модули: %1$s</string>
     <string name="build_build_workflow_line">Workflow: %1$s</string>
+    <string name="build_workflow_target_line">Место сборки: %1$s · %2$s</string>
     <!-- Overview, flash runs and settings categories -->
     <string name="status_overview_summary">Обзор устройства</string>
     <string name="status_overview_device">Устройство</string>
