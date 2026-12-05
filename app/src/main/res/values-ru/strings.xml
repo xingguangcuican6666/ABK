@@ -323,6 +323,11 @@
     <string name="build_base_config">Базовая конфигурация</string>
     <string name="build_summary_external_modules">Внешние модули: %1$d</string>
     <string name="build_hero_desc">Пять шагов мастера, затем GitHub Actions упорядочивает img, AK3 и модули.</string>
+    <string name="build_spec_hero_desc">Форму определяет abk/buildui.yml в выбранном репозитории; отправка запускает указанный в файле воркфлоу.</string>
+    <string name="build_spec_source">Воркфлоу %1$s · форма из abk/buildui.yml</string>
+    <string name="build_spec_load_failed">Не удалось прочитать abk/buildui.yml: %1$s</string>
+    <string name="build_spec_error_title">Не удалось разобрать форму</string>
+    <string name="build_spec_reload">Прочитать снова</string>
     <string name="build_oneplus_hero_desc">Собирает пакет AnyKernel3 под устройство из manifest OnePlus/Oplus.</string>
     <string name="build_virtualization_chip">Поддержка виртуализации %1$s</string>
     <string name="build_device_recommended">Рекомендация для устройства</string>

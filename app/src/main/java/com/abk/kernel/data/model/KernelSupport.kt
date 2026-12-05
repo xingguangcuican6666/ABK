@@ -268,6 +268,13 @@ object KernelSupport {
         kernelVersion != "6.12" && kernelVersion != "6.18"
 
     fun normalize(config: KernelBuildConfig): KernelBuildConfig {
+        // A repository form's answers are not the wizard's fields; only their shape is ours to fix.
+        if (config.dynamicForm) {
+            return config.copy(
+                dynamicWorkflow = config.dynamicWorkflow.trim(),
+                customInputs = config.customInputs.filterValues { it.isNotEmpty() },
+            )
+        }
         val target = normalizeBuildTarget(config.buildTarget)
         val isOnePlus = target == BUILD_TARGET_ONEPLUS
         val isCustomSource = target == BUILD_TARGET_CUSTOM_SOURCE

@@ -23,6 +23,10 @@ import com.abk.kernel.data.model.*
 import com.abk.kernel.data.repository.GitHubRepository
 import com.abk.kernel.data.repository.PreferencesRepository
 import com.abk.kernel.data.repository.Result
+import com.abk.kernel.logic.BuildUiAnswers
+import com.abk.kernel.logic.BuildUiSpec
+import com.abk.kernel.logic.BuildUiSpecParser
+import com.abk.kernel.logic.BuildUiParseResult
 import com.abk.kernel.utils.BackgroundImageStorage
 import com.abk.kernel.utils.BuildMonitorService
 import com.abk.kernel.utils.BuildProgressUtils
@@ -137,6 +141,13 @@ data class MainUiState(
     val buildBranchError: String? = null,
     val buildTargetLoading: Boolean = false,
     val buildTargetError: String? = null,
+    /** The form `abk/buildui.yml` in the target repository draws; null when it has none. */
+    val buildSpec: BuildUiSpec? = null,
+    val buildSpecLoading: Boolean = false,
+    /** Set when the file exists but could not be read or does not parse; the wizard stays in use. */
+    val buildSpecError: String? = null,
+    /** The repository and ref [buildSpec] was read from, to skip a needless re-read. */
+    internal val buildSpecSource: Pair<String, String>? = null,
     val behindBy: Int = 0,
     val showSyncPrompt: Boolean = false,
     val showOobe: Boolean = false,
@@ -1155,6 +1166,7 @@ class MainViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(buildRepo = null, buildBranch = branch) }
                 if (branch.isNotBlank()) refreshBuildBranchOptions()
                 if (_uiState.value.isLoggedIn) loadRecentRuns()
+                refreshBuildSpec()
                 return@launch
             }
             // Metadata first: a stored preference holds `owner/repo`, and the account may
@@ -1174,6 +1186,7 @@ class MainViewModel @JvmOverloads constructor(
                     refreshBuildBranchOptions()
                     // Runs and artifacts belong to the picked repository now.
                     if (_uiState.value.isLoggedIn) loadRecentRuns()
+                    refreshBuildSpec()
                 }
                 is Result.Error -> {
                     val repoName = fullName.substringAfter('/', fullName)
@@ -1192,13 +1205,106 @@ class MainViewModel @JvmOverloads constructor(
                                 defaultBranch = it.forkRepo?.defaultBranch ?: "main"
                             ),
                             buildBranch = branch,
-                            buildTargetError = message
+                            buildTargetError = message,
+                            // A repository that cannot be read certainly has no form to read.
+                            buildSpec = null,
+                            buildSpecError = null,
+                            buildSpecSource = null
                         )
                     }
+                    applyBuildSpecToConfig(null)
                 }
                 Result.Loading -> Unit
             }
         }
+    }
+
+    // ── Repository-provided build form (abk/buildui.yml) ──────────────────
+
+    /** Path of the file a repository publishes to draw the build form. */
+    internal companion object {
+        const val BUILD_UI_SPEC_PATH = "abk/buildui.yml"
+    }
+
+    /**
+     * Reads the target repository's `abk/buildui.yml` and turns it into [MainUiState.buildSpec].
+     *
+     * The read is per repository and branch; the same pair is not fetched twice unless [force]
+     * asks. A missing file is not an error: the built-in wizard stays. A file that exists but
+     * cannot be read or parsed keeps the wizard and reports why, so the repository's author
+     * sees the problem where the form would have been.
+     */
+    fun refreshBuildSpec(force: Boolean = false) {
+        val state = _uiState.value
+        val (owner, repo) = buildRepoTarget(state) ?: run {
+            _uiState.update { it.copy(buildSpec = null, buildSpecError = null, buildSpecSource = null) }
+            return
+        }
+        val ref = buildBranchRef(state) ?: "main"
+        // The same repository and branch already answered for; nothing changed since.
+        if (!force && !state.buildSpecLoading && state.buildSpecSource == (owner to ref)) return
+        _uiState.update { it.copy(buildSpecLoading = true, buildSpecSource = owner to ref) }
+        viewModelScope.launch {
+            try {
+                when (val result = withContext(Dispatchers.IO) {
+                    github.getFileText(owner, repo, BUILD_UI_SPEC_PATH, ref)
+                }) {
+                    is Result.Success -> when (val parsed = BuildUiSpecParser.parse(result.data)) {
+                        is BuildUiParseResult.Ok -> _uiState.update {
+                            it.copy(buildSpec = parsed.spec, buildSpecError = null, buildSpecLoading = false)
+                        }
+                        is BuildUiParseResult.Error -> _uiState.update {
+                            it.copy(buildSpec = null, buildSpecError = parsed.message, buildSpecLoading = false)
+                        }
+                    }
+                    is Result.Error -> {
+                        val missing = result.code == 404
+                        _uiState.update {
+                            it.copy(
+                                buildSpec = null,
+                                buildSpecError = if (missing) null else {
+                                    text(R.string.build_spec_load_failed, result.message)
+                                },
+                                buildSpecLoading = false
+                            )
+                        }
+                    }
+                    Result.Loading -> _uiState.update { it.copy(buildSpecLoading = false) }
+                }
+            } finally {
+                _uiState.update { it.copy(buildSpecLoading = false) }
+            }
+            applyBuildSpecToConfig(_uiState.value.buildSpec)
+        }
+    }
+
+    /**
+     * Brings the current config in line with the spec: a repository with a form starts from
+     * it, and ids both sides know (a plan, a queue item built before this repository was
+     * picked) are carried over.
+     */
+    private fun applyBuildSpecToConfig(spec: BuildUiSpec?) {
+        val state = _uiState.value
+        val current = state.buildConfig
+        val next = if (spec == null) {
+            current.copy(dynamicForm = false, dynamicWorkflow = "", customInputs = emptyMap())
+        } else if (current.dynamicForm && current.dynamicWorkflow == spec.workflow) {
+            current
+        } else {
+            current.copy(
+                dynamicForm = true,
+                dynamicWorkflow = spec.workflow,
+                customInputs = BuildUiAnswers().reusing(spec, current.customInputs).inputsOf(spec),
+            )
+        }
+        if (next != current) updateBuildConfig(next)
+    }
+
+    /** One form answer; typing is cheap, so it only touches the config and the saved copy. */
+    fun setBuildSpecInput(fieldId: String, value: String) {
+        val config = _uiState.value.buildConfig
+        if (!config.dynamicForm) return
+        updateBuildConfig(config.copy(customInputs = config.customInputs + (fieldId to value)))
     }
 
     /**
@@ -2018,10 +2124,14 @@ class MainViewModel @JvmOverloads constructor(
         owner: String,
         repoName: String,
         workflowFile: String,
-        reportError: Boolean
+        reportError: Boolean,
+        workflowId: Long? = null,
     ): Long? {
         val actionUrl = workflowActionsUrl(owner, repoName, workflowFile)
-        return when (val workflow = github.getWorkflow(owner, repoName, workflowFile)) {
+        // A workflow id is enough for dispatch, even when the account may not list workflows:
+        // reading `abk/buildui.yml` is a contents permission, listing workflows is not.
+        val known = workflowId?.takeIf { it > 0L }?.let { id -> Workflow(id = id, state = "active", path = workflowFile) }
+        return when (val workflow = if (known != null) Result.Success(known) else github.getWorkflow(owner, repoName, workflowFile)) {
             is Result.Success -> {
                 if (workflow.data.state != "active") {
                     when (val enabled = github.enableWorkflow(owner, repoName, workflow.data.id)) {
@@ -2266,6 +2376,8 @@ class MainViewModel @JvmOverloads constructor(
             id = UUID.randomUUID().toString(),
             name = suggestedBuildPlanName(buildConfig),
             config = buildConfig,
+            // Captured now: switching the target while the item waits must not move it.
+            workflowFile = workflowFileFor(buildConfig),
             createdAt = now,
             status = BuildQueueItemStatus.PENDING
         )
@@ -2283,12 +2395,19 @@ class MainViewModel @JvmOverloads constructor(
         val target = buildRepoTarget(snapshot) ?: return
         val repoName = target.second
         val ref = buildBranchRef(snapshot) ?: "main"
-        val workflowFile = workflowFileFor(next.config)
+        val workflowFile = next.workflowFile.ifBlank { workflowFileFor(next.config) }
 
         buildQueueJob = viewModelScope.launch {
             try {
                 _uiState.update { it.copy(buildQueueProcessing = true, isLoading = true, error = null) }
-                val wfId = ensureBuildWorkflowEnabled(username, repoName, workflowFile, reportError = true)
+                val dynamicWorkflowId = next.config.dynamicWorkflowId()
+                val wfId = ensureBuildWorkflowEnabled(
+                    username,
+                    repoName,
+                    workflowFile,
+                    reportError = true,
+                    workflowId = dynamicWorkflowId,
+                )
                 if (wfId == null) {
                     markBuildQueueItemFailed(next.id, text(R.string.build_workflow_required))
                     return@launch
@@ -2316,7 +2435,11 @@ class MainViewModel @JvmOverloads constructor(
                     is Result.Success -> prior.data.firstOrNull()?.id
                     else -> null
                 }
-                when (val r = github.dispatchWorkflow(username, repoName, wfId, next.config.toInputMap(), ref)) {
+                // `workflow_id` is the app's hint for dispatch only; the workflow never sees it.
+                val inputs = next.config.dispatchInputs().let { map ->
+                    if (dynamicWorkflowId != null) map - WORKFLOW_ID_FIELD else map
+                }
+                when (val r = github.dispatchWorkflow(username, repoName, wfId, inputs, ref)) {
                     is Result.Success -> {
                         _uiState.update {
                             it.copy(
@@ -5117,6 +5240,7 @@ class MainViewModel @JvmOverloads constructor(
             id = UUID.randomUUID().toString(),
             name = sanitizeBuildPlanName(name, normalized),
             config = normalized,
+            dynamicWorkflow = normalized.dynamicWorkflow,
             createdAt = now,
             updatedAt = now
         )
@@ -5124,7 +5248,20 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun applyBuildPlan(plan: BuildPlan) {
-        updateBuildConfig(plan.config)
+        // A plan saved against a repository form keeps that form, unless the current
+        // repository publishes one too — then its fields win and only shared ids carry over.
+        val spec = _uiState.value.buildSpec
+        if (spec == null || plan.dynamicWorkflow == spec.workflow) {
+            updateBuildConfig(plan.config.copy(dynamicWorkflow = plan.dynamicWorkflow))
+        } else {
+            updateBuildConfig(
+                plan.config.copy(
+                    dynamicForm = true,
+                    dynamicWorkflow = spec.workflow,
+                    customInputs = BuildUiAnswers().reusing(spec, plan.config.customInputs).inputsOf(spec),
+                )
+            )
+        }
     }
 
     fun deleteBuildPlan(id: String) {
@@ -6020,6 +6157,10 @@ internal fun sanitizeBuildPlanName(name: String, config: KernelBuildConfig): Str
     name.trim().ifBlank { defaultBuildPlanName(config) }.take(BUILD_PLAN_NAME_LIMIT)
 
 internal fun defaultBuildPlanName(config: KernelBuildConfig): String {
+    if (config.dynamicForm) {
+        // The workflow the form dispatches is the only thing both sides agree on by name.
+        return config.dynamicWorkflow.removeSuffix(".yml").ifBlank { "Build" }
+    }
     if (config.buildTarget == BUILD_TARGET_ONEPLUS) {
         return listOf(KernelSupport.onePlusDeviceLabel(config.onePlusDeviceManifest), config.kernelsuVariant)
             .filter { it.isNotBlank() }
@@ -7235,11 +7376,28 @@ private data class ManagerSettingsLoad(
 private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 private fun workflowFileFor(config: KernelBuildConfig): String =
-    when (KernelSupport.normalizeBuildTarget(config.buildTarget)) {
-        BUILD_TARGET_ONEPLUS -> ONEPLUS_WORKFLOW_FILE
-        BUILD_TARGET_CUSTOM_SOURCE -> CUSTOM_SOURCE_WORKFLOW_FILE
-        else -> KERNEL_WORKFLOW_FILE
+    when {
+        // A repository form names its own workflow and carries its own answers.
+        config.dynamicForm && config.dynamicWorkflow.isNotBlank() -> config.dynamicWorkflow
+        else -> when (KernelSupport.normalizeBuildTarget(config.buildTarget)) {
+            BUILD_TARGET_ONEPLUS -> ONEPLUS_WORKFLOW_FILE
+            BUILD_TARGET_CUSTOM_SOURCE -> CUSTOM_SOURCE_WORKFLOW_FILE
+            else -> KERNEL_WORKFLOW_FILE
+        }
     }
+
+/** What `workflow_dispatch` receives: the form's answers alone, or the wizard's full map. */
+internal fun KernelBuildConfig.dispatchInputs(): Map<String, String> =
+    if (dynamicForm) customInputs else toInputMap()
+
+/**
+ * The workflow id a repository form pins, when the file offers one (`workflow_id: 123`).
+ * Empty answers mean the app looks the workflow up by file name instead.
+ */
+private fun KernelBuildConfig.dynamicWorkflowId(): Long? =
+    customInputs[WORKFLOW_ID_FIELD]?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+
+private const val WORKFLOW_ID_FIELD = "workflow_id"
 
 /**
  * Picks the queue slot that owns [run]. Never reuses another item's RUNNING

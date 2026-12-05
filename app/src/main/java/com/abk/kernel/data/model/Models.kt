@@ -637,6 +637,15 @@ val ONEPLUS_KSU_VARIANT_OPTIONS = listOf(
 
 // App-level build config model (mirrors kernel-custom.yml inputs)
 data class KernelBuildConfig(
+    /**
+     * True when the repository's `abk/buildui.yml` draws the form for this build. The wizard
+     * is then replaced by the file's own fields and dispatch sends [customInputs] alone.
+     */
+    val dynamicForm: Boolean = false,
+    /** The workflow file the spec names; empty when the form is the built-in wizard. */
+    val dynamicWorkflow: String = "",
+    /** Answer per `buildui.yml` field id, exactly as `workflow_dispatch.inputs` receives it. */
+    val customInputs: Map<String, String> = emptyMap(),
     val buildTarget: String = BUILD_TARGET_GKI,
     val sourceUrl: String = "",
     val sourceRef: String = "",
@@ -839,6 +848,8 @@ data class BuildPlan(
     val id: String = "",
     val name: String = "",
     val config: KernelBuildConfig = KernelBuildConfig(),
+    /** The repository's form the plan was saved against, so applying it keeps the same form. */
+    val dynamicWorkflow: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
@@ -847,6 +858,8 @@ data class BuildQueueItem(
     val id: String = "",
     val name: String = "",
     val config: KernelBuildConfig = KernelBuildConfig(),
+    /** Workflow file captured at enqueue; a later target switch must not reroute this item. */
+    val workflowFile: String = "",
     val createdAt: Long = 0L,
     val status: BuildQueueItemStatus = BuildQueueItemStatus.PENDING,
     /** GitHub workflow id for the dispatched YAML; used to link runs without stealing another slot. */

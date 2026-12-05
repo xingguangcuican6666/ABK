@@ -71,6 +71,9 @@ fun BuildDestination(
     onCopyText: (String, Int) -> Unit = { _, _ -> },
 ) {
     val config = state.buildConfig
+    val spec = state.buildSpec
+    // A repository that publishes a form gets that form; the wizard is the fallback.
+    val dynamic = spec != null
     var stepIndex by rememberSaveable { mutableIntStateOf(0) }
     var childPage by rememberSaveable { mutableStateOf<BuildChildPage?>(null) }
     var submitting by rememberSaveable { mutableStateOf(false) }
@@ -85,9 +88,14 @@ fun BuildDestination(
             submitting = false
         }
     }
-    val canBuild = state.isLoggedIn && state.forkRepo != null
+    // With a form, submitting before its answers are merged would send an empty dispatch.
+    val specReady = !dynamic || config.dynamicWorkflow == spec?.workflow
+    val canBuild = state.isLoggedIn && state.forkRepo != null && !state.buildSpecLoading && specReady
     val step = BuildWizardSteps[stepIndex.coerceIn(0, BuildWizardSteps.lastIndex)]
     val lastStep = step == BuildWizardStep.Review
+
+    // Read once per visit: the spec follows the repository and branch picked in settings.
+    LaunchedEffect(state.buildRepo?.fullName, state.buildBranch) { vm.refreshBuildSpec() }
 
     LaunchedEffect(openPlansRequest) {
         if (openPlansRequest) {
@@ -98,8 +106,10 @@ fun BuildDestination(
     // A system back press leaves a child page first, then walks the wizard backwards; only
     // the first step without a child hands the gesture back to the shell.
     BackHandler(enabled = childPage != null) { childPage = null }
-    BackHandler(enabled = childPage == null && stepIndex > 0) { stepIndex -= 1 }
-    LaunchedEffect(childPage, stepIndex) { onChildPageVisibleChange(childPage != null || stepIndex > 0) }
+    BackHandler(enabled = childPage == null && stepIndex > 0 && !dynamic) { stepIndex -= 1 }
+    LaunchedEffect(childPage, stepIndex, dynamic) {
+        onChildPageVisibleChange(childPage != null || (stepIndex > 0 && !dynamic))
+    }
 
     when (childPage) {
         BuildChildPage.Plans -> {
@@ -136,11 +146,16 @@ fun BuildDestination(
         title = stringResource(R.string.build_title),
         // The wizard's position is the page's live state, so it sits in the eyebrow and in the
         // one emphasised surface below, not in a separate banner.
-        eyebrow = stringResource(R.string.build_wizard_step_position, stepIndex + 1, BuildWizardSteps.size),
-        description = stringResource(
-            if (config.buildTarget == BUILD_TARGET_ONEPLUS) R.string.build_oneplus_hero_desc
-            else R.string.build_hero_desc
-        ),
+        eyebrow = if (dynamic) {
+            spec?.workflow.orEmpty()
+        } else {
+            stringResource(R.string.build_wizard_step_position, stepIndex + 1, BuildWizardSteps.size)
+        },
+        description = when {
+            dynamic -> stringResource(R.string.build_spec_hero_desc)
+            config.buildTarget == BUILD_TARGET_ONEPLUS -> stringResource(R.string.build_oneplus_hero_desc)
+            else -> stringResource(R.string.build_hero_desc)
+        },
         topBarActions = {
             AbkIconButton(
                 icon = AbkIcons.Controls,
@@ -176,7 +191,23 @@ fun BuildDestination(
             )
         }
 
-        AbkFeatureSurface {
+        // A file that exists but does not parse is said here, where the form would be; the
+        // wizard below still works so the person is never blocked by a broken file.
+        state.buildSpecError?.let { error ->
+            AbkAlert(
+                title = stringResource(R.string.build_spec_error_title),
+                message = error,
+                tone = AbkTone.Warning,
+                actions = {
+                    AbkButton(
+                        onClick = { vm.refreshBuildSpec(force = true) },
+                        style = AbkButtonStyle.Secondary,
+                    ) { AbkText(stringResource(R.string.build_spec_reload)) }
+                },
+            )
+        }
+
+        if (!dynamic) AbkFeatureSurface {
             // The step being worked on, named once and then explained in the wizard's own words.
             AbkText(stringResource(step.titleRes()), style = MaterialTheme.typography.titleMedium)
             AbkSurfaceSecondaryText(
@@ -200,7 +231,14 @@ fun BuildDestination(
             }
         }
 
-        when (step) {
+        if (dynamic && spec != null) {
+            BuildSpecForm(
+                spec = spec,
+                answers = config.customInputs,
+                enabled = state.isLoggedIn && !state.buildSpecLoading,
+                onChange = vm::setBuildSpecInput,
+            )
+        } else when (step) {
             BuildWizardStep.Target -> TargetStep(
                 config = config,
                 onChange = vm::updateBuildConfig,
@@ -230,7 +268,7 @@ fun BuildDestination(
             horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (stepIndex > 0) {
+            if (stepIndex > 0 && !dynamic) {
                 AbkButton(
                     onClick = { goTo(stepIndex - 1) },
                     modifier = Modifier.weight(1f),
@@ -238,7 +276,7 @@ fun BuildDestination(
                     size = AbkSize.Large,
                 ) { AbkText(stringResource(R.string.build_wizard_back)) }
             }
-            if (!lastStep) {
+            if (!lastStep && !dynamic) {
                 AbkButton(
                     onClick = { goTo(stepIndex + 1) },
                     modifier = Modifier.weight(1f),
@@ -247,6 +285,7 @@ fun BuildDestination(
                     enabled = canAdvanceFrom(config, step),
                 ) { AbkText(stringResource(R.string.build_wizard_next)) }
             } else {
+                // The form has no steps to walk; the button submits everything it holds.
                 AbkButton(
                     onClick = {
                         submitting = true

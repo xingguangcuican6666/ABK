@@ -349,6 +349,11 @@
     <string name="build_summary_external_modules">外部模块 %1$d</string>
     <string name="build_summary_kernel_options">内核选项 %1$d</string>
     <string name="build_hero_desc">零散参数收进五步引导；触发 GitHub Actions 并自动整理 img、AK3 与模块产物。</string>
+    <string name="build_spec_hero_desc">构建表单由所选仓库的 abk/buildui.yml 定义，提交后按文件指定的工作流派发。</string>
+    <string name="build_spec_source">工作流 %1$s · 表单来自 abk/buildui.yml</string>
+    <string name="build_spec_load_failed">无法读取 abk/buildui.yml：%1$s</string>
+    <string name="build_spec_error_title">构建表单无法解析</string>
+    <string name="build_spec_reload">重新读取</string>
     <string name="build_oneplus_hero_desc">使用 OnePlus/Oplus manifest 构建机型专用 AnyKernel3 包。</string>
     <string name="build_virtualization_chip">虚拟化支持 %1$s</string>
     <string name="build_device_recommended">设备推荐</string>

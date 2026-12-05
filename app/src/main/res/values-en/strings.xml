@@ -323,6 +323,11 @@
     <string name="build_base_config">Base config</string>
     <string name="build_summary_external_modules">External modules %1$d</string>
     <string name="build_hero_desc">Five guided steps, then GitHub Actions organizes the img, AK3, and module artifacts.</string>
+    <string name="build_spec_hero_desc">The form comes from abk/buildui.yml in the selected repository; submitting dispatches the workflow the file names.</string>
+    <string name="build_spec_source">Workflow %1$s · form from abk/buildui.yml</string>
+    <string name="build_spec_load_failed">Could not read abk/buildui.yml: %1$s</string>
+    <string name="build_spec_error_title">The build form could not be parsed</string>
+    <string name="build_spec_reload">Read again</string>
     <string name="build_oneplus_hero_desc">Builds a device-specific AnyKernel3 package from the OnePlus/Oplus manifest.</string>
     <string name="build_virtualization_chip">Virtualization support %1$s</string>
     <string name="build_device_recommended">Device recommended</string>

@@ -421,6 +421,26 @@ open class GitHubRepository(
 
     // ── Workflows ─────────────────────────────────────────────────────────
 
+    /**
+     * Raw text of one file at [ref]; the build form lives at `abk/buildui.yml`.
+     * A 404 is left to the caller to read as "the repository has no form".
+     */
+    suspend fun getFileText(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val api = apiService
+        val response = runCatching {
+            api.getFileRaw(owner, repo, path, ref.ifBlank { "HEAD" })
+        }.getOrElse { return@withContext Result.Error(it.message ?: "网络请求失败") }
+        if (!response.isSuccessful) {
+            return@withContext Result.Error("HTTP ${response.code()}", response.code())
+        }
+        Result.Success(response.body()?.string().orEmpty())
+    }
+
     suspend fun getWorkflow(owner: String, repo: String, workflowFile: String): Result<Workflow> {
         val api = apiService
         return runCatching {
