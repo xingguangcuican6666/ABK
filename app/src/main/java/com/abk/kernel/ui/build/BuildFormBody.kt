@@ -98,7 +98,7 @@ private fun FormUnavailable(
             hasRepository -> stringResource(R.string.build_spec_missing_desc, repositoryLabel, "abk/buildui.yml")
             else -> stringResource(R.string.build_spec_no_repo_desc)
         },
-        tone = AbkTone.Error,
+        tone = AbkTone.Danger,
         actions = {
             if (hasRepository) {
                 AbkButton(onClick = onRetry, style = AbkButtonStyle.Secondary) {
