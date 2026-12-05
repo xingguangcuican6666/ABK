@@ -106,27 +106,24 @@ fun AbkUiFontFamily(mode: String, customFontPath: String?): FontFamily = when (m
     PreferencesRepository.UI_FONT_MODE_SYSTEM -> FontFamily.Default
     PreferencesRepository.UI_FONT_MODE_CUSTOM -> {
         val path = remember(customFontPath) { CustomFontStorage.resolveFontPath(customFontPath) }
-        // Stable for the lifetime of the path, so a recomposition never re-reads the file;
-        // a failed load keeps the built-in face instead of crashing the activity.
-        remember(path) { customFontFamily(path) ?: AbkFonts.Hand }
+        // One read per file: a recomposition reuses the face, and a failed load keeps the
+        // built-in one instead of crashing the activity.
+        if (path == null) {
+            AbkFonts.Hand
+        } else {
+            remember(path) { loadFontFile(path) ?: AbkFonts.Hand }
+        }
     }
     else -> AbkFonts.Hand
 }
 
-@Composable
-private fun customFontFamily(path: String?): FontFamily? {
-    if (path == null) return null
-    // Created once per path: a failed load keeps the built-in face instead of crashing the
-    // activity at theme time.
-    return remember(path) {
-        runCatching {
-            FontFamily(
-                Font(File(path), FontWeight.Normal),
-                Font(File(path), FontWeight.Medium),
-            )
-        }.getOrNull()
-    }
-}
+/** A picked file, declared at the two weights the type scale uses; null when unreadable. */
+private fun loadFontFile(path: String): FontFamily? = runCatching {
+    FontFamily(
+        Font(File(path), FontWeight.Normal),
+        Font(File(path), FontWeight.Medium),
+    )
+}.getOrNull()
 
 /** Theme-only wrapper for screens that hold their own background (dialogs, overlays). */
 @Composable
