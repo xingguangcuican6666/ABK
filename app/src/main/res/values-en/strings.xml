@@ -648,7 +648,7 @@
     <string name="settings_build_repo_manual">Build repository (manual)</string>
     <string name="settings_build_repo_manual_hint">Enter owner/repo or paste a GitHub link; leave empty to use the fork.</string>
     <string name="settings_build_branch_manual">Workflow branch (manual)</string>
-    <string name="settings_build_branch_manual_hint">Type a branch name; leave empty to use the repository's default branch.</string>
+    <string name="settings_build_branch_manual_hint">Type a branch name; leave empty to use the repository\'s default branch.</string>
     <string name="settings_build_target_apply">Apply</string>
     <string name="settings_build_repo">Choose from my repositories</string>
     <string name="settings_build_repo_placeholder">Use the fork repository</string>
