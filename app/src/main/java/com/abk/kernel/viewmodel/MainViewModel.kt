@@ -24,9 +24,12 @@ import com.abk.kernel.data.repository.GitHubRepository
 import com.abk.kernel.data.repository.PreferencesRepository
 import com.abk.kernel.data.repository.Result
 import com.abk.kernel.logic.BuildUiAnswers
+import com.abk.kernel.logic.BuildUiParseResult
 import com.abk.kernel.logic.BuildUiSpec
 import com.abk.kernel.logic.BuildUiSpecParser
-import com.abk.kernel.logic.BuildUiParseResult
+import com.abk.kernel.logic.ForkUpdate
+import com.abk.kernel.logic.evaluateForkUpdate
+import com.abk.kernel.logic.needsForkUpdate
 import com.abk.kernel.utils.BackgroundImageStorage
 import com.abk.kernel.utils.BuildMonitorService
 import com.abk.kernel.utils.BuildProgressUtils
@@ -144,10 +147,12 @@ data class MainUiState(
     /** The form `abk/buildui.yml` in the target repository draws; null when it has none. */
     val buildSpec: BuildUiSpec? = null,
     val buildSpecLoading: Boolean = false,
-    /** Set when the file exists but could not be read or does not parse; the wizard stays in use. */
+    /** Why there is no form: the file is missing or does not parse, or the repository cannot be read. */
     val buildSpecError: String? = null,
     /** The repository and ref [buildSpec] was read from, to skip a needless re-read. */
     internal val buildSpecSource: Pair<String, String>? = null,
+    /** Upstream commits the fork lacks; see [ForkUpdate]. */
+    val forkUpdate: ForkUpdate? = null,
     val behindBy: Int = 0,
     val showSyncPrompt: Boolean = false,
     val showOobe: Boolean = false,
@@ -1208,8 +1213,8 @@ class MainViewModel @JvmOverloads constructor(
                             buildTargetError = message,
                             // A repository that cannot be read certainly has no form to read.
                             buildSpec = null,
-                            buildSpecError = null,
-                            buildSpecSource = null
+                            buildSpecSource = null,
+                            buildSpecError = message
                         )
                     }
                     applyBuildSpecToConfig(null)
@@ -1230,14 +1235,17 @@ class MainViewModel @JvmOverloads constructor(
      * Reads the target repository's `abk/buildui.yml` and turns it into [MainUiState.buildSpec].
      *
      * The read is per repository and branch; the same pair is not fetched twice unless [force]
-     * asks. A missing file is not an error: the built-in wizard stays. A file that exists but
-     * cannot be read or parsed keeps the wizard and reports why, so the repository's author
-     * sees the problem where the form would have been.
+     * asks. There is no built-in fallback: a repository without the file, or with one that does
+     * not parse, gets no form and the page says so, so the repository's author sees the problem
+     * where the form would have been. The shipped repository carries its own copy, so a fork
+     * that has not changed the file gets the official form.
      */
     fun refreshBuildSpec(force: Boolean = false) {
         val state = _uiState.value
         val (owner, repo) = buildRepoTarget(state) ?: run {
+            // Logged out, or no fork yet: no repository means no form, which the page says.
             _uiState.update { it.copy(buildSpec = null, buildSpecError = null, buildSpecSource = null) }
+            applyBuildSpecToConfig(null)
             return
         }
         val ref = buildBranchRef(state) ?: "main"
@@ -1257,17 +1265,16 @@ class MainViewModel @JvmOverloads constructor(
                             it.copy(buildSpec = null, buildSpecError = parsed.message, buildSpecLoading = false)
                         }
                     }
-                    is Result.Error -> {
-                        val missing = result.code == 404
-                        _uiState.update {
-                            it.copy(
-                                buildSpec = null,
-                                buildSpecError = if (missing) null else {
-                                    text(R.string.build_spec_load_failed, result.message)
-                                },
-                                buildSpecLoading = false
-                            )
-                        }
+                    is Result.Error -> _uiState.update {
+                        it.copy(
+                            buildSpec = null,
+                            buildSpecError = if (result.code == 404) {
+                                text(R.string.build_spec_missing_error, "$owner/$repo", BUILD_UI_SPEC_PATH)
+                            } else {
+                                text(R.string.build_spec_load_failed, result.message)
+                            },
+                            buildSpecLoading = false
+                        )
                     }
                     Result.Loading -> _uiState.update { it.copy(buildSpecLoading = false) }
                 }
@@ -1514,6 +1521,7 @@ class MainViewModel @JvmOverloads constructor(
                                 isLoading = false,
                                 forkRepo = null,
                                 behindBy = 0,
+                                forkUpdate = null,
                                 showSyncPrompt = false
                             )
                         }
@@ -1521,25 +1529,33 @@ class MainViewModel @JvmOverloads constructor(
                         val fork = forkResult.data
                         val upstreamBranch = fork.parent?.defaultBranch ?: fork.defaultBranch
                         prefs.saveForkRepoName(fork.name)
-                        val compareResult = github.checkBehind(
+                        val compareResult = github.compareUpstream(
                             BuildConfig.SOURCE_REPO_OWNER,
                             BuildConfig.SOURCE_REPO_NAME,
                             upstreamBranch,
                             username,
                             fork.defaultBranch
                         )
-                        val behind = if (compareResult is Result.Success) compareResult.data.behindBy else 0
+                        // A compare that failed keeps the previous verdict instead of claiming current.
+                        val update = when (compareResult) {
+                            is Result.Success -> evaluateForkUpdate(compareResult.data)
+                            else -> _uiState.value.forkUpdate
+                        }
+                        val behind = update?.commitsToSync ?: 0
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 forkRepo = fork,
+                                forkUpdate = update,
                                 behindBy = behind,
-                                showSyncPrompt = showSyncPrompt && behind > 0
+                                showSyncPrompt = showSyncPrompt && needsForkUpdate(update)
                             )
                         }
                         ensureForkArtifactSigningReady(username, fork)
                         onForkContextReady()
                         authOobe.completeIfRequested(closeOobeWhenReady)
+                        // The form comes from the fork, so a new fork is where it is first read.
+                        refreshBuildSpec()
                         if (behind <= 0) {
                             maybeOpenForkI18nGate()
                         }
@@ -1562,6 +1578,7 @@ class MainViewModel @JvmOverloads constructor(
                             isLoading = false,
                             forkRepo = r.data,
                             behindBy = 0,
+                            forkUpdate = null,
                             showSyncPrompt = false
                         )
                     }
@@ -1584,7 +1601,7 @@ class MainViewModel @JvmOverloads constructor(
             _uiState.update { it.copy(isLoading = true, showSyncPrompt = false) }
             when (val r = github.syncFork(username, fork.name, fork.defaultBranch)) {
                 is Result.Success -> {
-                    _uiState.update { it.copy(isLoading = false, behindBy = 0) }
+                    _uiState.update { it.copy(isLoading = false, behindBy = 0, forkUpdate = ForkUpdate()) }
                     forkSyncGeneration++
                     forkI18nGateOpenedAtMs = SystemClock.elapsedRealtime()
                     onForkContextReady()
@@ -2210,6 +2227,11 @@ class MainViewModel @JvmOverloads constructor(
             return
         }
         val normalized = KernelSupport.normalize(config)
+        // Without the repository's form there is nothing to dispatch: no workflow, no answers.
+        if (!normalized.dynamicForm || normalized.dynamicWorkflow.isBlank()) {
+            _uiState.update { it.copy(error = text(R.string.build_spec_dispatch_required)) }
+            return
+        }
         KernelSupport.validateCustomSource(normalized)?.let { validationError ->
             _uiState.update { it.copy(error = validationError) }
             return
@@ -2396,6 +2418,11 @@ class MainViewModel @JvmOverloads constructor(
         val repoName = target.second
         val ref = buildBranchRef(snapshot) ?: "main"
         val workflowFile = next.workflowFile.ifBlank { workflowFileFor(next.config) }
+        if (workflowFile.isBlank()) {
+            // Queued before its repository published a form: nothing names a workflow to run.
+            _uiState.update { it.copy(buildQueueProcessing = false, error = text(R.string.build_spec_dispatch_required)) }
+            return
+        }
 
         buildQueueJob = viewModelScope.launch {
             try {
@@ -7341,11 +7368,11 @@ private fun buildVersionOverridesJson(osPatchLevel: String, kernelVersionOverrid
 
 private const val KERNEL_WORKFLOW_FILE = "kernel-custom.yml"
 private const val CUSTOM_SOURCE_WORKFLOW_FILE = "kernel-source.yml"
+private const val ONEPLUS_WORKFLOW_FILE = "oneplus-custom.yml"
 private const val FORK_ARTIFACT_SIGNING_SECRET_NAME = "ABK_ARTIFACT_SIGNING_KEY_BASE64"
 private const val FORK_CUSTOM_SOURCE_SECRET_NAME = "ABK_CUSTOM_SOURCE_GITHUB_TOKEN"
 private const val FORK_ARTIFACT_SIGNING_RELEASE_TAG = "abk-artifact-key"
 private const val FORK_ARTIFACT_SIGNING_PUBLIC_KEY_ASSET_NAME = "abk-artifact-signing-public.pem"
-private const val ONEPLUS_WORKFLOW_FILE = "oneplus-custom.yml"
 private val buildWorkflowFiles = listOf(KERNEL_WORKFLOW_FILE, CUSTOM_SOURCE_WORKFLOW_FILE, ONEPLUS_WORKFLOW_FILE)
 private const val MIRROR_WORKFLOW_FILE = "mirror-custom-artifacts.yml"
 private val ACTIVE_BUILD_STATUSES = setOf(BuildStatus.QUEUED, BuildStatus.IN_PROGRESS)
@@ -7375,18 +7402,11 @@ private data class ManagerSettingsLoad(
 
 private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
+/** The workflow a build dispatches; it comes from the repository form and nowhere else. */
 private fun workflowFileFor(config: KernelBuildConfig): String =
-    when {
-        // A repository form names its own workflow and carries its own answers.
-        config.dynamicForm && config.dynamicWorkflow.isNotBlank() -> config.dynamicWorkflow
-        else -> when (KernelSupport.normalizeBuildTarget(config.buildTarget)) {
-            BUILD_TARGET_ONEPLUS -> ONEPLUS_WORKFLOW_FILE
-            BUILD_TARGET_CUSTOM_SOURCE -> CUSTOM_SOURCE_WORKFLOW_FILE
-            else -> KERNEL_WORKFLOW_FILE
-        }
-    }
+    if (config.dynamicForm && config.dynamicWorkflow.isNotBlank()) config.dynamicWorkflow else ""
 
-/** What `workflow_dispatch` receives: the form's answers alone, or the wizard's full map. */
+/** What `workflow_dispatch` receives: the repository form's answers. */
 internal fun KernelBuildConfig.dispatchInputs(): Map<String, String> =
     if (dynamicForm) customInputs else toInputMap()
 

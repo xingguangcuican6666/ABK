@@ -109,6 +109,14 @@ interface GitHubApiService {
         @Path("basehead") baseHead: String
     ): Response<CompareResult>
 
+    /** Same compare with the fields the fork update check needs (commits and changed files). */
+    @GET("repos/{owner}/{repo}/compare/{basehead}")
+    suspend fun compareCommitsDetail(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("basehead") baseHead: String
+    ): Response<CompareDetail>
+
     // Sync fork (merge upstream into fork)
     @POST("repos/{owner}/{repo}/merge-upstream")
     suspend fun syncFork(

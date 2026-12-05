@@ -391,25 +391,6 @@ open class GitHubRepository(
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 
-    open suspend fun checkBehind(
-        sourceOwner: String,
-        sourceRepo: String,
-        baseBranch: String,
-        headOwner: String,
-        headBranch: String
-    ): Result<CompareResult> {
-        val api = apiService
-        return runCatching {
-            val resp = api.compareCommits(
-                sourceOwner,
-                sourceRepo,
-                "$baseBranch...$headOwner:$headBranch"
-            )
-            if (resp.isSuccessful && resp.body() != null) Result.Success(resp.body()!!)
-            else Result.Error("Compare failed: ${resp.code()}", resp.code())
-        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
-    }
-
     suspend fun syncFork(username: String, repo: String, branch: String): Result<SyncForkResponse> {
         val api = apiService
         return runCatching {

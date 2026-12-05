@@ -1,23 +1,22 @@
 package com.abk.kernel.ui.build
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.abk.kernel.R
 import com.abk.kernel.logic.BuildUiField
 import com.abk.kernel.logic.BuildUiFieldType
 import com.abk.kernel.logic.BuildUiSpec
-import com.abk.kernel.ui.common.MutedText
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
-import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkOption
 import io.github.xingguangcuican6666.abk.ui.components.AbkSelect
 import io.github.xingguangcuican6666.abk.ui.components.AbkSegmented
 import io.github.xingguangcuican6666.abk.ui.components.AbkSettingSwitch
 import io.github.xingguangcuican6666.abk.ui.components.AbkTextField
+import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 
 /**
- * The form `abk/buildui.yml` describes, drawn with the same controls as the built-in wizard.
+ * The form `abk/buildui.yml` describes, drawn with the shared form controls.
  *
  * Every field writes the string `workflow_dispatch` receives: a choice keeps its option value,
  * a switch writes `true` / `false`, and a multi-line field keeps the newlines somebody typed.
@@ -30,10 +29,6 @@ internal fun BuildSpecForm(
     onChange: (String, String) -> Unit,
 ) {
     AbkCard {
-        AbkHeading(spec.title.ifBlank { spec.workflow })
-        MutedText(
-            spec.description.ifBlank { stringResource(R.string.build_spec_source, spec.workflow) },
-        )
         spec.fields.forEachIndexed { index, field ->
             if (index > 0) AbkDivider()
             BuildSpecField(
@@ -67,12 +62,16 @@ private fun BuildSpecField(
             // wizard uses for its own selects.
             val options = field.options.map { AbkOption(it.value, it.label) }
             if (options.size in 2..3) {
-                AbkSegmented(
-                    options = options,
-                    selectedId = value,
-                    onSelect = onChange,
-                )
-                if (hint != null) MutedText(hint)
+                // A segmented control carries no label of its own, so the field names itself.
+                Column(verticalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
+                    MutedText(field.label)
+                    AbkSegmented(
+                        options = options,
+                        selectedId = value,
+                        onSelect = onChange,
+                    )
+                    if (hint != null) MutedText(hint)
+                }
             } else {
                 AbkSelect(
                     options = options,

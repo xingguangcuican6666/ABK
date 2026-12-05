@@ -39,6 +39,21 @@ data class SyncForkResponse(
     @SerializedName("base_branch") val baseBranch: String?
 )
 
+/** One changed file inside a compare result; the fork update check only reads its path. */
+data class CompareFile(
+    val filename: String,
+    val status: String? = null,
+)
+
+/** A compare answer with the file list the fork update check reads; [CompareResult] stays as is. */
+data class CompareDetail(
+    val status: String? = null,
+    @SerializedName("ahead_by") val aheadBy: Int? = null,
+    @SerializedName("behind_by") val behindBy: Int? = null,
+    @SerializedName("total_commits") val totalCommits: Int? = null,
+    val files: List<CompareFile>? = null,
+)
+
 data class CompareResult(
     val status: String,
     @SerializedName("ahead_by") val aheadBy: Int,

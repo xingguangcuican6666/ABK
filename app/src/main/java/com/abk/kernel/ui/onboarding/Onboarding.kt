@@ -252,6 +252,12 @@ private fun LoginStep(vm: MainViewModel, state: MainUiState) {
     }
 }
 
+/** The files upstream changed, or a line saying the update is optional. */
+@Composable
+private fun updateFiles(paths: List<String>): String =
+    if (paths.isEmpty()) stringResource(R.string.fork_update_none)
+    else stringResource(R.string.fork_update_files, paths.joinToString(", "))
+
 @Composable
 private fun ForkCheckStep(vm: MainViewModel, state: MainUiState) {
     AbkHero(
@@ -279,13 +285,21 @@ private fun ForkCheckStep(vm: MainViewModel, state: MainUiState) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AbkHeading(stringResource(R.string.fork_ready_title), Modifier.weight(1f))
                 }
-                AbkText(
-                    if (state.behindBy > 0) stringResource(R.string.fork_ready_behind, state.behindBy)
-                    else stringResource(R.string.fork_ready_ok),
-                    color = AbkTheme.colors.inkSoft,
-                )
+                val update = state.forkUpdate
+                if (update != null && update.commitsToSync > 0) {
+                    AbkText(
+                        stringResource(
+                            R.string.fork_ready_behind,
+                            update.commitsToSync,
+                            updateFiles(update.changedPaths),
+                        ),
+                        color = AbkTheme.colors.inkSoft,
+                    )
+                } else {
+                    AbkText(stringResource(R.string.fork_ready_ok), color = AbkTheme.colors.inkSoft)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
-                    if (state.behindBy > 0) {
+                    if (update != null && update.commitsToSync > 0) {
                         AbkButton(onClick = vm::syncFork, style = AbkButtonStyle.Primary, enabled = !state.isLoading) {
                             AbkText(stringResource(R.string.sync_action))
                         }

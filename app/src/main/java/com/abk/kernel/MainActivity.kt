@@ -175,9 +175,18 @@ private fun MainRoot(
                             }
                         },
                     ) {
+                        val update = state.forkUpdate
+                        val paths = update?.changedPaths.orEmpty()
                         AbkText(
-                            stringResource(R.string.sync_desc) + "\n\n" +
-                                stringResource(R.string.sync_behind_commits, state.behindBy)
+                            listOf(
+                                stringResource(R.string.sync_desc),
+                                stringResource(R.string.sync_behind_commits, state.behindBy),
+                                if (paths.isEmpty()) {
+                                    stringResource(R.string.fork_update_none)
+                                } else {
+                                    stringResource(R.string.fork_update_files, paths.joinToString(", "))
+                                },
+                            ).joinToString("\n\n")
                         )
                     }
                 }

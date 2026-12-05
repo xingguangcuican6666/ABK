@@ -1,0 +1,144 @@
+# ABK 官方构建表单 —— 被 fork 的仓库放在同一路径即可让 App 的构建页直接使用。
+#
+# App 从「设置 → 构建自动化 → 构建位置」选中的仓库与分支读取本文件；
+# 不再回退到内置向导：读到就照此派发，读不到构建页就报错。
+# 字段的 id 就是 workflow_dispatch 的 input 名，值按原样发送。
+# 格式说明见仓库内 docs/buildui.md。
+
+workflow: kernel-custom.yml
+title: 自定义内核构建
+description: 按下方选项派发 kernel-custom.yml；fork 落后上游时 App 会提示先同步。
+
+fields:
+  - id: android_version
+    label: Android 版本
+    type: select
+    options: [android12, android13, android14, android15, android16, android17]
+    default: android14
+    required: true
+  - id: kernel_version
+    label: 内核版本
+    type: select
+    options: ["5.10", "5.15", "6.1", "6.6", "6.12", "6.18"]
+    default: "6.1"
+    required: true
+  - id: sub_level
+    label: 子版本号
+    type: text
+    default: "66"
+    required: true
+    description: 如 66、198；填 X 表示由工作流挑选最新的 LTS 子版本。
+  - id: os_patch_level
+    label: 安全补丁级别
+    type: text
+    default: "2022-01"
+    required: true
+    description: 如 2022-01、2024-03，或 lts。
+
+  - id: kernelsu_variant
+    label: Root 方案
+    type: select
+    options:
+      - value: NyaSU
+        label: NyaSU
+      - value: None
+        label: 无 Root（对比镜像）
+    default: NyaSU
+    required: true
+  - id: kernelsu_branch
+    label: KernelSU 分支
+    type: select
+    options:
+      - value: Stable(标准)
+        label: Stable（标准）
+      - value: Dev(开发)
+        label: Dev（开发）
+      - value: Latest(最新)
+        label: Latest（最新）
+      - value: Custom(自定义)
+        label: Custom（自定义）
+    default: Stable(标准)
+    required: true
+  - id: custom_ref
+    label: 自定义引用
+    type: text
+    description: 仅当 KSU 分支为 Custom 时使用，填提交哈希或分支名。
+  - id: patch_modules
+    label: 补丁模块仓库
+    type: multi
+    description: 每项 repo_url[@ref]，用 | 分隔；留空则只集成 NyaSU 驱动。
+
+  - id: version
+    label: 自定义版本名
+    type: text
+    description: 可留空，工作流会按版本号生成。
+  - id: build_time
+    label: 自定义构建时间
+    type: text
+    default: "Sun Dec 01 08:10:00 UTC 2024"
+    description: 填 N 或留空表示使用当前 UTC 时间。
+
+  - id: virtualization_support
+    label: 虚拟化支持
+    type: select
+    options:
+      - value: "off"
+        label: 关闭
+      - value: "on"
+        label: 开启（6.12 / 6.18）
+      - value: "678"
+        label: 6.7.8 补丁栈
+      - value: "123"
+        label: 1.2.3 补丁栈
+      - value: "345"
+        label: 3.4.5 补丁栈
+    default: "off"
+    description: 6.12 / 6.18 只用开/关；更早的内核用槽位补丁栈。
+
+  - id: use_zram
+    label: ZRAM 增强算法
+    type: bool
+    default: false
+  - id: zram_full_algo
+    label: ZRAM 完整算法集
+    type: bool
+    default: false
+    description: 6.12 / 6.18 会跳过旧的 LZ4K 系列。
+  - id: zram_extra_algos
+    label: 自定义 ZRAM 算法
+    type: text
+    description: 逗号分隔，如 lzo,lz4,deflate,zstd。
+
+  - id: use_bbg
+    label: BBG 防回锁（防格机）
+    type: bool
+    default: false
+  - id: use_ddk
+    label: DDK 防格机 LSM
+    type: bool
+    default: false
+  - id: use_ntsync
+    label: NTsync
+    type: bool
+    default: false
+  - id: use_networking
+    label: 网络增强（IPSet + BBR）
+    type: bool
+    default: false
+  - id: use_rekernel
+    label: Re-Kernel 驱动
+    type: bool
+    default: false
+  - id: supp_op
+    label: 一加 8E 支持
+    type: bool
+    default: false
+
+  - id: custom_external_modules
+    label: 自定义外部模块
+    type: multi
+    description: 兼容 repo;stage，也支持 module:repo;stage 与 set:repo#child;stage，用 | 分隔。
+  - id: custom_kernel_options
+    label: 自定义内核选项
+    type: multi
+    description: 每行一条 Kconfig / defconfig 片段。

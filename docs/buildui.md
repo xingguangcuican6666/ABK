@@ -1,11 +1,14 @@
 # abk/buildui.yml — a repository's own build form
 
-When the selected build repository has a file at **`abk/buildui.yml`** on the build branch,
-the app's build page is drawn from that file instead of the built-in wizard. Without the file
-the wizard stays, exactly as before.
+The app's build page is drawn entirely from **`abk/buildui.yml`** in the selected build
+repository. This repository ships one at the root, so a fork inherits the official form without
+doing anything. There is no built-in fallback: a repository without the file (or with one that
+does not parse) gets an error on the build page instead of a form, and nothing can be
+submitted from there.
 
 The build page reads the file from the repository **and branch** chosen in
-Settings → Build automation → Build target; changing either re-reads it.
+Settings → Build automation → Build target; changing either re-reads it. To make your own
+fork or another repository the build target, keep — or replace — `abk/buildui.yml` there.
 
 ## Shape
 
@@ -60,9 +63,24 @@ default starts on its first option and a `bool` starts on `false`.
 
 ## When the file is wrong
 
-- **Missing (404)** — the wizard is used, no message.
-- **Unreadable or unparsable** — the wizard is used and the build page shows the reason plus
-  a "Read again" button; submitting is refused until the form and the saved answers agree.
+The build page shows the reason with **Read again** and **Change build repository** buttons,
+and the submit button stays disabled — there is no fallback form.
+
+- **Missing (404)** — "this repository has no abk/buildui.yml"; the page suggests syncing the
+  official repository, which carries the file.
+- **Unreadable or unparsable** — the page shows the read error or the parser's message (with
+  the line number).
+- **No repository yet** — before a fork is confirmed the page says a build repository is
+  needed.
+
+## Keeping a fork current
+
+Builds dispatch to the repository and branch picked in Settings. After signing in the app
+compares the fork with the official repository and offers a sync when upstream has new
+commits; the sync prompt lists which of `.github/workflows/kernel-custom.yml`,
+`.github/workflows/kernel-source.yml`, `.github/workflows/oneplus-custom.yml` and
+`abk/buildui.yml` upstream changed. Syncing is optional: a fork that trails upstream keeps
+building with the workflow and form it has.
 
 The reader accepts block maps, block lists, `[inline, lists]`, `{inline: maps}`, quoted
 strings, `|` / `>` block scalars and `#` comments. Anchors, aliases, tags and multi-document

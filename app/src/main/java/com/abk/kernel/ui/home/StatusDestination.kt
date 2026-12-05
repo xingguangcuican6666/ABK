@@ -197,8 +197,10 @@ private fun OverviewSummary(state: MainUiState, kernelVersion: String) {
             )
         }
         if (state.forkRepo != null) {
-            if (state.behindBy > 0) {
-                StatusBadge(AbkTone.Warning, stringResource(R.string.status_fork_behind, state.behindBy))
+            val update = state.forkUpdate
+            if (update != null && update.commitsToSync > 0) {
+                // Still builds either way; the badge only marks an available update.
+                StatusBadge(AbkTone.Info, stringResource(R.string.status_fork_behind, update.commitsToSync))
             } else {
                 StatusBadge(AbkTone.Success, stringResource(R.string.status_synced))
             }
