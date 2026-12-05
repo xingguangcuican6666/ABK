@@ -20,7 +20,8 @@ data class GitHubRepo(
     @SerializedName("html_url") val htmlUrl: String,
     @SerializedName("default_branch") val defaultBranch: String = "main",
     val parent: GitHubRepo? = null,
-    val owner: GitHubUser? = null
+    val owner: GitHubUser? = null,
+    @SerializedName("clone_url") val cloneUrl: String? = null,
 )
 
 data class ForkRequest(

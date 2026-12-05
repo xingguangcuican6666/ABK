@@ -685,6 +685,7 @@
     <string name="settings_build_target_loading">正在读取仓库与分支…</string>
     <string name="settings_build_target_reset">恢复为 Fork 默认分支</string>
     <string name="settings_build_repo_unreachable">无法访问 %1$s：%2$s</string>
+    <string name="settings_build_repo_unlisted">不在仓库列表里：确认名称或权限，仍会尝试使用。</string>
     <string name="settings_not_logged_in">未登录</string>
     <string name="settings_login_hint">点击前往登录 GitHub 账户</string>
     <string name="settings_auto_download_desc">仅对下一次新提交的构建生效，关闭后不会自动下载</string>

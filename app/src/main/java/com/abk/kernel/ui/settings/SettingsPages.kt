@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.viewModelScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +24,7 @@ import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.ui.common.PageSection
 import com.abk.kernel.utils.CustomFontStorage
+import kotlinx.coroutines.launch
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import io.github.xingguangcuican6666.abk.ui.components.AbkButton
@@ -203,6 +205,9 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
     }
     val repoOptions = buildRepoOptions(state)
     val branchOptions = buildBranchOptions(state)
+    val knownRepos = state.selectableBuildRepos()
+    var unlisted by remember { mutableStateOf<GitHubRepo?>(null) }
+    val scope = vm.viewModelScope
 
     AbkPage(
         title = stringResource(R.string.settings_category_build),
@@ -225,17 +230,21 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
                     label = stringResource(R.string.settings_build_repo_manual),
                     placeholder = "${state.user?.login ?: "owner"}/repository",
                     hint = stringResource(R.string.settings_build_repo_manual_hint),
+                    error = unlisted?.takeIf { it.fullName != state.buildRepo?.fullName }?.let {
+                        stringResource(R.string.settings_build_repo_unlisted)
+                    },
                     enabled = state.isLoggedIn,
                 )
                 AbkSelect(
                     options = repoOptions,
                     selectedId = state.buildRepo?.fullName,
                     onSelect = { fullName ->
-                        val repo = state.selectableBuildRepos().firstOrNull { it.fullName == fullName }
+                        val repo = knownRepos.firstOrNull { it.fullName == fullName }
                         // A repository switch starts from that repository's default branch;
                         // a branch that only exists in the old one would not dispatch.
                         repoDraft = repo?.fullName.orEmpty()
                         branchDraft = repo?.defaultBranch.orEmpty()
+                        unlisted = null
                         vm.setBuildTarget(repo, repo?.defaultBranch.orEmpty())
                     },
                     label = stringResource(R.string.settings_build_repo),
@@ -268,7 +277,18 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
                 AbkDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AbkButton(
-                        onClick = { vm.setBuildTarget(draftRepo(repoDraft, state.user?.login), branchDraft) },
+                        onClick = {
+                            val typed = normalizeRepoInput(repoDraft, state.user?.login).orEmpty()
+                            val known = knownRepos.firstOrNull { it.fullName.equals(typed, ignoreCase = true) }
+                            // A repository outside every list the account returned may be private or
+                            // belong to someone else; ask before persisting a target that reads raw.
+                            unlisted = if (typed.isNotBlank() && known == null) {
+                                draftRepo(typed, state.user?.login)
+                            } else {
+                                null
+                            }
+                            vm.setBuildTarget(known ?: draftRepo(typed, state.user?.login), branchDraft)
+                        },
                         modifier = Modifier.weight(1f),
                         style = AbkButtonStyle.Primary,
                         enabled = state.isLoggedIn && (repoDraft.isNotBlank() || branchDraft.isNotBlank()),
@@ -277,6 +297,7 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
                         onClick = {
                             repoDraft = ""
                             branchDraft = ""
+                            unlisted = null
                             vm.resetBuildTarget()
                         },
                         modifier = Modifier.weight(1f),
@@ -339,15 +360,27 @@ internal fun SettingsNotificationsPage(vm: MainViewModel, state: MainUiState, on
 }
 
 /**
+ * `owner/repo` from what was typed: a paste from any host, `owner/repo`, or a bare name that
+ * means one of the account's own repositories. Kept in step with the view model's normalizer.
+ */
+private fun normalizeRepoInput(raw: String, login: String?): String? {
+    val trimmed = raw.trim()
+    val byHost = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/\s]+)/(.+)$""")
+        .matchEntire(trimmed)?.groupValues?.get(1) ?: trimmed
+    val segments = byHost.trim('/').removeSuffix(".git").split('/').filter { it.isNotBlank() }
+    return when {
+        segments.size >= 2 -> segments.take(2).joinToString("/")
+        segments.size == 1 && !login.isNullOrBlank() -> "$login/${segments[0]}"
+        else -> null
+    }
+}
+
+/**
  * Turns what was typed into the `GitHubRepo` the view model persists. A name that is not in
  * the fetched list is still passed through: the view model reports it if it cannot be loaded.
  */
 private fun draftRepo(raw: String, login: String?): GitHubRepo? {
-    val fullName = raw.trim().trim('/')
-        .removePrefix("https://github.com/").removePrefix("http://github.com/").removeSuffix(".git")
-    if (fullName.isBlank()) return null
-    // A bare name means the account's own repository.
-    val resolved = if ('/' in fullName) fullName else "${login ?: "owner"}/$fullName"
+    val resolved = normalizeRepoInput(raw, login) ?: return null
     return GitHubRepo(
         id = 0L,
         name = resolved.substringAfterLast('/'),

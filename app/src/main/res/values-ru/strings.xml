@@ -658,6 +658,7 @@
     <string name="settings_build_target_loading">Чтение репозиториев и веток…</string>
     <string name="settings_build_target_reset">Вернуться к ветке fork по умолчанию</string>
     <string name="settings_build_repo_unreachable">Нет доступа к %1$s: %2$s</string>
+    <string name="settings_build_repo_unlisted">Нет в списке репозиториев — проверьте имя или доступ; цель всё равно будет использована.</string>
     <string name="settings_not_logged_in">Не выполнен вход</string>
     <string name="settings_login_hint">Нажмите, чтобы войти через GitHub</string>
     <string name="settings_auto_download_desc">Применяется только к следующей новой сборке. Если выключить, автозагрузки не будет.</string>

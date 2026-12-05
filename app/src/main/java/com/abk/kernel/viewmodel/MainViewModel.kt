@@ -1122,9 +1122,12 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     private fun normalizeRepoFullName(raw: String, login: String?): String {
-        var value = raw.trim().trim('/')
-        value = value.removePrefix("https://github.com/").removePrefix("http://github.com/")
-        value = value.removeSuffix(".git")
+        // GitHub can export a repository under any host, so take the last two path segments of
+        // whatever was pasted rather than matching one domain.
+        val trimmed = raw.trim()
+        val byHost = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/\s]+)/(.+)$""")
+            .matchEntire(trimmed)?.groupValues?.get(1) ?: trimmed
+        val value = byHost.trim('/').removeSuffix(".git")
         val segments = value.split('/').filter { it.isNotBlank() }
         return when {
             segments.size >= 2 -> segments.take(2).joinToString("/")

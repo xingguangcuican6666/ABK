@@ -660,6 +660,7 @@
     <string name="settings_build_target_loading">Reading repositories and branches…</string>
     <string name="settings_build_target_reset">Back to the fork\'s default branch</string>
     <string name="settings_build_repo_unreachable">Cannot reach %1$s: %2$s</string>
+    <string name="settings_build_repo_unlisted">Not in your repository list — check the name or access; the target is still tried.</string>
     <string name="settings_not_logged_in">Not signed in</string>
     <string name="settings_login_hint">Tap to sign in with GitHub</string>
     <string name="settings_auto_download_desc">Applies only to the next newly submitted build. Turning it off will not auto-download.</string>
