@@ -20,6 +20,7 @@ import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
+import io.github.xingguangcuican6666.abk.ui.components.AbkAlert
 import io.github.xingguangcuican6666.abk.ui.components.AbkButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkIconButton
@@ -189,3 +190,6 @@ fun BuildDestination(
         }
     }
 }
+
+/** The build page's own child pages; both are opened from this page and return here. */
+private enum class BuildChildPage { Plans, ModuleRepos }

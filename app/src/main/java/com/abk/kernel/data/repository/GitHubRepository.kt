@@ -391,6 +391,29 @@ open class GitHubRepository(
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 
+    /**
+     * Upstream's compare with the fork, with the changed-file list: what the fork update check
+     * needs to tell which of the app's workflows or its form upstream has moved on.
+     */
+    suspend fun compareUpstream(
+        sourceOwner: String,
+        sourceRepo: String,
+        baseBranch: String,
+        headOwner: String,
+        headBranch: String,
+    ): Result<CompareDetail> {
+        val api = apiService
+        return runCatching {
+            val resp = api.compareCommitsDetail(
+                sourceOwner,
+                sourceRepo,
+                "$baseBranch...$headOwner:$headBranch",
+            )
+            if (resp.isSuccessful && resp.body() != null) Result.Success(resp.body()!!)
+            else Result.Error("Compare failed: ${resp.code()}", resp.code())
+        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
+    }
+
     suspend fun syncFork(username: String, repo: String, branch: String): Result<SyncForkResponse> {
         val api = apiService
         return runCatching {

@@ -2420,7 +2420,9 @@ class MainViewModel @JvmOverloads constructor(
         val workflowFile = next.workflowFile.ifBlank { workflowFileFor(next.config) }
         if (workflowFile.isBlank()) {
             // Queued before its repository published a form: nothing names a workflow to run.
-            _uiState.update { it.copy(buildQueueProcessing = false, error = text(R.string.build_spec_dispatch_required)) }
+            // The item would block the queue forever, so it fails with the reason instead.
+            markBuildQueueItemFailed(next.id, text(R.string.build_spec_dispatch_required))
+            processBuildQueue()
             return
         }
 
