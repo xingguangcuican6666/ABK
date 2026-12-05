@@ -54,6 +54,18 @@ class PreferencesRepository(private val context: Context) {
         val KEY_CUSTOM_BACKGROUND_URI = stringPreferencesKey("custom_background_uri")
         val KEY_BACKGROUND_IMAGE_ENABLED = booleanPreferencesKey("background_image_enabled")
         val KEY_UI_SURFACE_ALPHA = floatPreferencesKey("ui_surface_alpha")
+        val KEY_UI_FONT_MODE = stringPreferencesKey("ui_font_mode") // "hand" | "system" | "custom"
+        val KEY_UI_CUSTOM_FONT_PATH = stringPreferencesKey("ui_custom_font_path")
+        val KEY_UI_CUSTOM_FONT_NAME = stringPreferencesKey("ui_custom_font_name")
+        const val UI_FONT_MODE_HAND = "hand"
+        const val UI_FONT_MODE_SYSTEM = "system"
+        const val UI_FONT_MODE_CUSTOM = "custom"
+
+        /** Unknown or stale values fall back to the built-in face rather than an empty font. */
+        fun normalizeUiFontMode(mode: String?): String = when (mode) {
+            UI_FONT_MODE_SYSTEM, UI_FONT_MODE_CUSTOM -> mode
+            else -> UI_FONT_MODE_HAND
+        }
         val KEY_BLUR_ENABLED = booleanPreferencesKey("blur_enabled")
         val KEY_BLUR_BACKGROUND_EXP_ENABLED = booleanPreferencesKey("blur_background_exp_enabled")
         val KEY_BUILD_CONFIG = stringPreferencesKey("build_config_json")
@@ -116,6 +128,13 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.data.map { it[KEY_BACKGROUND_IMAGE_ENABLED] ?: false }.distinctUntilChanged()
     val uiSurfaceAlpha: Flow<Float> =
         context.dataStore.data.map { it[KEY_UI_SURFACE_ALPHA] ?: 1f }.distinctUntilChanged()
+    /** "hand" (built-in Yozai), "system" or "custom"; see [normalizeUiFontMode]. */
+    val uiFontMode: Flow<String> =
+        context.dataStore.data.map { normalizeUiFontMode(it[KEY_UI_FONT_MODE]) }.distinctUntilChanged()
+    val uiCustomFontPath: Flow<String?> =
+        context.dataStore.data.map { it[KEY_UI_CUSTOM_FONT_PATH] }.distinctUntilChanged()
+    val uiCustomFontName: Flow<String?> =
+        context.dataStore.data.map { it[KEY_UI_CUSTOM_FONT_NAME] }.distinctUntilChanged()
     val blurEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[KEY_BLUR_ENABLED] ?: true }.distinctUntilChanged()
     val blurBackgroundExpEnabled: Flow<Boolean> =
@@ -261,6 +280,24 @@ class PreferencesRepository(private val context: Context) {
     }
     suspend fun setUiSurfaceAlpha(alpha: Float) = context.dataStore.edit {
         it[KEY_UI_SURFACE_ALPHA] = alpha.coerceIn(0f, 1f)
+    }
+
+    /**
+     * Picks the UI typeface. A custom pick only names the file here; the caller copies the
+     * file into app-private storage first and passes the stored path, so a cold start never
+     * depends on a (possibly cold) document provider.
+     */
+    suspend fun setUiFont(
+        mode: String,
+        customFontPath: String? = null,
+        customFontName: String? = null,
+    ) = context.dataStore.edit { preferences ->
+        val normalized = normalizeUiFontMode(mode)
+        preferences[KEY_UI_FONT_MODE] = normalized
+        if (normalized == UI_FONT_MODE_CUSTOM) {
+            customFontPath?.let { preferences[KEY_UI_CUSTOM_FONT_PATH] = it }
+            customFontName?.let { preferences[KEY_UI_CUSTOM_FONT_NAME] = it }
+        }
     }
     suspend fun setBlurEnabled(v: Boolean) = context.dataStore.edit {
         it[KEY_BLUR_ENABLED] = v

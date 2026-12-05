@@ -11,12 +11,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.abk.kernel.R
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
 import com.abk.kernel.ui.common.PageSection
+import com.abk.kernel.utils.CustomFontStorage
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import io.github.xingguangcuican6666.abk.ui.components.AbkButton
@@ -31,6 +33,8 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkSlider
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
 import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
+import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
+import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 
 @Composable
 internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBack: () -> Unit) {
@@ -42,12 +46,77 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
             vm.setBackgroundImageEnabled(true)
         }
     }
+    // A font pick is copied into app-private storage by the view model before it is used,
+    // so a cold document provider after a reboot cannot leave the UI faceless.
+    val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri?.let(vm::setCustomFont)
+    }
 
     AbkPage(
         title = stringResource(R.string.settings_category_appearance),
         description = stringResource(R.string.settings_category_appearance_desc),
         onBack = onBack,
     ) {
+        PageSection(title = stringResource(R.string.settings_font)) {
+            AbkCard {
+                // One face for the whole app, so the switch is a three-way choice rather
+                // than a mix: built-in, the device's own, or a file the user picked.
+                AbkSegmented(
+                    options = listOf(
+                        AbkOption("hand", stringResource(R.string.settings_font_builtin)),
+                        AbkOption("system", stringResource(R.string.settings_font_system)),
+                        AbkOption("custom", stringResource(R.string.settings_font_custom)),
+                    ),
+                    selectedId = state.uiFontMode,
+                    // "custom" without any file yet is the picker, not a mode switch:
+                    // selecting it either re-uses the last pick or opens the file browser.
+                    onSelect = { mode ->
+                        if (mode == "custom" && state.uiCustomFontName == null) {
+                            pickFont.launch(CustomFontStorage.pickerMimeTypes)
+                        } else {
+                            vm.setUiFontMode(mode)
+                        }
+                    },
+                )
+                AbkText(
+                    text = when {
+                        state.uiCustomFontMissing -> stringResource(R.string.settings_font_custom_missing)
+                        state.uiFontMode == "custom" && state.uiCustomFontName != null ->
+                            stringResource(R.string.settings_font_custom_active, state.uiCustomFontName)
+                        state.uiFontMode == "system" -> stringResource(R.string.settings_font_system_active)
+                        else -> stringResource(R.string.settings_font_builtin_active)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.uiCustomFontMissing) {
+                        AbkTheme.colors.status(AbkTone.Warning).color
+                    } else {
+                        AbkTheme.colors.inkMuted
+                    },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
+                    AbkButton(
+                        onClick = { pickFont.launch(CustomFontStorage.pickerMimeTypes) },
+                        style = AbkButtonStyle.Secondary,
+                        size = AbkSize.Small,
+                    ) {
+                        AbkText(
+                            stringResource(
+                                if (state.uiCustomFontName == null) R.string.settings_font_choose
+                                else R.string.settings_font_change
+                            )
+                        )
+                    }
+                    if (state.uiFontMode == "custom") {
+                        AbkButton(
+                            onClick = { vm.setUiFontMode("hand") },
+                            style = AbkButtonStyle.Ghost,
+                            size = AbkSize.Small,
+                        ) { AbkText(stringResource(R.string.settings_font_remove)) }
+                    }
+                }
+            }
+        }
+
         PageSection(title = stringResource(R.string.settings_theme)) {
             AbkCard {
                 AbkHeading(stringResource(R.string.settings_theme))

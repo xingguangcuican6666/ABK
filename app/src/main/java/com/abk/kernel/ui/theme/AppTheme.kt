@@ -17,13 +17,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.graphics.toColorInt
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.abk.kernel.data.repository.PreferencesRepository
+import com.abk.kernel.utils.CustomFontStorage
 import io.github.xingguangcuican6666.abk.ui.theme.AbkColorSource
 import io.github.xingguangcuican6666.abk.ui.theme.AbkDefaultSeed
+import io.github.xingguangcuican6666.abk.ui.theme.AbkFonts
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme as AbkLibraryTheme
+import java.io.File
 
 /** Whether a custom background image backs the surfaces; pages paint transparent when it does. */
 val LocalAppBackgroundEnabled = staticCompositionLocalOf { false }
@@ -45,7 +51,7 @@ private fun systemReduceMotion(context: Context): Boolean =
 
 /**
  * Applies the ABK design system from the user's preferences
- * (mode, dynamic colour, custom seed) and optionally paints a background image.
+ * (mode, dynamic colour, custom seed, UI typeface) and optionally paints a background image.
  */
 @Composable
 fun AppTheme(
@@ -58,6 +64,8 @@ fun AppTheme(
     val themeMode by prefs.themeMode.collectAsState(initial = "system")
     val dynamicColorEnabled by prefs.dynamicColorEnabled.collectAsState(initial = true)
     val customThemeColorArgb by prefs.customThemeColorArgb.collectAsState(initial = null)
+    val fontMode by prefs.uiFontMode.collectAsState(initial = PreferencesRepository.UI_FONT_MODE_HAND)
+    val customFontPath by prefs.uiCustomFontPath.collectAsState(initial = null)
     val context = LocalContext.current
     val reduceMotion = remember(context) { systemReduceMotion(context) }
 
@@ -69,6 +77,7 @@ fun AppTheme(
         },
         colorSource = if (dynamicColorEnabled) AbkColorSource.System else AbkColorSource.Seed,
         seed = customThemeColorArgb?.let(::colorFromArgb) ?: AbkDefaultSeed,
+        fontFamily = AbkUiFontFamily(fontMode, customFontPath),
         reduceMotion = reduceMotion,
     ) {
         AppBackground(
@@ -77,6 +86,44 @@ fun AppTheme(
             uiSurfaceAlpha = uiSurfaceAlpha,
             content = content,
         )
+    }
+}
+
+/**
+ * The typeface the whole UI is drawn in.
+ *
+ * - `hand`: the built-in Yozai face — the catalogue's own voice, and the default.
+ * - `system`: the phone's own face for Chinese and Latin, the way every system-native app
+ *   looks on it.
+ * - `custom`: a font file the user picked; when the file has gone missing since, this
+ *   falls back to the built-in face rather than drawing tofu.
+ *
+ * Only one face is picked: the library builds a single Typography from it, so every weight
+ * comes from the same family and the app never mixes two voices.
+ */
+@Composable
+fun AbkUiFontFamily(mode: String, customFontPath: String?): FontFamily = when (mode) {
+    PreferencesRepository.UI_FONT_MODE_SYSTEM -> FontFamily.Default
+    PreferencesRepository.UI_FONT_MODE_CUSTOM -> {
+        val path = remember(customFontPath) { CustomFontStorage.resolveFontPath(customFontPath) }
+        // Stable for the lifetime of the path, so a recomposition never re-reads the file;
+        // a failed load keeps the built-in face instead of crashing the activity.
+        remember(path) { customFontFamily(path) ?: AbkFonts.Hand }
+    }
+    else -> AbkFonts.Hand
+}
+
+/** A picked file, declared at its two real weights, or null when it cannot be loaded. */
+@Composable
+private fun customFontFamily(path: String?): FontFamily? {
+    if (path == null) return null
+    return remember(path) {
+        runCatching {
+            FontFamily(
+                Font(File(path), FontWeight.Normal),
+                Font(File(path), FontWeight.Medium),
+            )
+        }.getOrNull()
     }
 }
 

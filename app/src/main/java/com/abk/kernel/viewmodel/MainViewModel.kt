@@ -26,6 +26,7 @@ import com.abk.kernel.data.repository.Result
 import com.abk.kernel.utils.BackgroundImageStorage
 import com.abk.kernel.utils.BuildMonitorService
 import com.abk.kernel.utils.BuildProgressUtils
+import com.abk.kernel.utils.CustomFontStorage
 import com.abk.kernel.utils.buildDisplaySnapshot
 import com.abk.kernel.utils.computeKindBuildProgress
 import com.abk.kernel.utils.DownloadDirectoryUtils
@@ -209,6 +210,12 @@ data class MainUiState(
     val customBackgroundUri: String? = null,
     val backgroundImageEnabled: Boolean = false,
     val uiSurfaceAlpha: Float = 1f,
+    /** "hand" (built-in), "system" or "custom"; see [PreferencesRepository.normalizeUiFontMode]. */
+    val uiFontMode: String = PreferencesRepository.UI_FONT_MODE_HAND,
+    /** Display name of the picked custom font; null while none was ever picked. */
+    val uiCustomFontName: String? = null,
+    /** The picked font file has gone missing since it was chosen. */
+    val uiCustomFontMissing: Boolean = false,
     val blurEnabled: Boolean = true,
     val blurBackgroundExpEnabled: Boolean = false,
     val downloadDirectory: String = DownloadDirectoryUtils.defaultDirectoryPath(),
@@ -684,6 +691,30 @@ class MainViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
+            combine(
+                prefs.uiFontMode,
+                prefs.uiCustomFontPath,
+                prefs.uiCustomFontName,
+            ) { mode, path, name -> FontPreferences(mode, path, name) }.collect { fontPrefs ->
+                // Resolved here, not in the theme: a file that vanished (cleared storage,
+                // an update that dropped it) falls back to the built-in face and says so,
+                // instead of the whole UI rendering without a typeface.
+                val path = CustomFontStorage.resolveFontPath(fontPrefs.customFontPath)
+                val customSelected = fontPrefs.mode == PreferencesRepository.UI_FONT_MODE_CUSTOM
+                _uiState.update {
+                    it.copy(
+                        uiFontMode = if (customSelected && path == null) {
+                            PreferencesRepository.UI_FONT_MODE_HAND
+                        } else {
+                            fontPrefs.mode
+                        },
+                        uiCustomFontName = fontPrefs.customFontName,
+                        uiCustomFontMissing = customSelected && path == null,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             prefs.blurEnabled.collect { enabled ->
                 _uiState.update { it.copy(blurEnabled = enabled) }
             }
@@ -1028,6 +1059,9 @@ class MainViewModel @JvmOverloads constructor(
                     customBackgroundUri = it.customBackgroundUri,
                     backgroundImageEnabled = it.backgroundImageEnabled,
                     uiSurfaceAlpha = it.uiSurfaceAlpha,
+                    uiFontMode = it.uiFontMode,
+                    uiCustomFontName = it.uiCustomFontName,
+                    uiCustomFontMissing = it.uiCustomFontMissing,
                     blurEnabled = it.blurEnabled,
                     blurBackgroundExpEnabled = it.blurBackgroundExpEnabled,
                     downloadDirectory = it.downloadDirectory,
@@ -3556,6 +3590,41 @@ class MainViewModel @JvmOverloads constructor(
         prefs.setBackgroundImageUri(storedUri)
     }
     fun setBackgroundImageEnabled(v: Boolean) = viewModelScope.launch { prefs.setBackgroundImageEnabled(v) }
+    /**
+     * Switches the UI typeface between the built-in face and the device's own. The change is
+     * persisted immediately; the theme recomposes from the preference flow.
+     */
+    fun setUiFontMode(mode: String) = viewModelScope.launch {
+        prefs.setUiFont(
+            mode = mode,
+            // Re-selecting "custom" keeps the last picked file: the picker is only needed
+            // for a new file, so a user can compare it against the other two faces freely.
+            customFontName = if (mode == PreferencesRepository.UI_FONT_MODE_CUSTOM) {
+                _uiState.value.uiCustomFontName
+            } else null,
+        )
+    }
+
+    /**
+     * Copies [uri] into app-private storage and makes it the UI typeface. The theme reads
+     * it on the next emission; on a failed or non-font pick nothing changes and the caller
+     * is told.
+     */
+    fun setCustomFont(uri: Uri) = viewModelScope.launch {
+        val stored = withContext(Dispatchers.IO) {
+            CustomFontStorage.copyToInternalStorage(getApplication(), uri)
+        }
+        if (stored == null) {
+            showSnackbar(text(R.string.settings_custom_font_invalid))
+            return@launch
+        }
+        prefs.setUiFont(
+            mode = PreferencesRepository.UI_FONT_MODE_CUSTOM,
+            customFontPath = stored.path,
+            customFontName = CustomFontStorage.displayName(uri),
+        )
+    }
+
     fun setUiSurfaceAlpha(alpha: Float) {
         val normalized = alpha.coerceIn(0f, 1f)
         uiSurfaceAlphaPreviewDirty = false
@@ -7120,6 +7189,12 @@ private data class BackgroundPreferences(
     val uri: String?,
     val enabled: Boolean,
     val alpha: Float
+)
+
+private data class FontPreferences(
+    val mode: String,
+    val customFontPath: String?,
+    val customFontName: String?
 )
 
 private operator fun <A, B, C, D> Quadruple<A, B, C, D>.component1() = a
