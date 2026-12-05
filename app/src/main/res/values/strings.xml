@@ -1610,7 +1610,7 @@
     <string name="settings_preferences_title">偏好设置</string>
     <string name="settings_categories_desc">按类别进入子页，设置不再堆在同一页。</string>
     <string name="settings_category_appearance">外观与主题</string>
-    <string name="settings_category_appearance_desc">主题、莫奈取色、背景图片与界面不透明度。</string>
+    <string name="settings_category_appearance_desc">主题、字体、莫奈取色、背景图片与界面不透明度。</string>
     <string name="settings_category_build">构建与导航</string>
     <string name="settings_category_build_desc">自动下载、预编译 GKI 与返回手势。</string>
     <string name="settings_category_notifications">通知</string>

@@ -1396,7 +1396,7 @@
     <string name="settings_categories_desc">Настройки разложены по категориям вместо одной длинной страницы.</string>
     <string name="settings_preferences_title">Настройки</string>
     <string name="settings_category_appearance">Внешний вид и тема</string>
-    <string name="settings_category_appearance_desc">Тема, цвета Monet, фоновое изображение и непрозрачность.</string>
+    <string name="settings_category_appearance_desc">Тема, шрифт, цвета Monet, фоновое изображение и непрозрачность.</string>
     <string name="settings_category_build">Сборка и навигация</string>
     <string name="settings_category_build_desc">Автозагрузка, готовый GKI и жест назад.</string>
     <string name="settings_category_notifications">Уведомления</string>

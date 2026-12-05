@@ -1469,7 +1469,7 @@
     <string name="settings_categories_desc">Each category opens its own subpage instead of stacking on one screen.</string>
     <string name="settings_preferences_title">Preferences</string>
     <string name="settings_category_appearance">Appearance and theme</string>
-    <string name="settings_category_appearance_desc">Theme, Monet colors, background image and surface opacity.</string>
+    <string name="settings_category_appearance_desc">Theme, font, Monet colors, background image and surface opacity.</string>
     <string name="settings_category_build">Build and navigation</string>
     <string name="settings_category_build_desc">Auto download, prebuilt GKI and back gesture.</string>
     <string name="settings_category_notifications">Notifications</string>
