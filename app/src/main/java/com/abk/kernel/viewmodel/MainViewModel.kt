@@ -2130,7 +2130,7 @@ class MainViewModel @JvmOverloads constructor(
         val actionUrl = workflowActionsUrl(owner, repoName, workflowFile)
         // A workflow id is enough for dispatch, even when the account may not list workflows:
         // reading `abk/buildui.yml` is a contents permission, listing workflows is not.
-        val known = workflowId?.takeIf { it > 0L }?.let { id -> Workflow(id = id, state = "active", path = workflowFile) }
+        val known = workflowId?.takeIf { it > 0L }?.let { id -> Workflow(id = id, name = workflowFile, path = workflowFile, state = "active") }
         return when (val workflow = if (known != null) Result.Success(known) else github.getWorkflow(owner, repoName, workflowFile)) {
             is Result.Success -> {
                 if (workflow.data.state != "active") {

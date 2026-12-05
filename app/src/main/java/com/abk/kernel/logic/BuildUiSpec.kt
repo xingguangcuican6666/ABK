@@ -177,19 +177,19 @@ object BuildUiSpecParser {
  * surrounding spaces is the workflow author's to fix, not the form's.
  */
 class BuildUiAnswers(
-    private val values: MutableMap<String, String> = linkedMapOf(),
+    private val answers: MutableMap<String, String> = linkedMapOf(),
 ) {
-    fun valueOf(id: String): String = values[id].orEmpty()
+    fun valueOf(id: String): String = answers[id].orEmpty()
 
     fun with(id: String, value: String): BuildUiAnswers {
-        values[id] = value
+        answers[id] = value
         return this
     }
 
     /** Only the field ids the spec still declares, in the spec's order. */
     fun inputsOf(spec: BuildUiSpec): Map<String, String> = buildMap {
         spec.fields.forEach { field ->
-            put(field.id, values[field.id] ?: field.defaultValue)
+            put(field.id, answers[field.id] ?: field.defaultValue)
         }
     }
 
@@ -198,11 +198,14 @@ class BuildUiAnswers(
      * against another spec keeps the ids both specs know and fills the rest with defaults.
      */
     fun reusing(spec: BuildUiSpec, previous: Map<String, String>): BuildUiAnswers {
-        previous.forEach { (id, value) -> values[id] = value }
+        previous.forEach { (id, value) -> answers[id] = value }
         spec.fields.forEach { field ->
-            if (values[field.id].isNullOrEmpty() && field.type == BuildUiFieldType.Select) {
+            if (field.type == BuildUiFieldType.Select) {
+                // A remembered choice that no longer exists falls back to the form's default.
                 val allowed = field.options.map { it.value }
-                if (values[field.id] !in allowed) values[field.id] = field.defaultValue
+                if (answers[field.id].isNullOrEmpty() || answers[field.id] !in allowed) {
+                    answers[field.id] = field.defaultValue
+                }
             }
         }
         return this
@@ -213,7 +216,7 @@ class BuildUiAnswers(
         field.required && valueOf(field.id).isBlank()
     }
 
-    fun copy(): BuildUiAnswers = BuildUiAnswers(LinkedHashMap(values))
+    fun copy(): BuildUiAnswers = BuildUiAnswers(LinkedHashMap(answers))
 }
 
 /**
