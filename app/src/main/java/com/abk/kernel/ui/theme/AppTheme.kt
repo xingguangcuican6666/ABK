@@ -114,17 +114,14 @@ fun AbkUiFontFamily(mode: String, customFontPath: String?): FontFamily = when (m
 }
 
 /** A picked file, declared at its two real weights, or null when it cannot be loaded. */
-@Composable
 private fun customFontFamily(path: String?): FontFamily? {
     if (path == null) return null
-    return remember(path) {
-        runCatching {
-            FontFamily(
-                Font(File(path), FontWeight.Normal),
-                Font(File(path), FontWeight.Medium),
-            )
-        }.getOrNull()
-    }
+    return runCatching {
+        FontFamily(
+            Font(File(path), FontWeight.Normal),
+            Font(File(path), FontWeight.Medium),
+        )
+    }.getOrNull()
 }
 
 /** Theme-only wrapper for screens that hold their own background (dialogs, overlays). */

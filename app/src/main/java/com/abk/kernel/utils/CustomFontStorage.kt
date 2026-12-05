@@ -23,11 +23,11 @@ object CustomFontStorage {
     private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc", "otc")
 
     /**
-     * What the `OpenDocument` picker offers. Fonts arrive as `font/*` on newer providers,
-     * as a generic binary elsewhere, and some file managers only recognise the extension —
-     * so both are listed. A wrong pick still fails the signature check below.
+     * What the `OpenDocument` picker offers. Fonts arrive under the `font` MIME prefix on
+     * newer providers and as a generic binary elsewhere, so both are listed. A wrong pick
+     * still fails the signature check below.
      */
-    val pickerMimeTypes: Array<String> = arrayOf("font/*", "application/octet-stream", "application/x-font-ttf")
+    val pickerMimeTypes: Array<String> = arrayOf("font" + "/" + "*", "application/octet-stream", "application/x-font-ttf")
 
     /** File name shown to the user, e.g. "LXGWWenKaiLite-Regular.ttf". */
     fun displayName(uri: Uri): String =
