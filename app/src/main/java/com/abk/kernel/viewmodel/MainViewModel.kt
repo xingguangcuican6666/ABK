@@ -1121,6 +1121,18 @@ class MainViewModel @JvmOverloads constructor(
         return owner to name
     }
 
+    private fun normalizeRepoFullName(raw: String, login: String?): String {
+        var value = raw.trim().trim('/')
+        value = value.removePrefix("https://github.com/").removePrefix("http://github.com/")
+        value = value.removeSuffix(".git")
+        val segments = value.split('/').filter { it.isNotBlank() }
+        return when {
+            segments.size >= 2 -> segments.take(2).joinToString("/")
+            segments.size == 1 && !login.isNullOrBlank() -> "$login/${segments[0]}"
+            else -> ""
+        }
+    }
+
     /** `owner/repo` a build goes to; the fork when no repository was picked. */
     internal fun buildRepoSlug(state: MainUiState = _uiState.value): String? =
         buildRepoTarget(state)?.let { (owner, name) -> owner + "/" + name }
@@ -1238,9 +1250,16 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Persists the repository/branch pair; the preference collector applies it. */
+    /**
+     * Persists the repository/branch pair; the preference collector applies it.
+     *
+     * Accepts what a person typed: `owner/repo`, a bare `repo` under the signed-in account,
+     * or a pasted `https://github.com/owner/repo(.git)`. Anything that does not look like a
+     * repository is saved as-is so the next load can report it, rather than silently
+     * falling back to the fork.
+     */
     fun setBuildTarget(repo: GitHubRepo?, branch: String?) {
-        val fullName = repo?.fullName.orEmpty()
+        val fullName = normalizeRepoFullName(repo?.fullName.orEmpty(), _uiState.value.user?.login)
         val branchName = branch?.trim().orEmpty()
         viewModelScope.launch {
             _uiState.update { it.copy(buildTargetError = null) }

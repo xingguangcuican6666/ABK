@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.abk.kernel.R
@@ -27,7 +28,6 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
-import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
 import io.github.xingguangcuican6666.abk.ui.components.AbkOption
 import io.github.xingguangcuican6666.abk.ui.components.AbkSegmented
 import io.github.xingguangcuican6666.abk.ui.components.AbkSelect
@@ -35,7 +35,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSettingSwitch
 import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkSlider
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
-import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
+import io.github.xingguangcuican6666.abk.ui.components.AbkTextField
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 
@@ -96,33 +96,33 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
                         AbkTheme.colors.inkMuted
                     },
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
-                    AbkButton(
-                        onClick = { pickFont.launch(CustomFontStorage.pickerMimeTypes) },
-                        style = AbkButtonStyle.Secondary,
-                        size = AbkSize.Small,
-                    ) {
-                        AbkText(
-                            stringResource(
-                                if (state.uiCustomFontName == null) R.string.settings_font_choose
-                                else R.string.settings_font_change
-                            )
+                // One full-width action, with the reset as a plain text button under it:
+                // two outlined buttons of different lengths read as a ragged edge.
+                AbkButton(
+                    onClick = { pickFont.launch(CustomFontStorage.pickerMimeTypes) },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = AbkButtonStyle.Outline,
+                ) {
+                    AbkText(
+                        stringResource(
+                            if (state.uiCustomFontName == null) R.string.settings_font_choose
+                            else R.string.settings_font_change
                         )
-                    }
-                    if (state.uiFontMode == "custom") {
-                        AbkButton(
-                            onClick = { vm.setUiFontMode("hand") },
-                            style = AbkButtonStyle.Ghost,
-                            size = AbkSize.Small,
-                        ) { AbkText(stringResource(R.string.settings_font_remove)) }
-                    }
+                    )
+                }
+                if (state.uiFontMode == "custom") {
+                    AbkButton(
+                        onClick = { vm.setUiFontMode("hand") },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        style = AbkButtonStyle.Ghost,
+                        size = AbkSize.Small,
+                    ) { AbkText(stringResource(R.string.settings_font_remove)) }
                 }
             }
         }
 
         PageSection(title = stringResource(R.string.settings_theme)) {
             AbkCard {
-                AbkHeading(stringResource(R.string.settings_theme))
                 AbkSegmented(
                     options = listOf(
                         AbkOption("system", stringResource(R.string.settings_theme_system)),
@@ -156,29 +156,28 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
                         }
                     },
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Sm)) {
-                    AbkButton(
-                        onClick = { pickBackground.launch("image/*") },
-                        style = AbkButtonStyle.Secondary,
-                        size = AbkSize.Small,
-                    ) {
-                        AbkText(
-                            stringResource(
-                                if (state.customBackgroundUri.isNullOrBlank()) R.string.settings_choose_background
-                                else R.string.settings_change_background
-                            )
+                AbkButton(
+                    onClick = { pickBackground.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                    style = AbkButtonStyle.Outline,
+                ) {
+                    AbkText(
+                        stringResource(
+                            if (state.customBackgroundUri.isNullOrBlank()) R.string.settings_choose_background
+                            else R.string.settings_change_background
                         )
-                    }
-                    if (!state.customBackgroundUri.isNullOrBlank()) {
-                        AbkButton(
-                            onClick = {
-                                vm.setBackgroundImageUri(null)
-                                vm.setBackgroundImageEnabled(false)
-                            },
-                            style = AbkButtonStyle.Ghost,
-                            size = AbkSize.Small,
-                        ) { AbkText(stringResource(R.string.settings_remove_background)) }
-                    }
+                    )
+                }
+                if (!state.customBackgroundUri.isNullOrBlank()) {
+                    AbkButton(
+                        onClick = {
+                            vm.setBackgroundImageUri(null)
+                            vm.setBackgroundImageEnabled(false)
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        style = AbkButtonStyle.Ghost,
+                        size = AbkSize.Small,
+                    ) { AbkText(stringResource(R.string.settings_remove_background)) }
                 }
                 AbkSlider(
                     value = alphaDraft,
@@ -209,9 +208,24 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
         description = stringResource(R.string.settings_category_build_desc),
         onBack = onBack,
     ) {
+        // Manual first, list second: either one writes the same target, and a person who
+        // knows the repository name should not have to wait for the list to load.
         PageSection(title = stringResource(R.string.settings_build_target)) {
             AbkCard {
-                val targetError = state.buildTargetError ?: state.buildBranchError
+                var repoDraft by remember(state.buildRepo?.fullName) {
+                    mutableStateOf(state.buildRepo?.fullName.orEmpty())
+                }
+                var branchDraft by remember(state.buildBranch) { mutableStateOf(state.buildBranch) }
+                // Manual first, with the pickers underneath: typing and picking write the
+                // same pair, and each group is a field plus its optional shortcut list.
+                AbkTextField(
+                    value = repoDraft,
+                    onValueChange = { repoDraft = it },
+                    label = stringResource(R.string.settings_build_repo_manual),
+                    placeholder = "${state.user?.login ?: "owner"}/repository",
+                    hint = stringResource(R.string.settings_build_repo_manual_hint),
+                    enabled = state.isLoggedIn,
+                )
                 AbkSelect(
                     options = repoOptions,
                     selectedId = state.buildRepo?.fullName,
@@ -219,33 +233,60 @@ internal fun SettingsBuildPage(vm: MainViewModel, state: MainUiState, onBack: ()
                         val repo = state.selectableBuildRepos().firstOrNull { it.fullName == fullName }
                         // A repository switch starts from that repository's default branch;
                         // a branch that only exists in the old one would not dispatch.
+                        repoDraft = repo?.fullName.orEmpty()
+                        branchDraft = repo?.defaultBranch.orEmpty()
                         vm.setBuildTarget(repo, repo?.defaultBranch.orEmpty())
                     },
                     label = stringResource(R.string.settings_build_repo),
                     placeholder = state.forkRepo?.name ?: stringResource(R.string.settings_build_repo_placeholder),
                     enabled = state.isLoggedIn && !state.buildTargetLoading,
-                    hint = stringResource(R.string.settings_build_repo_hint),
-                    error = targetError,
+                    error = state.buildTargetError ?: state.buildBranchError,
                 )
                 AbkDivider()
+                AbkTextField(
+                    value = branchDraft,
+                    onValueChange = { branchDraft = it },
+                    label = stringResource(R.string.settings_build_branch_manual),
+                    placeholder = state.buildRepo?.defaultBranch
+                        ?: state.forkRepo?.defaultBranch
+                        ?: "main",
+                    hint = stringResource(R.string.settings_build_branch_manual_hint),
+                    enabled = state.isLoggedIn,
+                )
                 AbkSelect(
                     options = branchOptions,
                     selectedId = state.buildBranch.ifBlank { state.buildRepo?.defaultBranch.orEmpty() },
-                    onSelect = { branch -> vm.setBuildTarget(state.buildRepo, branch) },
+                    onSelect = { branch ->
+                        branchDraft = branch
+                        vm.setBuildTarget(state.buildRepo, branch)
+                    },
                     label = stringResource(R.string.settings_build_branch),
                     placeholder = stringResource(R.string.settings_build_branch_placeholder),
                     enabled = state.isLoggedIn && !state.buildBranchLoading,
-                    hint = stringResource(R.string.settings_build_branch_hint),
                 )
+                AbkDivider()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AbkButton(
+                        onClick = { vm.setBuildTarget(draftRepo(repoDraft, state.user?.login), branchDraft) },
+                        modifier = Modifier.weight(1f),
+                        style = AbkButtonStyle.Primary,
+                        enabled = state.isLoggedIn && (repoDraft.isNotBlank() || branchDraft.isNotBlank()),
+                    ) { AbkText(stringResource(R.string.settings_build_target_apply)) }
+                    AbkButton(
+                        onClick = {
+                            repoDraft = ""
+                            branchDraft = ""
+                            vm.resetBuildTarget()
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = AbkButtonStyle.Ghost,
+                        enabled = state.buildRepo != null || state.buildBranch.isNotBlank() ||
+                            repoDraft.isNotBlank() || branchDraft.isNotBlank(),
+                    ) { AbkText(stringResource(R.string.settings_build_target_reset)) }
+                }
                 if (state.buildTargetLoading || state.buildBranchLoading) {
                     MutedText(stringResource(R.string.settings_build_target_loading))
                 }
-                AbkButton(
-                    onClick = { vm.resetBuildTarget() },
-                    style = AbkButtonStyle.Ghost,
-                    size = AbkSize.Small,
-                    enabled = state.buildRepo != null || state.buildBranch.isNotBlank(),
-                ) { AbkText(stringResource(R.string.settings_build_target_reset)) }
             }
         }
 
@@ -294,6 +335,26 @@ internal fun SettingsNotificationsPage(vm: MainViewModel, state: MainUiState, on
             }
         }
     }
+}
+
+/**
+ * Turns what was typed into the `GitHubRepo` the view model persists. A name that is not in
+ * the fetched list is still passed through: the view model reports it if it cannot be loaded.
+ */
+private fun draftRepo(raw: String, login: String?): GitHubRepo? {
+    val fullName = raw.trim().trim('/')
+        .removePrefix("https://github.com/").removePrefix("http://github.com/").removeSuffix(".git")
+    if (fullName.isBlank()) return null
+    // A bare name means the account's own repository.
+    val resolved = if ('/' in fullName) fullName else "${login ?: "owner"}/$fullName"
+    return GitHubRepo(
+        id = 0L,
+        name = resolved.substringAfterLast('/'),
+        fullName = resolved,
+        fork = false,
+        private = false,
+        htmlUrl = "https://github.com/$resolved",
+    )
 }
 
 /** Fork first (the default), then the account's repositories, then any saved target. */
