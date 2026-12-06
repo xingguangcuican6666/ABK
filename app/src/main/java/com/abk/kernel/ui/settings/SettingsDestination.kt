@@ -52,9 +52,18 @@ fun SettingsDestination(
     vm: MainViewModel,
     state: MainUiState,
     onChildPageVisibleChange: (Boolean) -> Unit,
+    openCategoryRequest: String? = null,
+    onOpenCategoryRequestConsumed: () -> Unit = {},
 ) {
     var category by remember { mutableStateOf<SettingsCategory?>(null) }
     LaunchedEffect(category) { onChildPageVisibleChange(category != null) }
+    // Another page asked for one category by name; open it and hand the request back so a
+    // later visit lands on the category list.
+    LaunchedEffect(openCategoryRequest) {
+        val requested = openCategoryRequest ?: return@LaunchedEffect
+        SettingsCategory.entries.firstOrNull { it.name == requested }?.let { category = it }
+        onOpenCategoryRequestConsumed()
+    }
 
     when (category) {
         SettingsCategory.Appearance -> SettingsAppearancePage(vm = vm, state = state, onBack = { category = null })

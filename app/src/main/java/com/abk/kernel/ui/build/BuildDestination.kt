@@ -18,6 +18,7 @@ import com.abk.kernel.data.model.BuildQueueItemStatus
 import com.abk.kernel.data.model.BuildStatus
 import com.abk.kernel.ui.common.AbkPage
 import com.abk.kernel.ui.common.MutedText
+import com.abk.kernel.ui.settings.SettingsCategory
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import io.github.xingguangcuican6666.abk.ui.components.AbkAlert
@@ -43,6 +44,7 @@ fun BuildDestination(
     openPlansRequest: Boolean = false,
     onOpenPlansRequestConsumed: () -> Unit = {},
     onCopyText: (String, Int) -> Unit = { _, _ -> },
+    onOpenSettingsCategory: (String) -> Unit = {},
 ) {
     val config = state.buildConfig
     val spec = state.buildSpec
@@ -159,7 +161,7 @@ fun BuildDestination(
                 branchLabel = branchLabel,
                 onInputChange = vm::setBuildSpecInput,
                 onRetry = { vm.refreshBuildSpec(force = true) },
-                onChangeRepository = { vm.openBuildOobe() },
+                onChangeRepository = { onOpenSettingsCategory(SettingsCategory.Build.name) },
             )
 
             Row(

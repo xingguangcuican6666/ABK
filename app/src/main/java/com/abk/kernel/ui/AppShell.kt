@@ -92,6 +92,9 @@ fun AppShell(
     // page keeps whatever tab the user last chose unless they arrived through an entry row.
     var flashTabRequest by rememberSaveable { mutableStateOf<String?>(null) }
     var buildPlansRequested by rememberSaveable { mutableStateOf(false) }
+    // Which settings category to open; the build page sends people to the build target there
+    // instead of re-running onboarding, and the settings page clears it once it has opened.
+    var settingsCategoryRequest by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) { vm.markMainUiEntered() }
 
@@ -216,6 +219,12 @@ fun AppShell(
                         onChildPageVisibleChange = { childPageVisible = it },
                         openPlansRequest = buildPlansRequested,
                         onOpenPlansRequestConsumed = { buildPlansRequested = false },
+                        // Changing the build repository is an ordinary setting, not onboarding:
+                        // hand the person to settings and the build target section there.
+                        onOpenSettingsCategory = { name ->
+                            settingsCategoryRequest = name
+                            selected = AbkDestination.Settings
+                        },
                         onCopyText = { text, messageRes ->
                             clipboard.setText(AnnotatedString(text))
                             vm.showSnackbar(context.getString(messageRes))
@@ -234,6 +243,8 @@ fun AppShell(
                         vm = vm,
                         state = state,
                         onChildPageVisibleChange = { childPageVisible = it },
+                        openCategoryRequest = settingsCategoryRequest,
+                        onOpenCategoryRequestConsumed = { settingsCategoryRequest = null },
                     )
                 }
             }
