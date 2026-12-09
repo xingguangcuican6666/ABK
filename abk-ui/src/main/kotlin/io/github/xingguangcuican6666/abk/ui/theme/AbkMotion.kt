@@ -3,6 +3,9 @@ package io.github.xingguangcuican6666.abk.ui.theme
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MotionScheme
@@ -30,6 +33,18 @@ public object AbkMotion {
     /** Overshooting curve for toggles and indicators: `cubic-bezier(.34, 1.56, .64, 1)`. */
     public val EaseSpring: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 }
+
+/**
+ * A spring on the ABK motion scale.
+ *
+ * The overshooting cubic the web catalogue calls `--ease-spring` only exists for
+ * two-way moves there; Compose components that can be grabbed, dropped and
+ * interrupted (a swipe, a magnetic offset) read better from a spring, which
+ * carries the finger's velocity into the settle. The web catalogue pairs its
+ * springs with `stiffness 260 / damping 20`; the same ratio is kept here.
+ */
+public val AbkMotionSpring: SpringSpec<Float> =
+    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
 
 /**
  * A tween on the ABK duration scale.

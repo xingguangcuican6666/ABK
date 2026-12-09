@@ -38,7 +38,9 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkSettingSwitch
 import io.github.xingguangcuican6666.abk.ui.components.AbkSize
 import io.github.xingguangcuican6666.abk.ui.components.AbkSlider
 import io.github.xingguangcuican6666.abk.ui.components.AbkText
+import io.github.xingguangcuican6666.abk.ui.components.AbkThemeGlyph
 import io.github.xingguangcuican6666.abk.ui.components.AbkTextField
+import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 
@@ -56,6 +58,15 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
     // so a cold document provider after a reboot cannot leave the UI faceless.
     val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let(vm::setCustomFont)
+    }
+
+    // "Follow system" has no glyph of its own: it shows the theme it currently
+    // resolves to, which is the one the app is drawn in.
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val effectiveDark = when (state.themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
     }
 
     AbkPage(
@@ -126,15 +137,24 @@ internal fun SettingsAppearancePage(vm: MainViewModel, state: MainUiState, onBac
 
         PageSection(title = stringResource(R.string.settings_theme)) {
             AbkCard {
-                AbkSegmented(
-                    options = listOf(
-                        AbkOption("system", stringResource(R.string.settings_theme_system)),
-                        AbkOption("light", stringResource(R.string.settings_theme_light)),
-                        AbkOption("dark", stringResource(R.string.settings_theme_dark)),
-                    ),
-                    selectedId = state.themeMode,
-                    onSelect = vm::setThemeMode,
-                )
+                // The theme choice carries a glyph that turns when the effective theme
+                // changes; "system" shows whichever theme it currently resolves to.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(AbkSpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AbkThemeGlyph(dark = effectiveDark, size = 18.dp)
+                    AbkSegmented(
+                        options = listOf(
+                            AbkOption("system", stringResource(R.string.settings_theme_system)),
+                            AbkOption("light", stringResource(R.string.settings_theme_light)),
+                            AbkOption("dark", stringResource(R.string.settings_theme_dark)),
+                        ),
+                        selectedId = state.themeMode,
+                        onSelect = vm::setThemeMode,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 AbkDivider()
                 AbkSettingSwitch(
                     title = stringResource(R.string.settings_monet),

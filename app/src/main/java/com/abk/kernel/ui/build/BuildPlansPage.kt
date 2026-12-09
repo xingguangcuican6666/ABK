@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import io.github.xingguangcuican6666.abk.ui.components.AbkButton
 import io.github.xingguangcuican6666.abk.ui.components.AbkButtonStyle
 import io.github.xingguangcuican6666.abk.ui.components.AbkCard
 import io.github.xingguangcuican6666.abk.ui.components.AbkDialog
+import io.github.xingguangcuican6666.abk.ui.components.AbkCopyGlyph
 import io.github.xingguangcuican6666.abk.ui.components.AbkDivider
 import io.github.xingguangcuican6666.abk.ui.components.AbkEmptyState
 import io.github.xingguangcuican6666.abk.ui.components.AbkHeading
@@ -65,6 +67,8 @@ fun BuildPlansPage(
     var renameText by rememberSaveable { mutableStateOf("") }
     var deleting by rememberSaveable { mutableStateOf<BuildPlan?>(null) }
     var sharePlan by rememberSaveable { mutableStateOf<BuildPlan?>(null) }
+    // Whether the plan code in the open dialog has been copied; reset with each open.
+    var shareCopied by rememberSaveable { mutableStateOf(false) }
     var importCode by rememberSaveable { mutableStateOf("") }
     var importError by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by rememberSaveable { mutableStateOf<BuildPlanImportPreview?>(null) }
@@ -111,7 +115,7 @@ fun BuildPlansPage(
                                 renaming = plan
                                 renameText = plan.name
                             },
-                            onShare = { sharePlan = plan },
+                            onShare = { sharePlan = plan; shareCopied = false },
                             onDelete = { deleting = plan },
                         )
                     }
@@ -227,11 +231,14 @@ fun BuildPlansPage(
     sharePlan?.let { plan ->
         AbkShareScopeDialog(
             plan = plan,
-            onDismiss = { sharePlan = null },
+            onDismiss = { sharePlan = null; shareCopied = false },
+            copied = shareCopied,
             onShare = { scope ->
                 val code = vm.shareBuildPlanCode(plan.config, plan.name, scope)
                 onCopyCode(code)
-                sharePlan = null
+                // The dialog stays open so the glyph can show the copy landed; the
+                // snackbar carries the same message for anyone who cannot see it.
+                shareCopied = true
             },
         )
     }
@@ -286,6 +293,7 @@ private fun AbkShareScopeDialog(
     plan: BuildPlan,
     onDismiss: () -> Unit,
     onShare: (BuildPlanShareScope) -> Unit,
+    copied: Boolean = false,
 ) {
     var scope by rememberSaveable { mutableStateOf(BuildPlanShareScope.FULL) }
     AbkDialog(
@@ -296,7 +304,12 @@ private fun AbkShareScopeDialog(
                 AbkText(stringResource(R.string.cancel))
             }
             AbkButton(onClick = { onShare(scope) }, style = AbkButtonStyle.Primary) {
-                AbkText(stringResource(R.string.build_share))
+                // The glyph sits a little away from the label without changing the button's
+                // size when it swaps from copy to check.
+                AbkCopyGlyph(copied = copied, modifier = Modifier.padding(end = 6.dp))
+                AbkText(
+                    stringResource(if (copied) R.string.build_plan_share_copied else R.string.build_share),
+                )
             }
         },
     ) {
