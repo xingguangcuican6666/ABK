@@ -157,6 +157,20 @@ public fun AbkHighlightRow(
  * as "the same control, new state". The caller's label carries the message, so
  * the swap is never the only signal.
  */
+/**
+ * The vertical cross-fade shared by the copy glyph, the icon swap and each
+ * counter slot: the old state leaves upward while the new one arrives from below.
+ * Built in a composable scope so its reduced-motion tween can be read there;
+ * `transitionSpec` takes a plain lambda, which could not read it itself.
+ */
+@Composable
+private fun mirrorTransform(durationMs: Int): ContentTransform = ContentTransform(
+    targetContentEnter = fadeIn(abkTween(durationMs, AbkMotion.EaseOut)) +
+        slideInVertically(abkTween(durationMs, AbkMotion.EaseOut)) { it },
+    initialContentExit = fadeOut(abkTween(durationMs, AbkMotion.EaseOut)) +
+        slideOutVertically(abkTween(durationMs, AbkMotion.EaseOut)) { -it },
+)
+
 @Composable
 public fun AbkCopyGlyph(
     copied: Boolean,
@@ -164,12 +178,7 @@ public fun AbkCopyGlyph(
     size: Dp = 20.dp,
     durationMs: Int = 200,
 ) {
-    val transform = ContentTransform(
-        targetContentEnter = fadeIn(abkTween(durationMs, AbkMotion.EaseOut)) +
-            slideInVertically(abkTween(durationMs, AbkMotion.EaseOut)) { it },
-        initialContentExit = fadeOut(abkTween(durationMs, AbkMotion.EaseOut)) +
-            slideOutVertically(abkTween(durationMs, AbkMotion.EaseOut)) { -it },
-    )
+    val transform = mirrorTransform(durationMs)
     AnimatedContent(
         targetState = copied,
         modifier = modifier.size(size),
@@ -237,12 +246,7 @@ public fun <T> AbkIconSwap(
     durationMs: Int = 200,
     content: @Composable (T) -> Unit,
 ) {
-    val transform = ContentTransform(
-        targetContentEnter = fadeIn(abkTween(durationMs, AbkMotion.EaseOut)) +
-            slideInVertically(abkTween(durationMs, AbkMotion.EaseOut)) { it / 2 },
-        initialContentExit = fadeOut(abkTween(durationMs, AbkMotion.EaseOut)) +
-            slideOutVertically(abkTween(durationMs, AbkMotion.EaseOut)) { -it / 2 },
-    )
+    val transform = mirrorTransform(durationMs)
     AnimatedContent(
         targetState = target,
         modifier = modifier,
@@ -267,12 +271,15 @@ public fun Modifier.abkPressRipple(
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val progress = remember { Animatable(0f) }
+    // The specs are composable values; the effect that runs them is not.
+    val bloom = abkTween<Float>(420, AbkMotion.EaseOut)
+    val settle = abkTween<Float>(200, AbkMotion.EaseOut)
     LaunchedEffect(pressed) {
         if (pressed) {
             progress.snapTo(0f)
-            progress.animateTo(1f, abkTween(420, AbkMotion.EaseOut))
+            progress.animateTo(1f, bloom)
         } else {
-            progress.animateTo(0f, abkTween(200, AbkMotion.EaseOut))
+            progress.animateTo(0f, settle)
         }
     }
     val reach = progress.value
@@ -311,23 +318,19 @@ public fun AbkCountingText(
     durationMs: Int = AbkMotion.Base,
 ) {
     val groups = remember(value) { digitGroups(value) }
+    val transform = mirrorTransform(durationMs)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        groups.forEachIndexed { index, group ->
+        // `repeat` is inline, so its body runs in a composable scope; `forEachIndexed`
+        // takes a plain lambda and could not call composables.
+        repeat(groups.size) { index ->
             if (index > 0) {
                 // A thin gap instead of a space inside the digits, so each group is its
                 // own fixed-width slot and a change never moves its neighbours.
                 Text("\u2009", style = style, color = color)
             }
             AnimatedContent(
-                targetState = group,
-                transitionSpec = {
-                    ContentTransform(
-                        targetContentEnter = fadeIn(abkTween(durationMs, AbkMotion.EaseOut)) +
-                            slideInVertically(abkTween(durationMs, AbkMotion.EaseOut)) { it },
-                        initialContentExit = fadeOut(abkTween(durationMs, AbkMotion.EaseOut)) +
-                            slideOutVertically(abkTween(durationMs, AbkMotion.EaseOut)) { -it },
-                    )
-                },
+                targetState = groups[index],
+                transitionSpec = { transform },
                 label = "abkCountingGroup",
             ) { shown -> Text(shown, style = style, color = color) }
         }
@@ -363,8 +366,10 @@ public fun AbkThemeGlyph(
     color: Color = AbkTheme.colors.inkMuted,
 ) {
     val spin = remember { Animatable(if (dark) 1f else 0f) }
-    LaunchedEffect(dark) {
-        if (AbkTheme.reduceMotion) spin.snapTo(if (dark) 1f else 0f)
+    // Read from the composition, not the effect: reduceMotion is a composable value.
+    val reduced = AbkTheme.reduceMotion
+    LaunchedEffect(dark, reduced) {
+        if (reduced) spin.snapTo(if (dark) 1f else 0f)
         else spin.animateTo(if (dark) 1f else 0f, AbkMotionSpring)
     }
     Canvas(
