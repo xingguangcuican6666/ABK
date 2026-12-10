@@ -94,6 +94,38 @@ The Android dependency list is derived from `gradle/libs.versions.toml` and `app
 | JUnit 4.13.2 | EPL-1.0 |
 | AndroidX Test JUnit 1.2.1 | Apache-2.0 |
 | Espresso Core 3.6.1 | Apache-2.0 |
+| Composables UI (`com.composables:ui`) 0.2.0 | MIT |
+| Compose Unstyled (`com.composables:composeunstyled*`) 2.7.0 | MIT |
+| Compose Ripple Indication (`com.composables:ripple-indication`) 1.1.0 | MIT |
+
+The `:abk-ui` module draws its controls on Composition Horizons' Composables UI
+(<https://github.com/composablehorizons/composables-ui>, MIT) and its unstyled
+primitives, Compose Unstyled. ABK supplies its own token bridge
+(`AbkComposablesTheme.kt`), palette, typography and component wrappers; the
+upstream MIT notice travels with the published artifacts and is reproduced in
+full below.
+
+```
+Copyright (c) 2026 Composable Horizons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Web npm Dependencies
 

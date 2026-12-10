@@ -34,6 +34,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import com.composables.ui.components.Toolbar
+import com.composables.ui.components.Tab
+import com.composables.ui.components.TabList
+import com.composables.ui.components.Tabs
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -69,6 +74,13 @@ public fun AbkScaffold(
         contentWindowInsets = contentWindowInsets, content = content)
 }
 
+/**
+ * The page header, built on Composables UI's `Toolbar`.
+ *
+ * The library's medium toolbar already owns the 64dp row, the leading/trailing slots and the
+ * status-bar inset; ABK supplies the title block (heading semantics, optional subtitle) and the
+ * hairline that appears once the page has scrolled under it.
+ */
 @Composable
 public fun AbkTopBar(
     title: String,
@@ -79,16 +91,21 @@ public fun AbkTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
 ) {
-    Column(modifier.background(AbkTheme.colors.background).windowInsetsPadding(windowInsets)) {
-        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            navigationIcon?.invoke()
-            Column(Modifier.weight(1f).semantics { heading() }) {
-                Text(title, style = MaterialTheme.typography.titleLarge, color = AbkTheme.colors.ink)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AbkTheme.colors.inkMuted)
-            }
-            actions()
-        }
+    Column(modifier) {
+        Toolbar(
+            title = {
+                Column(Modifier.semantics { heading() }) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, color = AbkTheme.colors.ink)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AbkTheme.colors.inkMuted)
+                }
+            },
+            modifier = Modifier.padding(horizontal = 12.dp),
+            backgroundColor = AbkTheme.colors.background,
+            contentColor = AbkTheme.colors.ink,
+            windowInsets = windowInsets,
+            leading = navigationIcon?.let { { it() } },
+            trailing = { actions() },
+        )
         if (scrolled) AbkDivider()
     }
 }
@@ -165,38 +182,62 @@ public fun AbkBottomNavigation(
 
 public data class AbkTabItem(val id: String, val label: String, val count: Int? = null, val enabled: Boolean = true)
 
+/**
+ * ABK's tabs on the library's tab group.
+ *
+ * The library owns the tab group: the roving `Role.Tab` semantics, activation on focus, the
+ * shared selection state and the indicator line that slides between keys. ABK re-skins the
+ * trigger (label plus optional count badge, the accent underline that grows out of nothing) and
+ * keeps the hairline under the row. `scrollable` is kept as a parameter for callers whose tab
+ * labels overflow; the row scrolls horizontally rather than squashing every label.
+ */
 @Composable
 public fun AbkTabs(
     items: List<AbkTabItem>, selectedId: String, onSelect: (String) -> Unit,
     modifier: Modifier = Modifier, scrollable: Boolean = false,
 ) {
     require(items.map { it.id }.distinct().size == items.size) { "Tab IDs must be unique" }
+    val c = AbkTheme.colors
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier).selectableGroup()) {
-            items.forEach { item ->
-                val selected = item.id == selectedId
-                // The underline of the picked tab grows out of nothing, the way the web
-                // catalogue's `tab-in` keyframe does. The label colour already names the
-                // selection, so the underline only repeats it.
-                val underlineScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    animationSpec = abkTween(AbkMotion.Base, AbkMotion.EaseOut),
-                    label = "abkTabUnderline",
-                )
-                Column(Modifier.then(if (scrollable) Modifier.width(IntrinsicSize.Max) else Modifier.weight(1f))
-                    .selectable(selected, enabled = item.enabled, role = Role.Tab) { onSelect(item.id) },
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.label, style = MaterialTheme.typography.labelMedium,
-                            color = if (!item.enabled) AbkTheme.colors.inkFaint else if (selected) AbkTheme.colors.accent.color else AbkTheme.colors.inkMuted)
-                        if (item.count != null) AbkBadge(item.count.toString(), dot = false)
+        Tabs(
+            selectedTab = selectedId,
+            onSelectedTabChange = onSelect,
+            orderedTabs = items.map { it.id },
+        ) {
+            TabList(dividerColor = Color.Transparent) {
+                items.forEach { item ->
+                    Tab(
+                        key = item.id,
+                        modifier = Modifier.then(if (scrollable) Modifier.width(IntrinsicSize.Max) else Modifier.weight(1f)),
+                        enabled = item.enabled,
+                    ) {
+                        val selected = item.id == selectedId
+                        // The underline of the picked tab grows out of nothing, the way the web
+                        // catalogue's `tab-in` keyframe does. The label colour already names the
+                        // selection, so the underline only repeats it.
+                        val underlineScale by animateFloatAsState(
+                            targetValue = if (selected) 1f else 0f,
+                            animationSpec = abkTween(AbkMotion.Base, AbkMotion.EaseOut),
+                            label = "abkTabUnderline",
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(item.label, style = MaterialTheme.typography.labelMedium,
+                                    color = if (!item.enabled) c.inkFaint else if (selected) c.accent.color else c.inkMuted)
+                                if (item.count != null) AbkBadge(item.count.toString(), dot = false)
+                            }
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(c.accent.color, AbkShapes.Pill)
+                                .graphicsLayer {
+                                    scaleX = underlineScale
+                                    alpha = underlineScale
+                                })
+                        }
                     }
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(AbkTheme.colors.accent.color, AbkShapes.Pill)
-                        .graphicsLayer {
-                            scaleX = underlineScale
-                            alpha = underlineScale
-                        })
                 }
             }
         }

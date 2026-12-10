@@ -1,5 +1,6 @@
 package io.github.xingguangcuican6666.abk.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,20 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +34,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import com.composables.ui.components.Button
+import com.composables.ui.components.ButtonSize
+import com.composables.ui.components.ButtonStyle as LibraryButtonStyle
+import com.composables.ui.components.IconButton
+import com.composables.ui.components.Icon
+import com.composeunstyled.LocalContentColor as UnstyledContentColor
 import io.github.xingguangcuican6666.abk.ui.icons.AbkIcon
 import io.github.xingguangcuican6666.abk.ui.theme.AbkShapes
 import io.github.xingguangcuican6666.abk.ui.theme.AbkSpacing
@@ -49,17 +49,17 @@ public enum class AbkButtonStyle { Primary, Secondary, Soft, Outline, Ghost, Dan
 public enum class AbkSize { Small, Medium, Large }
 
 /**
- * Text inherits [androidx.compose.material3.LocalContentColor] so it stays legible on whatever
- * surface hosts it — a primary button, a tone container, a raised card. Surfaces that map to a
- * Material role publish their matching on-colour; surfaces built on the library's own roles fall
- * back to page ink instead of Material's unspecified black.
+ * Text inherits Composables UI's content colour so it stays legible on whatever surface hosts it —
+ * a filled button, a tone container, a raised card. Surfaces that map to a library role publish
+ * their matching on-colour; surfaces built on ABK's own roles fall back to page ink instead of
+ * the library's fixed text colour.
  */
 @Composable
 public fun AbkText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    color: Color = LocalContentColor.current.takeOrElse { AbkTheme.colors.ink },
+    color: Color = UnstyledContentColor.current.takeOrElse { AbkTheme.colors.ink },
 ) {
     Text(text, modifier, color = color, style = style)
 }
@@ -76,7 +76,7 @@ public fun AbkEyebrow(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 public fun AbkDivider(modifier: Modifier = Modifier) {
-    HorizontalDivider(modifier, color = AbkTheme.colors.line)
+    com.composables.ui.components.HorizontalSeparator(modifier, color = AbkTheme.colors.line)
 }
 
 @Composable
@@ -117,6 +117,15 @@ public fun AbkHighlight(text: String, modifier: Modifier = Modifier) {
         color = AbkTheme.colors.accent.onContainer, style = MaterialTheme.typography.bodyLarge)
 }
 
+/**
+ * ABK's button on top of Composables UI's `Button`.
+ *
+ * The library draws the press scale, the focus ring, the disabled alpha and the clip itself. Two
+ * of its own choices do not survive the mapping: its 100dp pill corners and its neutral palette.
+ * ABK therefore hands the wrapper an explicit ABK shape and ABK colours, and maps its seven web
+ * styles onto the library's six while keeping the two ABK-only ones (Soft, Sketch) on the
+ * secondary fill plus our own border.
+ */
 @Composable
 public fun AbkButton(
     onClick: () -> Unit,
@@ -133,7 +142,7 @@ public fun AbkButton(
         AbkButtonStyle.Primary -> c.accent.color
         AbkButtonStyle.Danger -> c.danger.color
         AbkButtonStyle.Soft -> c.accent.container
-        AbkButtonStyle.Secondary -> c.raised
+        AbkButtonStyle.Secondary, AbkButtonStyle.Sketch -> c.raised
         else -> Color.Transparent
     }
     val foreground = when (style) {
@@ -142,40 +151,68 @@ public fun AbkButton(
         AbkButtonStyle.Soft -> c.accent.onContainer
         else -> c.ink
     }
+    // ABK's corner language survives: the library's capsule is the one fixed decoration the
+    // wrapper must override, and Sketch keeps its four uneven corners.
     val shape = if (style == AbkButtonStyle.Sketch) RoundedCornerShape(14.dp, 10.dp, 15.dp, 11.dp) else AbkShapes.Pill
-    val padding = when (size) {
-        AbkSize.Small -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-        AbkSize.Medium -> PaddingValues(horizontal = 18.dp, vertical = 10.dp)
-        AbkSize.Large -> PaddingValues(horizontal = 24.dp, vertical = 14.dp)
-    }
     val interactions = remember { MutableInteractionSource() }
+    // The library owns the 48dp touch height band; ABK still owns how much room the label gets,
+    // because our three size names are the web's `sm` / default / `lg` gutters.
+    val gutter = when (size) {
+        AbkSize.Small -> 12.dp
+        AbkSize.Medium -> 18.dp
+        AbkSize.Large -> 24.dp
+    }
     Button(
-        onClick, modifier.defaultMinSize(minHeight = 48.dp)
-            .abkPressScale(interactions, AbkPressScaleButton)
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(minHeight = 48.dp)
             .then(if (loading) Modifier.semantics { stateDescription = loadingDescription } else Modifier),
-        enabled = enabled && !loading, shape = shape, contentPadding = padding,
-        interactionSource = interactions,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = background, contentColor = foreground,
-            disabledContainerColor = if (loading) background else c.sunken,
-            disabledContentColor = if (loading) foreground else c.inkFaint,
-        ),
-        border = when (style) {
-            AbkButtonStyle.Outline -> BorderStroke(1.dp, c.lineStrong)
-            AbkButtonStyle.Sketch -> BorderStroke(1.dp, c.inkSoft)
-            AbkButtonStyle.Secondary -> BorderStroke(1.dp, c.line)
-            else -> null
+        enabled = enabled && !loading,
+        // Every ABK style carries its own fill below, so the library style only needs to supply
+        // the neutral base: its Secondary is the one whose press layer stays quiet.
+        style = LibraryButtonStyle.Secondary,
+        shape = shape,
+        buttonSize = when (size) {
+            AbkSize.Small -> ButtonSize.Small
+            AbkSize.Medium -> ButtonSize.Regular
+            AbkSize.Large -> ButtonSize.Large
         },
+        contentPadding = PaddingValues(horizontal = gutter, vertical = 2.dp),
+        interactionSource = interactions,
+        contentColor = foreground,
     ) {
-        // Hold the button's foreground for the whole row: children that draw or write without an
-        // explicit colour (spinner, ad-hoc Text in a host) must follow the fill, not the page ink.
-        CompositionLocalProvider(LocalContentColor provides foreground) {
-            if (loading) AbkSpinner(
-                Modifier.padding(end = 8.dp), size = AbkSize.Small,
-                label = loadingDescription, color = foreground,
-            )
-            content()
+        // The ABK fill covers the library's own secondary fill on exactly the button's bounds, so
+        // the pressed/disabled layer stays visible underneath only where our fill is transparent.
+        CompositionLocalProvider(UnstyledContentColor provides foreground) {
+            Box(
+                Modifier
+                    .clip(shape)
+                    .background(background, shape)
+                    .then(abkButtonBorder(style, shape)),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (loading) AbkSpinner(
+                        Modifier.padding(end = 8.dp), size = AbkSize.Small,
+                        label = loadingDescription, color = foreground,
+                    )
+                    content()
+                }
+            }
         }
+    }
+}
+
+/** ABK outlines belong to two of the seven styles; the rest close on their fill alone. */
+@Composable
+private fun abkButtonBorder(style: AbkButtonStyle, shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val c = AbkTheme.colors
+    return when (style) {
+        AbkButtonStyle.Outline -> Modifier.border(1.dp, c.lineStrong, shape)
+        AbkButtonStyle.Sketch -> Modifier.border(1.dp, c.inkSoft, shape)
+        AbkButtonStyle.Secondary -> Modifier.border(1.dp, c.line, shape)
+        else -> Modifier
     }
 }
 
@@ -188,11 +225,14 @@ public fun AbkIconButton(
     enabled: Boolean = true,
     size: AbkSize = AbkSize.Medium,
 ) {
-    val interactions = remember { MutableInteractionSource() }
-    IconButton(onClick, modifier.defaultMinSize(48.dp, 48.dp).abkPressScale(interactions, AbkPressScaleIcon),
-        enabled = enabled, interactionSource = interactions) {
-        AbkIcon(icon, contentDescription, size = if (size == AbkSize.Small) 18.dp else 22.dp,
-            tint = if (enabled) AbkTheme.colors.inkSoft else AbkTheme.colors.inkFaint)
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.defaultMinSize(48.dp, 48.dp),
+        enabled = enabled,
+        style = LibraryButtonStyle.Ghost,
+        contentColor = if (enabled) AbkTheme.colors.inkSoft else AbkTheme.colors.inkFaint,
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(if (size == AbkSize.Small) 18.dp else 22.dp))
     }
 }
 

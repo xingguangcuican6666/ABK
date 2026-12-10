@@ -108,7 +108,10 @@ public fun AbkTheme(
         MaterialTheme(
             colorScheme = colors.material, motionScheme = motionScheme, typography = typography,
             shapes = Shapes(AbkShapes.Small, AbkShapes.Small, AbkShapes.Medium, AbkShapes.Large, AbkShapes.ExtraLarge),
-            content = content,
-        )
+        ) {
+            // Composables UI resolves its own tokens; the bridge maps ABK's palette into them so
+            // every control drawn by the library speaks the same colours and corners as ours.
+            AbkComposablesBridge(content)
+        }
     }
 }

@@ -361,13 +361,16 @@ public class AbkComponentsTest {
         var expanded by mutableStateOf(false)
         val events = mutableListOf<String>()
         content {
-            Box {
-                AbkButton({ expanded = true }) { Text("打开菜单") }
-                AbkMenu(expanded, { events += "dismiss"; expanded = false }, listOf(
+            AbkMenu(
+                expanded,
+                { events += "dismiss"; expanded = false },
+                listOf(
                     AbkMenuEntry.Label("记录"), AbkMenuEntry.Action("copy", "复制"), AbkMenuEntry.Divider,
                     AbkMenuEntry.Action("delete", "删除", enabled = false, danger = true),
-                ), { events += it })
-            }
+                ),
+                { events += it },
+                anchor = { AbkButton({ expanded = true }) { Text("打开菜单") } },
+            )
         }
         compose.onNodeWithText("打开菜单").performClick()
         compose.onNodeWithText("删除").assertIsNotEnabled().performTouchInput { click() }
@@ -448,6 +451,7 @@ public class AbkComponentsTest {
             "home", "search", "edit", "plus", "refresh", "upload", "download", "settings", "menu", "more",
             "check", "close", "back", "forward", "moon", "sun", "pending", "warning", "arrow-right", "build",
             "modules", "copy", "info", "info-mark", "alert-mark", "dot", "cpu", "terminal", "controls", "trash",
+            "arrow-up", "arrow-down",
         ), AbkIcons.all.keys)
         assertEquals(setOf("back", "forward", "arrow-right"), AbkIcons.all.filterValues { it.autoMirror }.keys)
         AbkIcons.all.forEach { (role, icon) ->

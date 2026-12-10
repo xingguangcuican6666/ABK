@@ -345,7 +345,18 @@ public fun AbkCountingText(
 public fun digitGroups(value: Int): List<String> {
     val digits = kotlin.math.abs(value).toString()
     val sign = if (value < 0) "\u2212" else ""
-    return digits.chunked(3).mapIndexed { index, group -> if (index == 0) sign + group else group }
+    // Groups start at the left edge: 12345 reads as 12 · 345, not 123 · 45, and the sign stays
+    // attached to the leftmost group so it travels with the number.
+    val firstGroupLength = digits.length % 3
+    val firstLength = if (firstGroupLength == 0) 3 else firstGroupLength
+    val groups = mutableListOf(digits.take(firstLength))
+    var index = firstLength
+    while (index < digits.length) {
+        groups += digits.substring(index, minOf(index + 3, digits.length))
+        index += 3
+    }
+    groups[0] = sign + groups[0]
+    return groups
 }
 
 // ── effects/theme-toggler ────────────────────────────────────────────────

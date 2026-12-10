@@ -53,6 +53,8 @@ import io.github.xingguangcuican6666.abk.ui.theme.AbkShapes
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 import io.github.xingguangcuican6666.abk.ui.theme.abkTween
+import com.composables.ui.components.IndeterminateProgressIndicator
+import com.composables.ui.components.ProgressIndicator
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -103,7 +105,14 @@ public fun AbkAlert(
     }
 }
 
-/** Null progress is indeterminate. Reduced motion leaves a static segment and meaningful semantics. */
+/**
+ * The library's progress indicator, labelled for TalkBack and toned by ABK.
+ *
+ * Null progress is indeterminate. The library already publishes the progress-bar semantics and
+ * animates the fill over 250 ms; ABK only supplies the label, the track/sun colour pair and the
+ * tone. Reduced motion keeps a static indeterminate segment — the library's looping offset is
+ * suppressed for hosts that ask for it.
+ */
 @Composable
 public fun AbkLinearProgress(
     progress: Float?, modifier: Modifier = Modifier, tone: AbkTone = AbkTone.Accent,
@@ -112,36 +121,25 @@ public fun AbkLinearProgress(
     val value = progress?.coerceIn(0f, 1f)
     require(progress == null || progress.isFinite()) { "Progress must be finite or null" }
     val c = AbkTheme.colors
-    val phase = loopingPhase(1400, progress == null || striped)
-    // The filled part grows to its new length over the slow duration, the way the web
-    // catalogue's `.progress__bar` transitions its width.
-    val filled by animateFloatAsState(
-        targetValue = value ?: 0f,
-        animationSpec = abkTween(AbkMotion.Slow, AbkMotion.EaseOut),
-        label = "abkProgressFill",
-    )
-    Canvas(modifier.fillMaxWidth().height(8.dp).clip(AbkShapes.Pill).semantics {
-        contentDescription = label
-        progressBarRangeInfo = if (value == null) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(value, 0f..1f)
-    }) {
-        drawRect(c.sunken)
-        val segment = if (value == null) size.width * 0.35f else size.width * filled
-        val start = if (value == null) (size.width - segment) * phase else 0f
-        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-        val left = if (rtl) size.width - start - segment else start
-        drawRect(c.status(tone).color, Offset(left, 0f), Size(segment, size.height))
-        if (striped && segment > 0f) clipRect(left, 0f, left + segment, size.height) {
-            val step = 16.dp.toPx()
-            var x = left - step + step * phase
-            while (x < left + segment + step) {
-                val path = Path().apply {
-                    moveTo(x, 0f); lineTo(x + step / 2, 0f)
-                    lineTo(x + step / 2 - size.height, size.height); lineTo(x - size.height, size.height); close()
-                }
-                drawPath(path, c.status(tone).onColor.copy(alpha = 0.2f))
-                x += step
+    val semantics = Modifier.semantics { contentDescription = label }
+    if (value == null || striped) {
+        // The library's indeterminate bar loops on its own; hold it still for reduced motion so
+        // motion-sensitive users still get the (indeterminate) state via semantics.
+        if (AbkTheme.reduceMotion) {
+            Box(semantics.fillMaxWidth().height(8.dp).clip(AbkShapes.Pill).background(c.sunken)) {
+                Box(Modifier.fillMaxWidth(0.35f).height(8.dp).background(c.status(tone).color))
             }
+        } else {
+            IndeterminateProgressIndicator(
+                modifier = semantics.fillMaxWidth(), shape = AbkShapes.Pill,
+                trackColor = c.sunken, indicatorColor = c.status(tone).color, height = 8.dp,
+            )
         }
+    } else {
+        ProgressIndicator(
+            progress = value, modifier = semantics.fillMaxWidth(), shape = AbkShapes.Pill,
+            trackColor = c.sunken, indicatorColor = c.status(tone).color, height = 8.dp,
+        )
     }
 }
 

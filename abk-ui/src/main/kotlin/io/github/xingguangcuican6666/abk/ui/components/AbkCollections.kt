@@ -1,6 +1,5 @@
 package io.github.xingguangcuican6666.abk.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,12 +12,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,10 @@ import io.github.xingguangcuican6666.abk.ui.theme.AbkShapes
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTheme
 import io.github.xingguangcuican6666.abk.ui.theme.AbkTone
 import io.github.xingguangcuican6666.abk.ui.theme.abkTween
+import com.composables.ui.components.Disclosure
+import com.composables.ui.components.DisclosureButton
+import com.composables.ui.components.DisclosurePanel
+import com.composables.ui.components.HorizontalSeparator
 
 public enum class AbkCardStyle { Default, Flat, Sunken }
 
@@ -118,6 +123,14 @@ public fun AbkListSectionTitle(title: String, modifier: Modifier = Modifier) {
         MaterialTheme.typography.labelMedium, AbkTheme.colors.inkMuted)
 }
 
+/**
+ * An accordion on Composables UI's disclosure.
+ *
+ * The library owns the toggle semantics (`UnstyledDisclosureButton` sets the expanded state and
+ * the button role) and the vertical expand/collapse. ABK keeps the generated plus marker that
+ * turns into a close glyph, and its own state wording so TalkBack hears "已展开 / 已收起" rather
+ * than the library's untranslated default.
+ */
 @Composable
 public fun AbkAccordion(
     title: String,
@@ -129,33 +142,37 @@ public fun AbkAccordion(
     collapsedDescription: String = "已收起",
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier, shape = AbkShapes.Large, color = AbkTheme.colors.raised, border = BorderStroke(1.dp, AbkTheme.colors.line)) {
-        Column {
-            Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
-                .clickable(enabled = enabled, role = Role.Button) { onExpandedChange(!expanded) }
-                .semantics { stateDescription = if (expanded) expandedDescription else collapsedDescription }
-                .padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                AbkText(title, Modifier.weight(1f), MaterialTheme.typography.titleSmall,
-                    if (enabled) AbkTheme.colors.ink else AbkTheme.colors.inkFaint)
-                // The marker turns into a cross as the panel opens, the way the web
-                // catalogue's accordion marker does.
-                val rotation by animateFloatAsState(
-                    targetValue = if (expanded) 45f else 0f,
-                    animationSpec = abkTween(AbkMotion.Base, AbkMotion.EaseOut),
-                    label = "abkAccordionMarker",
-                )
-                AbkIcon(AbkIcons.Plus, null, Modifier.rotate(rotation),
-                    tint = if (expanded) AbkTheme.colors.accent.color else AbkTheme.colors.inkMuted)
+    val c = AbkTheme.colors
+    val stateText = if (expanded) expandedDescription else collapsedDescription
+    Surface(modifier, shape = AbkShapes.Large, color = c.raised, border = BorderStroke(1.dp, c.line)) {
+        Disclosure(expanded = expanded, onExpandedChange = { if (enabled) onExpandedChange(it) }) {
+            DisclosureButton(
+                modifier = Modifier.fillMaxWidth().semantics { stateDescription = stateText },
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                indicator = { isExpanded ->
+                    // The marker turns into a cross as the panel opens, the way the web
+                    // catalogue's accordion marker does.
+                    val rotation by animateFloatAsState(
+                        targetValue = if (isExpanded) 45f else 0f,
+                        animationSpec = abkTween(AbkMotion.Base, AbkMotion.EaseOut),
+                        label = "abkAccordionMarker",
+                    )
+                    AbkIcon(AbkIcons.Plus, null, Modifier.rotate(rotation),
+                        tint = if (isExpanded) c.accent.color else c.inkMuted)
+                },
+            ) {
+                AbkText(title, style = MaterialTheme.typography.titleSmall,
+                    color = if (enabled) c.ink else c.inkFaint)
             }
-            AnimatedVisibility(
-                visible = expanded,
+            DisclosurePanel(
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
                 enter = fadeIn(abkTween(AbkMotion.Base, AbkMotion.EaseOut)) +
                     expandVertically(abkTween(AbkMotion.Base, AbkMotion.EaseOut)),
                 exit = fadeOut(abkTween(AbkMotion.Fast, AbkMotion.EaseOut)) +
                     shrinkVertically(abkTween(AbkMotion.Fast, AbkMotion.EaseOut)),
             ) {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
             }
         }
     }
