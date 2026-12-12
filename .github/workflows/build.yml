@@ -205,7 +205,7 @@ jobs:
           esac
 
           if [ "${{ inputs.android_version }}" = "android17" ] && [ "${{ inputs.kernel_version }}" = "6.18" ] \
-            && [ "${{ inputs.enable_susfs }}" = "true" ]; then
+            && [ "${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}" = "true" ]; then
             echo "::error::android17/6.18 暂不支持 SUSFS：susfs4ksu 尚未提供 gki-android17-6.18 分支，请关闭 SUSFS 后重试。"
             exit 1
           fi
@@ -263,7 +263,7 @@ jobs:
           echo "KSU 分支      : $effective_ksu_branch"
           echo "管理器包名    : ${{ inputs.manager_package || 'app/signing/abk-manager-cert.env' }}"
           echo "构建时间      : ${{ inputs.build_time }}"
-          echo "SUSFS 状态    : ${{ inputs.enable_susfs }}"
+          echo "SUSFS 状态    : ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}"
           echo "ZRAM 增强     : $effective_use_zram"
           echo "ZRAM 完整算法 : $effective_zram_full_algo"
           echo "ZRAM 额外算法 : $zram_extra_label"
@@ -271,7 +271,7 @@ jobs:
           echo "DDK LSM       : ${{ inputs.use_ddk }}"
           echo "NTsync 补丁   : ${{ inputs.use_ntsync }}"
           echo "Networing 增强: ${{ inputs.use_networking }}"
-          echo "KPM 功能      : ${{ inputs.use_kpm }}"
+          echo "KPM 功能      : ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}"
           echo "KPM 密码      : ${{ inputs.kpm_password && '已自定义' || '默认' }}"
           echo "Re-Kernel     : ${{ inputs.use_rekernel }}"
           echo "虚拟化支持   : ${{ inputs.virtualization_support }}"
@@ -766,7 +766,7 @@ jobs:
             https://github.com/WildKernels/AnyKernel3.git AnyKernel3 --ref "$ANYKERNEL_BRANCH"
           rm -rf AnyKernel3/.git
 
-          if [ "${{ inputs.enable_susfs }}" == "true" ]; then
+          if [ "${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}" == "true" ]; then
             echo "克隆 SUSFS (分支: $SUSFS_BRANCH)..."
             SUSFS_DEPTH=1
             CONFIG_FILE="config/config"
@@ -1298,9 +1298,9 @@ jobs:
           USE_DDK: ${{ inputs.use_ddk }}
           USE_NTSYNC: ${{ inputs.use_ntsync }}
           USE_NETWORKING: ${{ inputs.use_networking }}
-          USE_KPM: ${{ inputs.use_kpm }}
+          USE_KPM: ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}
           USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}
           VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
           KSU_VARIANT: ${{ inputs.ksu_variant }}
         run: |
@@ -4087,9 +4087,9 @@ jobs:
           ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
           ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
           ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
-          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm }}
+          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}
           ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}
           ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
           ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
         run: |
@@ -4423,9 +4423,9 @@ jobs:
           ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
           ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
           ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
-          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm }}
+          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}
           ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}
           ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
           ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
         run: |

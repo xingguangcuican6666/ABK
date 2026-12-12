@@ -448,14 +448,16 @@ jobs:
           fi
 
           # 分支显示
-          if [ "${{ inputs.kernelsu_branch }}" = "Dev(开发)" ]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "BRANCH_INFO=None" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: Rootless" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_branch }}" = "Dev(开发)" ]; then
             echo "BRANCH_INFO=Dev" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
           else
             echo "BRANCH_INFO=Stable" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
           fi
-
-          # 发布标题
-          echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
 
       # ==================== 验证构建状态 ====================
       # 确保所有选中的构建任务都成功完成
@@ -617,6 +619,14 @@ jobs:
             echo "- 未获取到本次构建对应的 SUSFS 提交信息" > susfs_commits.md
           fi
 
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            KSU_UPSTREAM_INFO="- **KernelSU:** not included in this rootless build"
+            SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in this rootless build"
+          else
+            KSU_UPSTREAM_INFO="- $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)"
+            SUSFS_UPSTREAM_INFO="$(cat susfs_commits.md)"
+          fi
+
           cat > release_body.md << EOF
           ## GKI Kernel Release
 
@@ -683,11 +693,11 @@ jobs:
 
           **KernelSU**
 
-          - $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)
+          $KSU_UPSTREAM_INFO
 
           **SUSFS4KSU**
 
-          $(cat susfs_commits.md)
+          $SUSFS_UPSTREAM_INFO
 
           </details>
 
@@ -703,6 +713,13 @@ jobs:
       - name: 生成版本标签
         run: |
           # 获取 SUSFS 版本，如果 get-manager 被跳过则使用默认值
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            NEW_TAG="rootless-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
+            echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
+            git tag "$NEW_TAG"
+            git push --tags
+            exit 0
+          fi
           SUS_VERSION="${{ needs.get-manager.outputs.susVer }}"
           if [ -z "$SUS_VERSION" ]; then
             echo "警告: 未获取到 SUSFS 版本，使用默认版本号"

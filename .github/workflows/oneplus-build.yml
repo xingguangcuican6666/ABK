@@ -65,8 +65,8 @@ jobs:
       ANDROID_VERSION: ${{ inputs.android_version }}
       KERNEL_VERSION: ${{ inputs.kernel_version }}
       KSU_VARIANT: ${{ inputs.ksu_variant }}
-      ENABLE_SUSFS: ${{ inputs.enable_susfs }}
-      USE_KPM: ${{ inputs.use_kpm }}
+      ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}
+      USE_KPM: ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}
       USE_LZ4KD: ${{ inputs.use_lz4kd }}
       USE_BBG: ${{ inputs.use_bbg }}
       USE_BBR: ${{ inputs.use_bbr }}
