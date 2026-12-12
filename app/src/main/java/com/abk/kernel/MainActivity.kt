@@ -720,7 +720,11 @@ private fun AbkMainScaffold(
                             vm = vm,
                             outerPadding = contentPadding,
                             onSwitchToClassic = { vm.setRuntimeNavigationEnabled(false) },
-                            onManagerPatchPageVisibleChange = { managerPatchPageVisible = it }
+                            onManagerPatchPageVisibleChange = { managerPatchPageVisible = it },
+                            onOpenInstalledModules = { selectedTab = AbkTab.InstalledModules },
+                            onOpenModuleRepository = { selectedTab = AbkTab.Modules },
+                            onOpenRootAuth = { selectedTab = AbkTab.RootAuth },
+                            onOpenSettings = { selectedTab = AbkTab.Settings }
                         )
                         AbkTab.InstalledModules -> InstalledModulesScreen(
                             vm = vm,

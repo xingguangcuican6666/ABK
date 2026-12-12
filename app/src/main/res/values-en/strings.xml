@@ -819,6 +819,15 @@
     <string name="runtime_recheck">Recheck</string>
     <string name="runtime_manager_title">Kernel manager</string>
     <string name="runtime_manager_desc">Build identity and current runtime backend</string>
+    <string name="runtime_manager_open">Manager actions</string>
+    <string name="runtime_shortcuts_title">Quick management</string>
+    <string name="runtime_shortcut_repositories_desc">Browse installable modules</string>
+    <string name="runtime_shortcut_root_ready">Manage root access</string>
+    <string name="runtime_shortcut_root_needs_setup">Check root access</string>
+    <string name="runtime_shortcut_settings_desc">Preferences and security</string>
+    <string name="runtime_manager_details_button">Runtime details</string>
+    <string name="runtime_build_details_button">Full build record</string>
+    <string name="runtime_details_hide">Hide details</string>
     <string name="runtime_type">Type</string>
     <string name="runtime_version">Version</string>
     <string name="runtime_source">Source</string>

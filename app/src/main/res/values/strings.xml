@@ -854,6 +854,15 @@
     <string name="runtime_recheck">重新检测</string>
     <string name="runtime_manager_title">内核管理器</string>
     <string name="runtime_manager_desc">编译身份与当前运行后端</string>
+    <string name="runtime_manager_open">管理器操作</string>
+    <string name="runtime_shortcuts_title">快捷管理</string>
+    <string name="runtime_shortcut_repositories_desc">浏览可安装模块</string>
+    <string name="runtime_shortcut_root_ready">管理 Root 授权</string>
+    <string name="runtime_shortcut_root_needs_setup">检查 Root 授权</string>
+    <string name="runtime_shortcut_settings_desc">偏好设置与安全选项</string>
+    <string name="runtime_manager_details_button">运行环境详情</string>
+    <string name="runtime_build_details_button">完整构建记录</string>
+    <string name="runtime_details_hide">收起详情</string>
     <string name="runtime_type">类型</string>
     <string name="runtime_version">版本</string>
     <string name="runtime_source">来源</string>

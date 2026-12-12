@@ -817,6 +817,15 @@
     <string name="runtime_recheck">Проверить заново</string>
     <string name="runtime_manager_title">Менеджер ядра</string>
     <string name="runtime_manager_desc">Идентификатор сборки и текущий runtime-бэкенд</string>
+    <string name="runtime_manager_open">Действия менеджера</string>
+    <string name="runtime_shortcuts_title">Быстрое управление</string>
+    <string name="runtime_shortcut_repositories_desc">Каталог доступных модулей</string>
+    <string name="runtime_shortcut_root_ready">Управление root-доступом</string>
+    <string name="runtime_shortcut_root_needs_setup">Проверить root-доступ</string>
+    <string name="runtime_shortcut_settings_desc">Настройки и безопасность</string>
+    <string name="runtime_manager_details_button">Сведения о среде</string>
+    <string name="runtime_build_details_button">Полная запись сборки</string>
+    <string name="runtime_details_hide">Скрыть сведения</string>
     <string name="runtime_type">Тип</string>
     <string name="runtime_version">Версия</string>
     <string name="runtime_source">Источник</string>
