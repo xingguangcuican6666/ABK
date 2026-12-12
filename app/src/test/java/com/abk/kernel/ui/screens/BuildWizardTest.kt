@@ -140,12 +140,13 @@ class BuildWizardTest {
         compose.onNodeWithText("3 / 5").assertExists()
         click(R.string.wizard_back)
         compose.onNodeWithText("2 / 5").assertExists()
+        click(R.string.wizard_next)
         compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
         click(R.string.build_ksu_none)
         compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
         click(R.string.build_ksu_nyasu)
         compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
-        repeat(3) { click(R.string.wizard_next) }
+        repeat(2) { click(R.string.wizard_next) }
         label(R.string.build_nyasu_modules_title).assertIsDisplayed()
         compose.onNodeWithTag("nyasu-module-repositories").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
