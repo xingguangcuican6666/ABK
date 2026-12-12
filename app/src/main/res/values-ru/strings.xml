@@ -193,8 +193,6 @@
     <string name="build_external_modules_refresh">Обновить каталог</string>
     <string name="build_external_modules_remove_catalog">Удалить каталог</string>
     <string name="build_external_modules_no_set_children">В этом наборе нет доступных дочерних модулей.</string>
-    <string name="build_nyasu_modules_title">Внешние репозитории модулей NyaSU</string>
-    <string name="build_nyasu_modules_desc">Укажите URL Git-репозитория в каждой строке. Сборка клонирует ветку main каждого репозитория.</string>
     <string name="build_standard">стабильная</string>
     <string name="build_development">разработка</string>
     <string name="build_features">Переключатели функций</string>

@@ -193,8 +193,6 @@
     <string name="build_external_modules_refresh">Refresh catalog</string>
     <string name="build_external_modules_remove_catalog">Remove catalog</string>
     <string name="build_external_modules_no_set_children">This module set has no selectable child modules.</string>
-    <string name="build_nyasu_modules_title">NyaSU external module repositories</string>
-    <string name="build_nyasu_modules_desc">Enter one Git repository URL per line. Builds clone the main branch for each repository.</string>
     <string name="build_standard">stable</string>
     <string name="build_development">development</string>
     <string name="build_features">Feature switches</string>
