@@ -167,7 +167,11 @@ class GitDownloadCacheTests(unittest.TestCase):
         step = text.split("- name: 克隆依赖仓库", 1)[1].split("- name: 克隆自定义外部模块", 1)[0]
         script = textwrap.dedent(step.split("run: |\n", 1)[1])
         retry = re.search(r"(?ms)^retry_git_clone\(\) \{.*?^\}", script).group()
-        block = script.split('if [ "${{ inputs.enable_susfs }}" == "true" ]; then', 1)[1]
+        susfs_gate = next(
+            line for line in script.splitlines()
+            if "inputs.enable_susfs" in line and "then" in line
+        )
+        block = script.split(susfs_gate, 1)[1]
         block = 'if [ "true" == "true" ]; then' + block.split('echo "准备补丁资源..."', 1)[0]
         block = block.replace('https://gitlab.com/simonpunk/susfs4ksu.git', self.url)
         script = 'set -euo pipefail\n' + retry + '\n' + block
