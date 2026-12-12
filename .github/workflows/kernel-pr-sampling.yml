@@ -153,7 +153,6 @@ jobs:
       zram_full_algo: false
       zram_extra_algos: ""
       kpm_password: ""
-      custom_external_modules: ""
       custom_kernel_options: ""
       upload_aux_artifacts: false
 

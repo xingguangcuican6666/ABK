@@ -420,9 +420,8 @@ class AppStrings {
   String get buildLocalAuthorizationAction =>
       isChinese ? '授权并继续' : 'Authorize and continue';
   String get buildTargetTitle => isChinese ? '构建目标' : 'Build target';
-  String get buildKsuTitle => isChinese ? 'KernelSU' : 'KernelSU';
+  String get buildKsuTitle => isChinese ? 'Root 方案' : 'Root solution';
   String get buildVersionTitle => isChinese ? '版本信息' : 'Version info';
-  String get buildKsuBranchLabel => isChinese ? 'KSU 分支' : 'KSU branch';
   String get buildRevisionLabel => isChinese ? '修订版本' : 'Revision';
   String get buildAndroidVersionLabel =>
       isChinese ? 'Android 版本' : 'Android version';
@@ -431,54 +430,17 @@ class AppStrings {
   String get buildPatchLevelLabel =>
       isChinese ? '安全补丁级别' : 'Security patch level';
   String get buildVirtLabel => isChinese ? '虚拟化支持' : 'Virtualization support';
-  String get buildCustomRefLabel => isChinese ? '自定义 KSU 引用' : 'Custom KSU ref';
   String get buildBuildTimeLabel => isChinese ? '自定义构建时间' : 'Custom build time';
-  String get buildCustomModulesLabel => isChinese ? '外部模块清单' : 'Custom modules';
   String get buildKpmPasswordLabel => isChinese ? 'KPM 密码' : 'KPM password';
   String get buildZramExtraAlgosLabel =>
       isChinese ? 'ZRAM 额外算法' : 'ZRAM extra algos';
   String get buildFeatureTitle => isChinese ? '功能开关' : 'Feature flags';
   String get buildAdvancedTitle => isChinese ? '高级选项' : 'Advanced options';
-  String get buildCustomModulesTitle =>
-      isChinese ? '自定义外部模块' : 'Custom external modules';
-  String get buildCustomModulesSubtitle => isChinese
-      ? '可以从 ABK 模块仓库选择模块，也可以手动填写 GitHub 仓库 URL。'
-      : 'Choose modules from the ABK module catalog or enter a GitHub repository URL manually.';
-  String get buildModuleSetOpen =>
-      isChinese ? '选择模块集内容' : 'Choose module set entries';
-  String get buildSelectedModulesTitle =>
-      isChinese ? '已选模块' : 'Selected modules';
-  String get buildAddFromModuleRepo =>
-      isChinese ? '从 ABK 模块仓库添加' : 'Add from ABK module catalog';
-  String get buildManualModuleAdd =>
-      isChinese ? '手动添加 GitHub URL' : 'Add GitHub URL manually';
-  String get buildModuleRepositoryUrl =>
-      isChinese ? '模块仓库 URL' : 'Module repository URL';
-  String get buildModuleRepositoryAdd =>
-      isChinese ? '添加模块仓库' : 'Add module repository';
-  String get buildManualModuleUrl =>
-      isChinese ? '模块 GitHub URL' : 'Module GitHub URL';
-  String get buildManualModuleAddButton => isChinese ? '添加模块' : 'Add module';
-  String get buildModuleStageLabel => isChinese ? '注入阶段' : 'Injection stage';
-  String get buildModuleStageAfterPatch => isChinese ? '打补丁后' : 'After patch';
-  String get buildModuleStageBeforeBuild => isChinese ? '编译前' : 'Before build';
-  String get buildModuleSetChildrenTitle =>
-      isChinese ? '模块集子项' : 'Module set entries';
-  String get buildModuleSetEmpty =>
-      isChinese ? '这个模块集当前没有可选子项' : 'This module set has no selectable entries';
-  String get buildModuleSetLoadFailed =>
-      isChinese ? '模块集元数据读取失败' : 'Failed to load module set metadata';
-  String get buildModuleSetSave =>
-      isChinese ? '保存模块集选择' : 'Save module set selection';
-  String get buildRecommendedSuffix => isChinese ? '（推荐）' : ' (recommended)';
-  String get buildModuleRemove => isChinese ? '移除模块' : 'Remove module';
-  String get buildNoSelectedModules =>
-      isChinese ? '当前还没有选中的外部模块' : 'No external modules selected yet';
-  String get buildNoCatalogModules =>
-      isChinese ? '当前仓库没有可用模块' : 'No modules available in this repository';
-  String get buildAllCatalogModulesAdded => isChinese
-      ? '这个仓库里的模块已经全部加入到下方列表了'
-      : 'All modules from this repository are already in the selected list.';
+  String get buildNyaSuModulesTitle =>
+      isChinese ? 'NyaSU 模块仓库' : 'NyaSU module repositories';
+  String get buildNyaSuModulesSubtitle => isChinese
+      ? '每行填写一个模块仓库 URL。构建时会按 main 分支读取 NyaSU SDK 模块包。'
+      : 'Enter one repository URL per line. Builds read NyaSU SDK packs from each main branch.';
   String get buildQueueTitle => isChinese ? '构建队列' : 'Build queue';
   String get buildQueueSubtitle => isChinese
       ? '最新提交的构建任务会先显示在这里，状态来自桌面本地任务与 GitHub run。'
@@ -1082,13 +1044,6 @@ class AppStrings {
       return isChinese ? '进行中' : 'Running';
     }
     return run.status;
-  }
-
-  String buildModuleStageLabelForValue(String stage) {
-    return switch (stage) {
-      'before_build' => buildModuleStageBeforeBuild,
-      _ => buildModuleStageAfterPatch,
-    };
   }
 
   String deviceKernelFeatureTitle(String id) {

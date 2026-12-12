@@ -22,7 +22,7 @@
     <string name="terms_effective_date">Effective date: 2026-05-07</string>
     <string name="terms_intro">Read this agreement completely. By tapping Agree and continue, you confirm that you understand and accept all terms. If you do not agree, tap Disagree and exit.</string>
     <string name="terms_section_usage">1. Software purpose</string>
-    <string name="terms_usage_1">ABK triggers GitHub Actions builds, downloads, flashes, or installs GKI KernelSU / SUSFS artifacts, and provides root checks, GitHub authorization, fork checks, custom external module injection, build progress sync, and artifact management.</string>
+    <string name="terms_usage_1">ABK triggers GKI, LOS-like source, and OnePlus kernel builds, downloads, flashes, or installs artifacts. It provides None / NyaSU root options, NyaSU SDK module configuration, root checks, GitHub authorization, build progress sync, and artifact management.</string>
     <string name="terms_usage_2">ABK is intended for learning, research, personal use, and debugging on legally authorized devices. It does not guarantee compatibility, boot success, flash success, root availability, detection bypass, or long-term stability.</string>
     <string name="terms_section_risk">2. High-risk operation notice</string>
     <string name="terms_risk_1">Building, modifying, flashing boot, init_boot, vendor_boot, kernel images, AnyKernel3 packages, or installing low-level modules are high-risk operations and may cause boot failure, reboot loops, data corruption, partition issues, system service failure, or warranty/service limits.</string>
@@ -30,16 +30,16 @@
     <string name="terms_risk_3">Do not continue building or flashing if you are unsure about the device model, partition layout, Android version, kernel version, security patch level, KMI compatibility, or rollback plan.</string>
     <string name="terms_section_legal">3. Legal use limits</string>
     <string name="terms_legal_1">Use ABK only on devices, accounts, repositories, and networks that you own or are explicitly authorized to use.</string>
-    <string name="terms_legal_2">Do not use ABK, workflows, patches, custom external modules, or build artifacts for unauthorized access, risk-control bypass, cheating, malicious hiding, data theft, service disruption, audit evasion, bulk abuse, infringement, or any illegal use.</string>
+    <string name="terms_legal_2">Do not use ABK, workflows, patches, NyaSU build modules, or build artifacts for unauthorized access, risk-control bypass, cheating, malicious hiding, data theft, service disruption, audit evasion, bulk abuse, infringement, or any illegal use.</string>
     <string name="terms_legal_3">You are responsible for confirming local laws, platform rules, device vendor terms, and upstream project license requirements.</string>
-    <string name="terms_section_third_party">4. Third-party projects and external modules</string>
+    <string name="terms_section_third_party">4. Third-party projects and NyaSU build modules</string>
     <string name="terms_third_party_1">ABK integrates multiple third-party projects, patches, scripts, and download sources. Third-party code, licenses, stability, security, and compatibility remain the responsibility of their upstream projects.</string>
-    <string name="terms_third_party_2">Enabling a custom external module clones an external repository and runs setup.sh from its root. Review script contents, commit history, source trust, and permission impact before execution.</string>
-    <string name="terms_third_party_3">External modules may modify kernel source, defconfig, build scripts, or artifact contents. Build failures, device issues, security risks, or compliance issues caused by external modules are the responsibility of the user and module provider.</string>
+    <string name="terms_third_party_2">NyaSU build modules provide module.prop, hooks.toml, src/, and optional patches/ files. The NyaSU SDK reads them to generate kernel patches. Review the repository, hook declarations, C source, and patches before building.</string>
+    <string name="terms_third_party_3">NyaSU build modules may modify kernel source or generate additional code. Build failures, device issues, security risks, or compliance issues caused by a module are the responsibility of the user and module provider.</string>
     <string name="terms_section_privacy">5. Authorization, privacy, and account risk</string>
     <string name="terms_privacy_1">ABK uses GitHub Device Flow to obtain an authorization token for fork checks or management, Actions triggers, build status reads, and artifact downloads. Understand the authorization scope and manage your GitHub account security.</string>
     <string name="terms_privacy_2">ABK may request root when flashing, installing modules, or identifying local state. Granting root increases system risk. Confirm that the operation is necessary.</string>
-    <string name="terms_privacy_3">Do not expose tokens, keys, private data, sensitive device information, or non-public build artifacts in custom modules, public repositories, logs, or issues.</string>
+    <string name="terms_privacy_3">Do not expose tokens, keys, private data, sensitive device information, or non-public build artifacts in NyaSU module repositories, public repositories, logs, or issues.</string>
     <string name="terms_section_disclaimer">6. Disclaimer</string>
     <string name="terms_disclaimer_1">To the extent allowed by law, ABK developers, maintainers, and contributors are not liable for device damage, data loss, account risk, service interruption, compliance issues, third-party claims, or any direct or indirect loss caused by using, modifying, distributing, or relying on ABK or its build artifacts.</string>
     <string name="terms_disclaimer_2">ABK is provided as is. It does not promise defect-free, uninterrupted, or risk-free operation, nor availability for any specific device, system version, kernel branch, or third-party module.</string>
@@ -136,7 +136,7 @@
     <string name="build_protection_line">BBG: %1$s · DDK: %2$s</string>
     <string name="build_sync_network_line">NTsync: %1$s · Networking: %2$s</string>
     <string name="build_virtualization_line">Virtualization support: %1$s</string>
-    <string name="build_external_modules_line">External modules: %1$s</string>
+    <string name="build_external_modules_line">NyaSU module repositories: %1$s</string>
     <string name="build_external_modules_count">%1$d</string>
     <string name="build_oneplus_device_line">OnePlus device: %1$s</string>
     <string name="build_oneplus_kernel_line">OnePlus KMI: %1$s · Kernel %2$s</string>
@@ -151,9 +151,6 @@
     <string name="build_plan_code_copied">Plan code copied</string>
     <string name="build_plan_renamed">Plan renamed</string>
     <string name="build_plan_deleted">Plan deleted</string>
-    <string name="build_select_injection_stage">Select injection stage</string>
-    <string name="build_edit_injection_stage">Edit injection stage</string>
-    <string name="build_remove_module">Remove module</string>
     <string name="build_workflow_required">Workflow must be enabled</string>
     <string name="build_workflow_required_desc_1">Before submitting a build, ABK can not confirm or enable the GitHub Actions build workflow.</string>
     <string name="build_workflow_required_desc_2">Sign in to GitHub in the browser and confirm this account has Actions/Workflow permission for the fork repository.</string>
@@ -173,7 +170,7 @@
     <string name="build_revision_510">Revision (5.10 only)</string>
     <string name="build_revision_placeholder">e.g. r11</string>
     <string name="build_kernelsu_config">KernelSU config</string>
-    <string name="build_kernelsu_variant">KernelSU variant</string>
+    <string name="build_kernelsu_variant">Root solution</string>
     <string name="build_ksu_branch">KSU branch</string>
     <string name="build_custom_ksu_ref">Custom KSU commit/ref</string>
     <string name="build_custom_ksu_ref_placeholder">e.g. abc123, branch:5, or tag</string>
@@ -183,6 +180,10 @@
     <string name="build_oneplus_ksu_branch_desc">OnePlus builds use the upstream default branch for the selected KernelSU variant.</string>
     <string name="build_ksu_variant_deprecated">Upstream ReSukiSU was renamed BakaSU; this build is now using BakaSU.</string>
     <string name="build_ksu_none">None (no root scheme)</string>
+    <string name="build_ksu_nyasu">NyaSU</string>
+    <string name="build_nyasu_root_scheme_desc">Inject root support with the NyaSU SDK. Add external module repositories one per line in the review and customization step.</string>
+    <string name="build_nyasu_modules_title">NyaSU external module repositories</string>
+    <string name="build_nyasu_modules_desc">Enter one Git repository URL per line. Builds clone each repository's main branch.</string>
     <string name="build_standard">stable</string>
     <string name="build_development">development</string>
     <string name="build_features">Feature switches</string>
@@ -225,8 +226,6 @@
     <string name="build_kpm_options">KPM options</string>
     <string name="build_kpm_password">KPM super key (optional)</string>
     <string name="build_kpm_password_placeholder">Empty uses the default password</string>
-    <string name="build_custom_modules">Custom external modules</string>
-    <string name="build_enable_custom_modules">Enable custom external modules</string>
     <string name="extension_invalid_id">Invalid extension ID</string>
     <string name="extension_asset_missing">Extension install asset was not found</string>
     <string name="extension_download_missing">Extension did not declare a download URL</string>
@@ -262,11 +261,6 @@
     <string name="extension_status_companion_ready">Companion ready</string>
     <string name="extension_status_companion_missing">Companion missing</string>
     <string name="extension_missing_companion_desc">Companion app is not installed: %1$s</string>
-    <string name="build_add_from_module_repo">Add from module repository</string>
-    <string name="build_manual_add">Add manually</string>
-    <string name="build_repo_url">Repository URL</string>
-    <string name="build_checking">Checking</string>
-    <string name="build_check_module">Check module</string>
     <string name="build_optional_config">Optional config</string>
     <string name="build_custom_version_optional">Custom version name (optional)</string>
     <string name="build_custom_time_optional">Custom build time (optional)</string>
@@ -327,7 +321,7 @@
     <string name="build_feature_networking">Networking</string>
     <string name="build_feature_virtualization">Virtualization %1$s</string>
     <string name="build_base_config">Base config</string>
-    <string name="build_summary_external_modules">External modules %1$d</string>
+    <string name="build_summary_external_modules">NyaSU repositories %1$d</string>
     <string name="build_hero_desc">Triggers GitHub Actions and automatically organizes img, AK3, manager, and SUSFS modules.</string>
     <string name="build_oneplus_hero_desc">Builds a device-specific AnyKernel3 package from the OnePlus/Oplus manifest.</string>
     <string name="build_susfs_on">SUSFS on</string>
@@ -353,17 +347,13 @@
     <string name="build_more_steps">%1$d more steps are tracked in the background</string>
     <string name="build_step_done">Done</string>
     <string name="build_step_waiting">Waiting</string>
-    <string name="build_external_module_default">External module</string>
-    <string name="build_stage_none">No stage selected</string>
-    <string name="build_source_list">Source %1$s</string>
     <string name="build_source_patch_month_placeholder">2025-09 or lts</string>
     <string name="build_source_patch_month_invalid">Patch month must be YYYY-MM or lts</string>
     <string name="build_section_kernel_desc">Match the Android version, KMI, and security patch date to the current system; use the device recommendation when unsure.</string>
-    <string name="build_section_ksu_desc">Choose the kernel permission solution and matching branch.</string>
+    <string name="build_section_ksu_desc">Choose None or NyaSU. Add SDK module repositories when using NyaSU.</string>
     <string name="build_section_features_desc">Enable only the module capabilities you need to keep debugging simpler.</string>
     <string name="build_section_zram_desc">Add extra kernel support for memory compression algorithms.</string>
     <string name="build_section_kpm_desc">Optional security parameter for KPM.</string>
-    <string name="build_section_custom_modules_desc">Run setup.sh from the external repository root by stage.</string>
     <string name="build_section_default_desc">These fields are saved and will not reset next time.</string>
     <string name="build_status_ready">Ready to build</string>
     <string name="build_recommended_suffix"> (recommended)</string>
@@ -945,13 +935,7 @@
     <!-- Module repository -->
     <string name="module_repo_title">Module Repos</string>
     <string name="module_repo_configure">Configure module repositories</string>
-    <string name="module_repo_select_stage">Select injection stage</string>
     <string name="module_repo_version">Version: %1$s</string>
-    <string name="module_repo_recommended"> (recommended)</string>
-    <string name="module_repo_added_suffix"> (added)</string>
-    <string name="module_repo_added_to_build">Module added to build configuration</string>
-    <string name="module_repo_add_selected">Add selected</string>
-    <string name="module_repo_all_stages">All stages</string>
     <string name="module_repo_open_failed">Cannot open link</string>
     <string name="module_repo_central">Central repository</string>
     <string name="module_repo_back">Back to module repositories</string>
@@ -964,15 +948,12 @@
     <string name="module_repo_joined">Added</string>
     <string name="module_repo_source_count">%1$d sources</string>
     <string name="module_repo_open_repo">Open module repository</string>
-    <string name="module_repo_add_to_build">Add to build configuration</string>
     <string name="module_repo_search">Search modules</string>
-    <string name="module_repo_central_desc">Add index repositories that contain abk-modules.json.</string>
     <string name="module_repo_url">Central repository URL</string>
     <string name="add">Add</string>
     <string name="refresh_all">Refresh all</string>
     <string name="module_repo_empty_title">No central repositories</string>
     <string name="module_repo_empty_desc">After adding a central repository, modules are merged into the main page.</string>
-    <string name="module_repo_delete_keep_modules">Deleting a central repository does not remove single-module repositories already added to the build configuration.</string>
     <string name="module_repo_module_count">%1$d modules</string>
     <string name="module_repo_skipped_count">Skipped %1$d</string>
     <string name="refresh">Refresh</string>
@@ -1363,12 +1344,9 @@
     <string name="gh_repo_link_unsupported">Unsupported module repository link format</string>
     <string name="gh_network_request_failed">Network request failed</string>
     <string name="gh_format_error">Format error</string>
-    <string name="gh_module_conf_invalid">module.conf is invalid: %1$s</string>
-    <string name="gh_module_conf_unreadable">Unable to read module.conf: %1$s</string>
     <string name="gh_json_parse_failed">JSON parsing failed: %1$s</string>
     <string name="gh_catalog_json_unreadable">Unable to read module repository JSON: %1$s</string>
     <string name="gh_root_must_be_object">Root node must be a JSON object</string>
-    <string name="gh_missing_module_name">Missing ABK_MODULE_NAME</string>
     <string name="gh_catalog_fallback_name">Module repository</string>
 
     <!-- Kernel runner repository settings -->
@@ -1406,15 +1384,4 @@
     <string name="wizard_more">More features</string>
     <string name="wizard_stamp">Version and time</string>
     <string name="wizard_defaults">Use defaults</string>
-    <string name="catalog_title">Choose modules</string>
-    <string name="catalog_all">Catalog</string>
-    <string name="catalog_selected">Selected %1$d</string>
-    <string name="catalog_empty">No catalog modules selected</string>
-    <string name="catalog_manage">Manage or add manually</string>
-    <string name="catalog_disabled">Disabled · %1$d saved</string>
-    <string name="catalog_back">Back to build</string>
-    <string name="catalog_stages">Selected stages</string>
-    <string name="catalog_patch">After patching</string>
-    <string name="catalog_build">Before build</string>
-    <string name="catalog_module_set_unavailable">Could not load module set details. Check the repository or remove the saved selection.</string>
 </resources>

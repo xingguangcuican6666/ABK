@@ -9,9 +9,9 @@ import org.junit.Test
 class KernelSupportTest {
 
     @Test
-    fun buildKsuVariantOptionsOnlyAllowNoneAndAllSavedImplementationsNormalizeAway() {
-        assertEquals(listOf(KSU_VARIANT_NONE), KernelSupport.ksuVariantOptions())
-        assertEquals(listOf(KSU_VARIANT_NONE), KernelSupport.onePlusKsuVariantOptions())
+    fun buildKsuVariantOptionsOnlyAllowNoneAndNyaSu() {
+        assertEquals(listOf(KSU_VARIANT_NONE, KSU_VARIANT_NYASU), KernelSupport.ksuVariantOptions())
+        assertEquals(listOf(KSU_VARIANT_NONE, KSU_VARIANT_NYASU), KernelSupport.onePlusKsuVariantOptions())
         assertEquals(KSU_VARIANT_NONE, KernelBuildConfig().kernelsuVariant)
 
         val previousImplementations = listOf(
@@ -50,6 +50,28 @@ class KernelSupportTest {
         // can no longer select a build implementation.
         assertFalse(KernelSupport.isDeprecatedKsuVariantAlias(KSU_VARIANT_BAKASU))
         assertTrue(KernelSupport.isDeprecatedKsuVariantAlias("ReSukiSU"))
+    }
+
+    @Test
+    fun normalizeKeepsNyaSuRepositoriesAsTrimmedDistinctOrderedLines() {
+        val normalized = KernelSupport.normalize(
+            KernelBuildConfig(
+                kernelsuVariant = KSU_VARIANT_NYASU,
+                nyasuModules = listOf(
+                    " https://github.com/example/one ",
+                    "",
+                    "https://github.com/example/two",
+                    "https://github.com/example/one",
+                    "   "
+                )
+            )
+        )
+
+        assertEquals(KSU_VARIANT_NYASU, normalized.kernelsuVariant)
+        assertEquals(
+            listOf("https://github.com/example/one", "https://github.com/example/two"),
+            normalized.nyasuModules
+        )
     }
 
     @Test
@@ -158,12 +180,7 @@ class KernelSupportTest {
                 useKpm = true,
                 cancelSusfs = false,
                 kpmPassword = "secret",
-                virtualizationSupport = "678",
-                customExternalModules = listOf(
-                    CustomExternalModule("  ", "before_build"),
-                    CustomExternalModule(" https://github.com/example/module.git ", "before-build"),
-                    CustomExternalModule("https://github.com/example/module.git", "before_build")
-                )
+                virtualizationSupport = "678"
             )
         )
 
@@ -177,10 +194,6 @@ class KernelSupportTest {
         assertTrue(normalized.cancelSusfs)
         assertEquals("", normalized.kpmPassword)
         assertEquals("off", normalized.virtualizationSupport)
-        assertEquals(
-            listOf(CustomExternalModule("https://github.com/example/module.git", CustomExternalModuleStage.BEFORE_BUILD)),
-            normalized.customExternalModules
-        )
     }
 
     @Test
@@ -237,9 +250,7 @@ class KernelSupportTest {
                 onePlusDeviceManifest = "oneplus_ace5_ultra_b",
                 onePlusUseProxyOptimization = true,
                 useKpm = true,
-                useDdk = true,
-                useCustomExternalModules = true,
-                customExternalModules = listOf(CustomExternalModule("https://github.com/example/module"))
+                useDdk = true
             )
         )
 
@@ -252,7 +263,6 @@ class KernelSupportTest {
         assertFalse(normalized.onePlusUseProxyOptimization)
         assertFalse(normalized.useKpm)
         assertFalse(normalized.useDdk)
-        assertTrue(normalized.customExternalModules.isEmpty())
     }
 
     @Test

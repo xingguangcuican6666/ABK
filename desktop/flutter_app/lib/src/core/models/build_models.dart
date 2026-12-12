@@ -176,8 +176,6 @@ class LocalBuildStatus {
     required this.templateBranch,
     required this.templateCommonBranch,
     required this.branchMonth,
-    required this.customExternalModulesRoot,
-    required this.customExternalModulesManifest,
     required this.latestLogPath,
     required this.supportedTemplates,
   });
@@ -205,8 +203,6 @@ class LocalBuildStatus {
   final String? templateBranch;
   final String? templateCommonBranch;
   final String? branchMonth;
-  final String? customExternalModulesRoot;
-  final String? customExternalModulesManifest;
   final String? latestLogPath;
   final List<LocalBuildTemplate> supportedTemplates;
 
@@ -245,12 +241,6 @@ class LocalBuildStatus {
       templateBranch: _nullableString(json['templateBranch']),
       templateCommonBranch: _nullableString(json['templateCommonBranch']),
       branchMonth: _nullableString(json['branchMonth']),
-      customExternalModulesRoot: _nullableString(
-        json['customExternalModulesRoot'],
-      ),
-      customExternalModulesManifest: _nullableString(
-        json['customExternalModulesManifest'],
-      ),
       latestLogPath: _nullableString(json['latestLogPath']),
       supportedTemplates: _readMapList(
         json['supportedTemplates'],

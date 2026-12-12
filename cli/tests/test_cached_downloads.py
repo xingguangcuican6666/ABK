@@ -164,7 +164,7 @@ class GitDownloadCacheTests(unittest.TestCase):
         self.git("-C", str(self.remote), "branch", "-m", branch)
         self.commit("new upstream source")
         text = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        step = text.split("- name: 克隆依赖仓库", 1)[1].split("- name: 克隆自定义外部模块", 1)[0]
+        step = text.split("- name: 克隆依赖仓库", 1)[1].split("\n      - name:", 1)[0]
         script = textwrap.dedent(step.split("run: |\n", 1)[1])
         retry = re.search(r"(?ms)^retry_git_clone\(\) \{.*?^\}", script).group()
         susfs_gate = next(

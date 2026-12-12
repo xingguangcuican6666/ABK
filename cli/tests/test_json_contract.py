@@ -858,7 +858,7 @@ class JsonContractTests(unittest.TestCase):
     def test_build_dry_run_matches_machine_schema_and_redacts_password(self):
         argv = [
             "abk", "--json", "build", "--dry-run", "--matrix", "a14",
-            "--ksu", "SukiSU", "--kpm", "--kpm-password", "contract-secret",
+            "--ksu", "NyaSU", "--kpm", "--kpm-password", "contract-secret",
             "--force",
         ]
         exit_code, payload, stderr = self._run_main(argv)
@@ -870,15 +870,16 @@ class JsonContractTests(unittest.TestCase):
         self.assertEqual("kernel-a14-6-1.yml", dispatch["workflowFile"])
         self.assertEqual("内核构建 - Android 14 (6.1)", dispatch["workflowName"])
         self.assertEqual("a14", dispatch["target"])
-        self.assertEqual("SukiSU", dispatch["ksuVariant"])
-        self.assertEqual("***", dispatch["inputs"]["kpm_password"])
+        self.assertEqual("NyaSU", dispatch["ksuVariant"])
+        self.assertEqual("false", dispatch["inputs"]["use_kpm"])
+        self.assertNotIn("kpm_password", dispatch["inputs"])
         self.assertNotIn("contract-secret", json.dumps(payload))
         self.assertEqual("", stderr)
 
     def test_single_character_password_does_not_corrupt_structured_fields(self):
         argv = [
             "abk", "--json", "build", "--dry-run", "--matrix", "a14",
-            "--ksu", "SukiSU", "--kpm", "--kpm-password", "a", "--force",
+            "--ksu", "NyaSU", "--kpm", "--kpm-password", "a", "--force",
         ]
         exit_code, payload, stderr = self._run_main(argv)
 
@@ -887,14 +888,15 @@ class JsonContractTests(unittest.TestCase):
         self.assertEqual("kernel-a14-6-1.yml", dispatch["workflowFile"])
         self.assertEqual("内核构建 - Android 14 (6.1)", dispatch["workflowName"])
         self.assertEqual("a14", dispatch["target"])
-        self.assertEqual("***", dispatch["inputs"]["kpm_password"])
+        self.assertEqual("false", dispatch["inputs"]["use_kpm"])
+        self.assertNotIn("kpm_password", dispatch["inputs"])
         self.assertEqual("", stderr)
 
     def test_build_returns_precise_dispatch_run_details(self):
         client = ContractClient()
         argv = [
             "abk", "--json", "--repo", "alice/ABK", "build", "--matrix", "a14",
-            "--ksu", "BakaSU", "--no-kpm", "--force",
+            "--ksu", "NyaSU", "--no-kpm", "--force",
         ]
         with (
             mock.patch.object(abk, "get_token", return_value="test-token"),
@@ -916,7 +918,7 @@ class JsonContractTests(unittest.TestCase):
         client.get_run = mock.Mock(side_effect=RuntimeError("run not visible yet"))
         argv = [
             "abk", "--json", "--repo", "alice/ABK", "build", "--matrix", "a14",
-            "--ksu", "BakaSU", "--no-kpm", "--force",
+            "--ksu", "NyaSU", "--no-kpm", "--force",
         ]
         with (
             mock.patch.object(abk, "get_token", return_value="test-token"),
@@ -949,7 +951,7 @@ class JsonContractTests(unittest.TestCase):
         client = PartialFailureClient()
         argv = [
             "abk", "--json", "--repo", "alice/ABK", "build", "--matrix", "both",
-            "--ksu", "SukiSU", "--kpm", "--kpm-password", "contract-secret",
+            "--ksu", "NyaSU", "--kpm", "--kpm-password", "contract-secret",
             "--force",
         ]
         with (

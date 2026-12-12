@@ -4,7 +4,6 @@ import 'package:abk_desktop/src/core/models/build_models.dart';
 import 'package:abk_desktop/src/core/models/device_models.dart';
 import 'package:abk_desktop/src/core/models/sidecar_models.dart';
 import 'package:abk_desktop/src/features/build/build_page_controller.dart';
-import 'package:abk_desktop/src/features/build/build_module_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:typed_data';
 
@@ -28,7 +27,6 @@ void main() {
     final controller = BuildPageController(
       api: api,
       bootstrapOnInit: false,
-      catalogClient: _FakeCatalogClient(),
     );
     addTearDown(controller.dispose);
 
@@ -72,58 +70,6 @@ void main() {
     expect(state.localBuildTasks.length, 1);
     expect(state.localBuildTasks.single.kind, 'local.backend.install');
     expect(state.activeLocalTask?.id, 'backend-install');
-  });
-
-  test('replaceModuleSetSelection keeps set workflow syntax', () {
-    final controller = BuildPageController(
-      api: _FakeBuildApi(pollResults: const <GitHubLoginResult>[]),
-      bootstrapOnInit: false,
-      catalogClient: _FakeCatalogClient(),
-    );
-    addTearDown(controller.dispose);
-
-    controller.replaceModuleSetSelection(
-      groupRepoUrl: 'https://github.com/acme/abk-set',
-      metadata: const BuildExternalModuleMetadata(
-        name: 'ABK Extras',
-        version: '1.2.3',
-        description: 'A grouped module pack',
-        kind: 'module_set',
-        moduleSetId: 'abk-extras',
-        supportedStages: <String>['after_patch', 'before_build'],
-        defaultStage: 'after_patch',
-        recommendedStages: <String>['after_patch'],
-        children: <BuildModuleSetChildMetadata>[],
-        magiskModuleName: '',
-        magiskModuleDownloadUrl: '',
-      ),
-      selections: const <BuildModuleSetChildMetadata, List<String>>{
-        BuildModuleSetChildMetadata(
-          id: 'graphics',
-          name: 'Graphics Pack',
-          description: 'GPU tuning',
-          repoUrl: 'https://github.com/acme/graphics',
-          supportedStages: <String>['after_patch', 'before_build'],
-          defaultStage: 'after_patch',
-          recommendedStages: <String>['before_build'],
-          groupRole: 'driver',
-          controllable: true,
-          hasWebUi: false,
-          magiskModuleName: '',
-          magiskModuleDownloadUrl: '',
-        ): <String>[
-          'before_build',
-        ],
-      },
-      fromCatalog: true,
-    );
-
-    expect(
-      controller.state.form.customModules,
-      'set:https://github.com/acme/abk-set#graphics;before_build',
-    );
-    expect(controller.state.selectedModules.single.isModuleSetChild, isTrue);
-    expect(controller.state.selectedModules.single.groupName, 'ABK Extras');
   });
 
   test(
@@ -197,7 +143,6 @@ void main() {
       final controller = BuildPageController(
         api: api,
         bootstrapOnInit: false,
-        catalogClient: _FakeCatalogClient(),
       );
       addTearDown(controller.dispose);
 
@@ -297,7 +242,6 @@ void main() {
       final controller = BuildPageController(
         api: api,
         bootstrapOnInit: false,
-        catalogClient: _FakeCatalogClient(),
       );
       addTearDown(controller.dispose);
 
@@ -405,7 +349,6 @@ void main() {
       final controller = BuildPageController(
         api: api,
         bootstrapOnInit: false,
-        catalogClient: _FakeCatalogClient(),
       );
       addTearDown(controller.dispose);
 
@@ -491,7 +434,6 @@ void main() {
       final controller = BuildPageController(
         api: api,
         bootstrapOnInit: false,
-        catalogClient: _FakeCatalogClient(),
       );
       addTearDown(controller.dispose);
 
@@ -582,7 +524,6 @@ void main() {
       final controller = BuildPageController(
         api: api,
         bootstrapOnInit: false,
-        catalogClient: _FakeCatalogClient(),
       );
       addTearDown(controller.dispose);
 
@@ -603,29 +544,6 @@ void main() {
       expect(savedBuild['virt'], 'off');
     },
   );
-}
-
-class _FakeCatalogClient extends BuildModuleCatalogClient {
-  @override
-  Future<BuildModuleRepository> fetchRepository(String repositoryUrl) async {
-    return BuildModuleRepository(
-      url: repositoryUrl,
-      name: 'ABK Repo',
-      modules: const <BuildModuleCatalogItem>[],
-      error: null,
-      indexUrl: null,
-    );
-  }
-
-  @override
-  Future<BuildExternalModuleMetadata> fetchModuleMetadata(
-    String repositoryUrl,
-  ) async {
-    throw UnimplementedError();
-  }
-
-  @override
-  void close() {}
 }
 
 class _FakeBuildApi implements AbkSidecarApi {
@@ -954,8 +872,6 @@ class _FakeBuildApi implements AbkSidecarApi {
       templateBranch: null,
       templateCommonBranch: null,
       branchMonth: null,
-      customExternalModulesRoot: null,
-      customExternalModulesManifest: null,
       latestLogPath: null,
       supportedTemplates: <LocalBuildTemplate>[],
     );

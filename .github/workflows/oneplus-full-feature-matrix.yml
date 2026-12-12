@@ -8,11 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       kernelsu_variant:
-        description: "KernelSU 变体"
+        description: "Root 方案"
         required: true
         type: choice
         options:
           - None
+          - NyaSU
         default: None
       enable_susfs:
         description: "启用 SUSFS（android14/6.1、android15/6.6、android16/6.12）"
@@ -49,11 +50,20 @@ on:
         required: false
         type: boolean
         default: false
+      nyasu_modules:
+        description: "NyaSU 模块仓库（每行一个仓库 URL）"
+        required: false
+        type: string
+        default: ""
   workflow_call:
     inputs:
       kernelsu_variant:
         required: true
         type: string
+      nyasu_modules:
+        required: false
+        type: string
+        default: ""
       enable_susfs:
         required: false
         type: boolean
@@ -98,7 +108,7 @@ jobs:
         id: oneplus-matrix
         shell: bash
         env:
-          MATRIX_KSU_VARIANT: None
+          MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
           MATRIX_ENABLE_SUSFS: false
           MATRIX_USE_KPM: false
           MATRIX_USE_LZ4KD: ${{ inputs.use_lz4kd }}
@@ -277,7 +287,7 @@ jobs:
                       display_name, system_version = PROFILE_MAP[device_manifest]
                       enable_susfs = (
                           os.environ.get("MATRIX_ENABLE_SUSFS", "").lower() == "true"
-                          and os.environ.get("MATRIX_KSU_VARIANT", "") != "None"
+                          and os.environ.get("MATRIX_KSU_VARIANT", "") not in {"None", "NyaSU"}
                           and f"{android_version}/{kernel_version}" in {
                               "android14/6.1",
                               "android15/6.6",
@@ -356,7 +366,8 @@ jobs:
       device_manifest: ${{ matrix.device_manifest }}
       android_version: ${{ matrix.android_version }}
       kernel_version: ${{ matrix.kernel_version }}
-      ksu_variant: None
+      ksu_variant: ${{ inputs.kernelsu_variant }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       enable_susfs: false
       use_kpm: false
       use_lz4kd: ${{ inputs.use_lz4kd }}

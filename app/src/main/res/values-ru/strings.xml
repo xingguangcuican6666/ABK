@@ -22,7 +22,7 @@
     <string name="terms_effective_date">Дата вступления в силу: 2026-05-07</string>
     <string name="terms_intro">Прочтите соглашение полностью. Нажимая «Принять и продолжить», вы подтверждаете, что понимаете и принимаете все условия. Если не согласны — нажмите «Не принимаю и выйти».</string>
     <string name="terms_section_usage">1. Назначение приложения</string>
-    <string name="terms_usage_1">ABK запускает сборки GitHub Actions, скачивает, прошивает или устанавливает артефакты GKI KernelSU / SUSFS, а также предоставляет проверку root, авторизацию GitHub, проверку Fork, внедрение пользовательских внешних модулей, синхронизацию прогресса сборки и управление артефактами.</string>
+    <string name="terms_usage_1">ABK запускает сборки ядер GKI, исходников в стиле LOS и OnePlus, скачивает и прошивает артефакты. В приложении доступны варианты root None / NyaSU, настройка модулей NyaSU SDK, проверка root, авторизация GitHub, синхронизация прогресса и управление артефактами.</string>
     <string name="terms_usage_2">ABK предназначен для обучения, исследований, личного использования и отладки на устройствах, на которые у вас есть законные права. Совместимость, успешная загрузка, успешная прошивка, работоспособность root, обход обнаружения и долговременная стабильность не гарантируются.</string>
     <string name="terms_section_risk">2. Предупреждение о высоком риске</string>
     <string name="terms_risk_1">Сборка, изменение, прошивка boot, init_boot, vendor_boot, образов ядра, пакетов AnyKernel3 или установка низкоуровневых модулей — операции с высоким риском. Они могут привести к отказу загрузки, циклическим перезагрузкам, повреждению данных, проблемам с разделами, отказу системных служб, потере гарантии или сервисного обслуживания.</string>
@@ -30,16 +30,16 @@
     <string name="terms_risk_3">Не продолжайте сборку или прошивку, если не уверены в модели устройства, схеме разделов, версии Android, версии ядра, уровне патча безопасности, совместимости KMI и плане отката.</string>
     <string name="terms_section_legal">3. Ограничения законного использования</string>
     <string name="terms_legal_1">Используйте ABK только на устройствах, аккаунтах, репозиториях и в сетях, которыми вы владеете или на которые имеете явное разрешение.</string>
-    <string name="terms_legal_2">Запрещено использовать ABK, workflow-процессы, патчи, пользовательские внешние модули или артефакты сборки в целях несанкционированного доступа, обхода контроля рисков, мошенничества, скрытия вредоносной активности, кражи данных, нарушения сервисов, обхода аудита, массовых злоупотреблений, нарушения прав других лиц или любых незаконных действий.</string>
+    <string name="terms_legal_2">Запрещено использовать ABK, workflow-процессы, патчи, модули NyaSU или артефакты сборки для несанкционированного доступа, обхода контроля рисков, мошенничества, скрытия вредоносной активности, кражи данных, нарушения сервисов, обхода аудита, массовых злоупотреблений, нарушения прав других лиц или любых незаконных действий.</string>
     <string name="terms_legal_3">Вы обязаны самостоятельно убедиться в соответствии местному законодательству, правилам платформ, условиям производителя устройства и требованиям лицензий вышестоящих проектов.</string>
-    <string name="terms_section_third_party">4. Сторонние проекты и внешние модули</string>
+    <string name="terms_section_third_party">4. Сторонние проекты и модули NyaSU</string>
     <string name="terms_third_party_1">ABK объединяет несколько сторонних проектов, патчей, скриптов и источников загрузки. За код, лицензии, стабильность, безопасность и совместимость стороннего ПО отвечают соответствующие вышестоящие проекты.</string>
-    <string name="terms_third_party_2">Включение пользовательского внешнего модуля клонирует внешний репозиторий и выполняет setup.sh из его корня. Перед запуском проверьте содержимое скрипта, историю коммитов, доверие к источнику и влияние на права.</string>
-    <string name="terms_third_party_3">Внешние модули могут изменять исходный код ядра, defconfig, скрипты сборки или содержимое артефактов. За ошибки сборки, проблемы с устройством, риски безопасности или вопросы соответствия, вызванные внешними модулями, отвечают пользователь и поставщик модуля.</string>
+    <string name="terms_third_party_2">Модули NyaSU содержат module.prop, hooks.toml, src/ и при необходимости patches/. SDK NyaSU читает эти файлы и генерирует патчи ядра. Перед сборкой проверьте репозиторий, объявления hook, исходный код C и патчи.</string>
+    <string name="terms_third_party_3">Модули NyaSU могут изменять исходный код ядра или добавлять сгенерированный код. За ошибки сборки, проблемы с устройством, риски безопасности или соответствия, вызванные модулем, отвечают пользователь и поставщик модуля.</string>
     <string name="terms_section_privacy">5. Авторизация, приватность и риски аккаунта</string>
     <string name="terms_privacy_1">ABK использует GitHub Device Flow для получения токена авторизации, чтобы проверять или управлять Fork, запускать Actions, читать статусы сборок и скачивать артефакты. Понимайте границы выдаваемых прав и самостоятельно следите за безопасностью своего аккаунта GitHub.</string>
     <string name="terms_privacy_2">ABK может запрашивать root при прошивке, установке модулей или определении состояния устройства. Выдача root повышает системный риск — сами оценивайте необходимость операции.</string>
-    <string name="terms_privacy_3">Не раскрывайте токены, ключи, личные данные, чувствительную информацию об устройстве или закрытые артефакты сборки в пользовательских модулях, публичных репозиториях, логах или issues.</string>
+    <string name="terms_privacy_3">Не раскрывайте токены, ключи, личные данные, чувствительную информацию об устройстве или закрытые артефакты сборки в репозиториях модулей NyaSU, публичных репозиториях, логах или issues.</string>
     <string name="terms_section_disclaimer">6. Отказ от ответственности</string>
     <string name="terms_disclaimer_1">В пределах, допустимых законом, разработчики, мейнтейнеры и контрибьюторы ABK не несут ответственности за повреждение устройства, потерю данных, риски для аккаунта, перебои в сервисах, проблемы соответствия, претензии третьих лиц и любые прямые или косвенные убытки, вызванные использованием, изменением, распространением или зависимостью от ABK либо его артефактов сборки.</string>
     <string name="terms_disclaimer_2">ABK предоставляется «как есть». Отсутствие дефектов, перебоев и рисков безопасности не гарантируется. Совместимость с конкретными устройствами, версиями системы, ветками ядра и сторонними модулями также не гарантируется.</string>
@@ -136,7 +136,7 @@
     <string name="build_protection_line">BBG: %1$s · DDK: %2$s</string>
     <string name="build_sync_network_line">NTsync: %1$s · сеть: %2$s</string>
     <string name="build_virtualization_line">Поддержка виртуализации: %1$s</string>
-    <string name="build_external_modules_line">Внешние модули: %1$s</string>
+    <string name="build_external_modules_line">Репозитории модулей NyaSU: %1$s</string>
     <string name="build_external_modules_count">%1$d</string>
     <string name="build_oneplus_device_line">Устройство OnePlus: %1$s</string>
     <string name="build_oneplus_kernel_line">KMI OnePlus: %1$s · ядро %2$s</string>
@@ -151,9 +151,6 @@
     <string name="build_plan_code_copied">Код пресета скопирован</string>
     <string name="build_plan_renamed">Пресет переименован</string>
     <string name="build_plan_deleted">Пресет удалён</string>
-    <string name="build_select_injection_stage">Выбрать этап внедрения</string>
-    <string name="build_edit_injection_stage">Изменить этап внедрения</string>
-    <string name="build_remove_module">Убрать модуль</string>
     <string name="build_workflow_required">Workflow должен быть включён</string>
     <string name="build_workflow_required_desc_1">Перед отправкой сборки ABK не смог подтвердить или включить workflow сборки в GitHub Actions.</string>
     <string name="build_workflow_required_desc_2">Войдите в GitHub в браузере и убедитесь, что у этого аккаунта есть права Actions/Workflow на Fork-репозиторий.</string>
@@ -173,7 +170,7 @@
     <string name="build_revision_510">Ревизия (только для 5.10)</string>
     <string name="build_revision_placeholder">например, r11</string>
     <string name="build_kernelsu_config">Настройка KernelSU</string>
-    <string name="build_kernelsu_variant">Вариант KernelSU</string>
+    <string name="build_kernelsu_variant">Вариант Root</string>
     <string name="build_ksu_branch">Ветка KSU</string>
     <string name="build_custom_ksu_ref">Свой KSU commit/ref</string>
     <string name="build_custom_ksu_ref_placeholder">например, abc123, branch:5 или tag</string>
@@ -183,6 +180,10 @@
     <string name="build_oneplus_ksu_branch_desc">Сборки OnePlus используют ветку upstream по умолчанию для выбранного варианта KernelSU.</string>
     <string name="build_ksu_variant_deprecated">Апстрим ReSukiSU переименован в BakaSU; эта сборка использует BakaSU.</string>
     <string name="build_ksu_none">None (без root)</string>
+    <string name="build_ksu_nyasu">NyaSU</string>
+    <string name="build_nyasu_root_scheme_desc">Внедряет поддержку root с помощью SDK NyaSU. Добавьте внешние репозитории модулей по одному в строке на шаге проверки и настройки.</string>
+    <string name="build_nyasu_modules_title">Внешние репозитории модулей NyaSU</string>
+    <string name="build_nyasu_modules_desc">Укажите URL Git-репозитория в каждой строке. Сборка клонирует ветку main каждого репозитория.</string>
     <string name="build_standard">стабильная</string>
     <string name="build_development">разработка</string>
     <string name="build_features">Переключатели функций</string>
@@ -225,8 +226,6 @@
     <string name="build_kpm_options">Параметры KPM</string>
     <string name="build_kpm_password">Супер-ключ KPM (необязательно)</string>
     <string name="build_kpm_password_placeholder">Пусто = пароль по умолчанию</string>
-    <string name="build_custom_modules">Пользовательские внешние модули</string>
-    <string name="build_enable_custom_modules">Использовать внешние модули</string>
     <string name="extension_invalid_id">Неверный ID расширения</string>
     <string name="extension_asset_missing">Файл установки расширения не найден</string>
     <string name="extension_download_missing">Нет ссылки для скачивания приложения-компаньона</string>
@@ -262,11 +261,6 @@
     <string name="extension_status_companion_ready">Компаньон установлен</string>
     <string name="extension_status_companion_missing">Компаньон не установлен</string>
     <string name="extension_missing_companion_desc">Приложение-компаньон не установлено: %1$s</string>
-    <string name="build_add_from_module_repo">Добавить из репозитория модулей</string>
-    <string name="build_manual_add">Добавить вручную</string>
-    <string name="build_repo_url">Ссылка на репозиторий</string>
-    <string name="build_checking">Проверка</string>
-    <string name="build_check_module">Проверить модуль</string>
     <string name="build_optional_config">Дополнительные параметры</string>
     <string name="build_custom_version_optional">Своё название версии (необязательно)</string>
     <string name="build_custom_time_optional">Своё время сборки (необязательно)</string>
@@ -327,7 +321,7 @@
     <string name="build_feature_networking">Сетевые улучшения</string>
     <string name="build_feature_virtualization">Виртуализация %1$s</string>
     <string name="build_base_config">Базовая конфигурация</string>
-    <string name="build_summary_external_modules">Внешние модули: %1$d</string>
+    <string name="build_summary_external_modules">Репозитории NyaSU: %1$d</string>
     <string name="build_hero_desc">Запускает GitHub Actions и автоматически упорядочивает img, AK3, менеджер и модули SUSFS.</string>
     <string name="build_oneplus_hero_desc">Собирает пакет AnyKernel3 под устройство из manifest OnePlus/Oplus.</string>
     <string name="build_susfs_on">SUSFS вкл</string>
@@ -353,17 +347,13 @@
     <string name="build_more_steps">Ещё %1$d шагов отслеживаются в фоне</string>
     <string name="build_step_done">Готово</string>
     <string name="build_step_waiting">Ожидание</string>
-    <string name="build_external_module_default">Внешний модуль</string>
-    <string name="build_stage_none">Этап не выбран</string>
-    <string name="build_source_list">Источник %1$s</string>
     <string name="build_source_patch_month_placeholder">2025-09 или lts</string>
     <string name="build_source_patch_month_invalid">Месяц патча должен быть в формате YYYY-MM или lts</string>
     <string name="build_section_kernel_desc">Выберите Android, KMI и дату патча безопасности для текущей системы; если не уверены, используйте рекомендацию устройства.</string>
-    <string name="build_section_ksu_desc">Выберите схему прав ядра и соответствующую ветку.</string>
+    <string name="build_section_ksu_desc">Выберите None или NyaSU. Для NyaSU можно указать репозитории модулей SDK.</string>
     <string name="build_section_features_desc">Включайте только нужные возможности — чем меньше изменений, тем проще отлаживать.</string>
     <string name="build_section_zram_desc">Добавьте в ядро дополнительные алгоритмы сжатия памяти.</string>
     <string name="build_section_kpm_desc">Необязательный параметр безопасности для KPM.</string>
-    <string name="build_section_custom_modules_desc">Выполнение setup.sh из корня внешнего репозитория по этапам.</string>
     <string name="build_section_default_desc">Эти поля сохраняются и не сбрасываются при следующем открытии.</string>
     <string name="build_status_ready">Готово к сборке</string>
     <string name="build_recommended_suffix"> (рекомендуется)</string>
@@ -943,13 +933,7 @@
     <!-- Module repository -->
     <string name="module_repo_title">Репозитории</string>
     <string name="module_repo_configure">Настроить репозитории модулей</string>
-    <string name="module_repo_select_stage">Выбрать этап внедрения</string>
     <string name="module_repo_version">Версия: %1$s</string>
-    <string name="module_repo_recommended"> (рекомендуется)</string>
-    <string name="module_repo_added_suffix"> (добавлено)</string>
-    <string name="module_repo_added_to_build">Модуль добавлен в конфигурацию сборки</string>
-    <string name="module_repo_add_selected">Добавить выбранные</string>
-    <string name="module_repo_all_stages">Все этапы</string>
     <string name="module_repo_open_failed">Не удалось открыть ссылку</string>
     <string name="module_repo_central">Центральный репозиторий</string>
     <string name="module_repo_back">Назад к репозиториям модулей</string>
@@ -962,15 +946,12 @@
     <string name="module_repo_joined">Добавлено</string>
     <string name="module_repo_source_count">Источников: %1$d</string>
     <string name="module_repo_open_repo">Открыть репозиторий модуля</string>
-    <string name="module_repo_add_to_build">Добавить в конфигурацию сборки</string>
     <string name="module_repo_search">Поиск модулей</string>
-    <string name="module_repo_central_desc">Добавьте индексный репозиторий, содержащий abk-modules.json.</string>
     <string name="module_repo_url">Ссылка на центральный репозиторий</string>
     <string name="add">Добавить</string>
     <string name="refresh_all">Обн. всё</string>
     <string name="module_repo_empty_title">Центральных репозиториев нет</string>
     <string name="module_repo_empty_desc">После добавления центрального репозитория модули объединяются на главной странице.</string>
-    <string name="module_repo_delete_keep_modules">Удаление центрального репозитория не убирает одиночные репозитории модулей, уже добавленные в конфигурацию сборки.</string>
     <string name="module_repo_module_count">Модулей: %1$d</string>
     <string name="module_repo_skipped_count">Пропущено: %1$d</string>
     <string name="refresh">Обновить</string>
@@ -1290,12 +1271,9 @@
     <string name="gh_repo_link_unsupported">Формат ссылки на репозиторий модулей не поддерживается</string>
     <string name="gh_network_request_failed">Сетевой запрос не удался</string>
     <string name="gh_format_error">Ошибка формата</string>
-    <string name="gh_module_conf_invalid">module.conf некорректен: %1$s</string>
-    <string name="gh_module_conf_unreadable">Не удалось прочитать module.conf: %1$s</string>
     <string name="gh_json_parse_failed">Не удалось разобрать JSON: %1$s</string>
     <string name="gh_catalog_json_unreadable">Не удалось прочитать JSON репозитория модулей: %1$s</string>
     <string name="gh_root_must_be_object">Корневой узел должен быть JSON-объектом</string>
-    <string name="gh_missing_module_name">Отсутствует ABK_MODULE_NAME</string>
     <string name="gh_catalog_fallback_name">Репозиторий модулей</string>
 
     <!-- Kernel runner repository settings -->
@@ -1333,15 +1311,4 @@
     <string name="wizard_more">Другие функции</string>
     <string name="wizard_stamp">Версия и время</string>
     <string name="wizard_defaults">По умолчанию</string>
-    <string name="catalog_title">Выбор модулей</string>
-    <string name="catalog_all">Каталог</string>
-    <string name="catalog_selected">Выбрано %1$d</string>
-    <string name="catalog_empty">Нет выбранных модулей</string>
-    <string name="catalog_manage">Настроить или добавить вручную</string>
-    <string name="catalog_disabled">Отключено · сохранено %1$d</string>
-    <string name="catalog_back">К сборке</string>
-    <string name="catalog_stages">Выбранные этапы</string>
-    <string name="catalog_patch">После патчей</string>
-    <string name="catalog_build">Перед сборкой</string>
-    <string name="catalog_module_set_unavailable">Не удалось загрузить набор модулей. Проверьте репозиторий или удалите выбор.</string>
 </resources>

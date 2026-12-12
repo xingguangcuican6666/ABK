@@ -703,11 +703,7 @@ private fun AbkMainScaffold(
                         )
                         AbkTab.Modules -> ModuleRepositoryScreen(
                             vm = vm,
-                            mode = if (state.runtimeNavigationEnabled) {
-                                com.abk.kernel.ui.screens.ModuleRepositoryMode.RUNTIME_STANDARD
-                            } else {
-                                com.abk.kernel.ui.screens.ModuleRepositoryMode.BUILD_ABK
-                            },
+                            mode = com.abk.kernel.ui.screens.ModuleRepositoryMode.RUNTIME_STANDARD,
                             outerPadding = contentPadding,
                             onRepositoryPageVisibleChange = { moduleRepositoryPageVisible = it }
                         )

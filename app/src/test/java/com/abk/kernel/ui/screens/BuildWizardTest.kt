@@ -46,8 +46,10 @@ class BuildWizardTest {
     private fun render(valid: () -> Boolean = { true }) {
         compose.setContent {
             var target by remember { mutableStateOf(BUILD_TARGET_GKI) }
-            var config by remember { mutableStateOf(KernelSupport.normalize(KernelBuildConfig())) }
-            val update: (KernelBuildConfig) -> Unit = { config = it }
+            var config by remember {
+                mutableStateOf(KernelSupport.normalize(KernelBuildConfig()))
+            }
+            val update: (KernelBuildConfig) -> Unit = { config = KernelSupport.normalize(it) }
             AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
                 BlurScreenScaffold(MainUiState(blurEnabled = false).blurConfig,
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -61,14 +63,16 @@ class BuildWizardTest {
                         } else if (target == BUILD_TARGET_GKI) {
                             when (step) {
                                 1 -> WizardPanel { GkiVersionFields(config, null, update) }
-                                2 -> WizardRoot(config)
+                                2 -> WizardRoot(config, update)
                                 3 -> WizardFeatures(config, update)
                                 4 -> {
                                     WizardSummary(config)
                                     WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                                         stringResource(R.string.build_kernel_options_summary, 0, 0, 0, 0), {})
-                                    BuildModuleEntry(listOf("Build Notes"), true) {}
-                                    WizardDisclosure(stringResource(R.string.catalog_manage)) {}
+                                    if (config.kernelsuVariant == KSU_VARIANT_NYASU) {
+                                        NyaSUModuleRepositoryEditor(config, update)
+                                    }
+                                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("nyasu-module-repositories"))
                                     WizardStamp(config, update)
                                 }
                             }
@@ -94,6 +98,12 @@ class BuildWizardTest {
         click(R.string.wizard_next)
         snapshot("wizard-root")
         label(R.string.build_ksu_none).assertIsDisplayed()
+        compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsNotSelected()
+        click(R.string.build_ksu_nyasu)
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
+        compose.onNodeWithTag("build-root-choice-none").assertIsNotSelected()
+        label(R.string.build_nyasu_root_scheme_desc).assertIsDisplayed()
         label(R.string.build_ksu_branch).assertDoesNotExist()
         compose.onNodeWithText(KSU_VARIANT_OFFICIAL).assertDoesNotExist()
         compose.onNodeWithText(KSU_VARIANT_SUKISU).assertDoesNotExist()
@@ -115,21 +125,50 @@ class BuildWizardTest {
         snapshot("wizard-extras")
         compose.onNodeWithText("5 / 5").assertExists()
         label(R.string.build_kernel_options_title).assertExists()
-        label(R.string.catalog_manage).assertExists()
+        label(R.string.build_nyasu_modules_title).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput(
+            " https://github.com/example/one \n\nhttps://github.com/example/two\nhttps://github.com/example/one "
+        )
+        compose.onNodeWithTag("nyasu-module-repositories").assertTextEquals(
+            "https://github.com/example/one|https://github.com/example/two"
+        )
         click(R.string.wizard_stamp)
         compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_custom_version_optional)).assertExists()
+        compose.onNodeWithText("https://github.com/example/two").assertExists()
         click(R.string.wizard_back)
         compose.onNodeWithText("4 / 5").assertExists()
+        click(R.string.wizard_back)
+        compose.onNodeWithText("3 / 5").assertExists()
+        click(R.string.wizard_back)
+        compose.onNodeWithText("2 / 5").assertExists()
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
+        click(R.string.build_ksu_none)
+        compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
+        click(R.string.build_ksu_nyasu)
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
+        repeat(3) { click(R.string.wizard_next) }
+        label(R.string.build_nyasu_modules_title).assertIsDisplayed()
+        compose.onNodeWithTag("nyasu-module-repositories").assertTextEquals(
+            "https://github.com/example/one|https://github.com/example/two"
+        )
     }
 
-    @Test fun onePlusRootStepAlsoOnlyOffersNone() {
+    @Test fun onePlusRootStepAlsoOffersNoneAndNyaSU() {
         compose.setContent {
             AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
-                WizardRoot(KernelSupport.normalize(KernelBuildConfig(buildTarget = BUILD_TARGET_ONEPLUS)))
+                var config by remember {
+                    mutableStateOf(KernelSupport.normalize(KernelBuildConfig(buildTarget = BUILD_TARGET_ONEPLUS)))
+                }
+                WizardRoot(config) { config = KernelSupport.normalize(it) }
             }
         }
 
         label(R.string.build_ksu_none).assertIsDisplayed()
+        label(R.string.build_ksu_nyasu).assertIsDisplayed()
+        compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsNotSelected()
+        click(R.string.build_ksu_nyasu)
+        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
         compose.onNodeWithText(KSU_VARIANT_OFFICIAL).assertDoesNotExist()
         compose.onNodeWithText(KSU_VARIANT_SUKISU).assertDoesNotExist()
         compose.onNodeWithText(KSU_VARIANT_BAKASU).assertDoesNotExist()

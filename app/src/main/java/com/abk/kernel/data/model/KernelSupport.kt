@@ -346,40 +346,10 @@ object KernelSupport {
             } else {
                 normalizeCustomKernelOptions(config.customKernelOptions)
             },
-            useCustomExternalModules = if (isOnePlus) false else config.useCustomExternalModules,
-            customExternalModules = if (isOnePlus) {
-                emptyList()
-            } else {
-                config.customExternalModules.orEmpty()
-                    .mapNotNull { module ->
-                        val url = module.url.trim()
-                        if (url.isBlank()) {
-                            null
-                        } else {
-                            module.copy(
-                                url = url,
-                                stage = CustomExternalModuleStage.normalize(module.stage),
-                                entryKind = CustomExternalModuleEntryKind.normalize(module.entryKind),
-                                groupRepoUrl = module.groupRepoUrl.trim(),
-                                childId = module.childId.trim(),
-                                childName = module.childName.trim(),
-                                groupId = module.groupId.trim(),
-                                groupName = module.groupName.trim(),
-                                groupRole = module.groupRole.trim(),
-                                groupDescription = module.groupDescription.trim()
-                            )
-                        }
-                }
-                    .distinctBy {
-                        listOf(
-                            it.url.lowercase(),
-                            CustomExternalModuleStage.normalize(it.stage),
-                            CustomExternalModuleEntryKind.normalize(it.entryKind),
-                            it.groupRepoUrl.lowercase(),
-                            it.childId.lowercase()
-                        )
-                    }
-            },
+            nyasuModules = config.nyasuModules.orEmpty()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .distinct(),
             onePlusCpu = if (isOnePlus) onePlusCpu else "sm8650",
             onePlusDeviceManifest = if (isOnePlus) onePlusDeviceManifest else "oneplus_12_b",
             onePlusUseLz4kd = if (isOnePlus) onePlusLz4kdEnabled && config.onePlusUseLz4kd else false,
@@ -495,10 +465,10 @@ object KernelSupport {
 
     @Suppress("UNUSED_PARAMETER")
     fun normalizeKsuVariant(value: String?, buildTarget: String?): String {
-        // Build-time root implementations are disabled. Force None at the central
-        // config boundary so old saved plans, presets and imported payloads cannot
-        // re-enable an implementation by bypassing the current UI.
-        return KSU_VARIANT_NONE
+        return when (value.orEmpty().trim().lowercase()) {
+            KSU_VARIANT_NYASU.lowercase() -> KSU_VARIANT_NYASU
+            else -> KSU_VARIANT_NONE
+        }
     }
 
     fun ksuBranchOptions(): List<String> = KSU_BRANCH_STANDARD_OPTIONS

@@ -20,7 +20,6 @@ ANYKERNEL3_SOURCE="$SOURCES_DIR/AnyKernel3"
 KERNEL_PATCHES_SOURCE="$SOURCES_DIR/kernel_patches"
 SUKISU_PATCHES_SOURCE="$SOURCES_DIR/SukiSU_patch"
 ACTION_BUILD_SOURCE="$SOURCES_DIR/Action-Build"
-SUSFS_SOURCE="$SOURCES_DIR/susfs4ksu"
 GCC_SOURCE="$SOURCES_DIR/gcc"
 VIRTUALIZATION_SOURCE="$SOURCES_DIR/Droidspaces-OSS"
 
@@ -28,7 +27,6 @@ ANYKERNEL3_REPO_URL="https://github.com/WildKernels/AnyKernel3.git"
 KERNEL_PATCHES_REPO_URL="https://github.com/WildKernels/kernel_patches.git"
 SUKISU_PATCHES_REPO_URL="https://github.com/ShirkNeko/SukiSU_patch.git"
 ACTION_BUILD_REPO_URL="https://github.com/Numbersf/Action-Build.git"
-SUSFS_REPO_URL="https://gitlab.com/simonpunk/susfs4ksu.git"
 GCC_REPO_URL="https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git"
 VIRTUALIZATION_REPO_URL="https://github.com/ravindu644/Droidspaces-OSS.git"
 
@@ -220,10 +218,6 @@ resolve_template_root() {
 
 manifest_branch_for() {
     printf 'common-%s-%s-%s\n' "$1" "$2" "$3"
-}
-
-susfs_branch_for() {
-    printf 'gki-%s-%s\n' "$1" "$2"
 }
 
 read_manifest_common_revision() {
@@ -490,7 +484,6 @@ export ANYKERNEL3_SOURCE="$ANYKERNEL3_SOURCE"
 export KERNEL_PATCHES_SOURCE="$KERNEL_PATCHES_SOURCE"
 export SUKISU_PATCHES_SOURCE="$SUKISU_PATCHES_SOURCE"
 export ACTION_BUILD_SOURCE="$ACTION_BUILD_SOURCE"
-export SUSFS_SOURCE="$SUSFS_SOURCE"
 export GCC_SOURCE="$GCC_SOURCE"
 export VIRTUALIZATION_SOURCE="$VIRTUALIZATION_SOURCE"
 export VIRTUALIZATION_SUPPORT_PATCHES="\$VIRTUALIZATION_SOURCE/Documentation/resources/kernel-patches/GKI"
@@ -505,8 +498,6 @@ export BOOT_SIGN_KEY_PATH="$boot_sign_key_path"
 
 export CCACHE_DIR="\$CACHE_DIR/ccache"
 export BAZEL_DISK_CACHE="\$CACHE_DIR/bazel-disk"
-export CUSTOM_EXTERNAL_MODULES_MANIFEST="\$STATE_DATA_DIR/custom_external_modules.tsv"
-export CUSTOM_EXTERNAL_MODULES_ROOT="\$WORKSPACE_DIR/custom_modules"
 
 export TEMPLATE_ANDROID_VERSION="$SELECTED_ANDROID_VERSION"
 export TEMPLATE_KERNEL_VERSION="$SELECTED_KERNEL_VERSION"
@@ -523,9 +514,10 @@ export OS_PATCH_LEVEL="$template_patch_level"
 export REVISION="r1"
 
 # Build knobs
-export KSU_VARIANT="BakaSU"
-export KSU_TRACK="Dev"
+export KSU_VARIANT="None"
+export KSU_TRACK="Stable"
 export KSU_CUSTOM_REF=""
+export NYASU_MODULES=""
 
 export ENABLE_SUSFS="false"
 export USE_ZRAM="false"
@@ -539,9 +531,6 @@ export USE_KPM="false"
 export KPM_PASSWORD=""
 export USE_REKERNEL="false"
 export SUPP_OP="false"
-export USE_CUSTOM_EXTERNAL_MODULES="false"
-# Supports legacy repo;stage, plus module:repo;stage and set:repo#child;stage
-export CUSTOM_EXTERNAL_MODULES=""
 export VIRTUALIZATION_SUPPORT="off"
 
 export VERSION_INPUT=""
@@ -567,8 +556,6 @@ prepare_key() {
 }
 
 prepare_dependencies() {
-    local susfs_branch
-
     log_info "syncing clean dependency sources"
     require_dir "$ABK_SOURCE"
     require_dir "$ABK_SOURCE"
@@ -577,12 +564,10 @@ prepare_dependencies() {
     require_file "$ABK_SOURCE/zram/apply_lz4_neon.sh"
     require_file "$ABK_SOURCE/ddk/setup.sh"
 
-    susfs_branch="$(susfs_branch_for "$SELECTED_ANDROID_VERSION" "$SELECTED_KERNEL_VERSION")"
     clone_or_update "$ANYKERNEL3_REPO_URL" "$ANYKERNEL3_SOURCE" "gki-2.0"
     clone_or_update "$KERNEL_PATCHES_REPO_URL" "$KERNEL_PATCHES_SOURCE"
     clone_or_update "$SUKISU_PATCHES_REPO_URL" "$SUKISU_PATCHES_SOURCE"
     clone_or_update "$ACTION_BUILD_REPO_URL" "$ACTION_BUILD_SOURCE"
-    clone_or_update "$SUSFS_REPO_URL" "$SUSFS_SOURCE" "$susfs_branch"
     clone_or_update "$GCC_REPO_URL" "$GCC_SOURCE"
     clone_or_update_ref "$VIRTUALIZATION_REPO_URL" "$VIRTUALIZATION_SOURCE" "$VIRTUALIZATION_REF"
 }
@@ -632,7 +617,6 @@ main() {
         require_dir "$KERNEL_PATCHES_SOURCE"
         require_dir "$SUKISU_PATCHES_SOURCE"
         require_dir "$ACTION_BUILD_SOURCE"
-        require_dir "$SUSFS_SOURCE"
         require_dir "$GCC_SOURCE"
         require_dir "$VIRTUALIZATION_SOURCE"
     fi

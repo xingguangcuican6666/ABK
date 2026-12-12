@@ -148,16 +148,12 @@ class DesktopKernelSupport {
   ];
 
   static const List<String> ksuVariantOptions = <String>[
-    'Official',
-    'SukiSU',
-    'BakaSU',
     'None',
+    'NyaSU',
   ];
 
   static const List<String> ksuBranchOptions = <String>[
     'Stable',
-    'Dev',
-    'Custom',
   ];
 
   static List<String> androidVersions() =>
@@ -257,19 +253,11 @@ class DesktopKernelSupport {
     required String ksuVariant,
     required String ksuBranch,
   }) {
-    final normalizedVariant = normalizeKsuVariant(ksuVariant);
-    final normalizedBranch = normalizeKsuBranch(ksuBranch);
-    if (normalizedVariant == 'None') return false;
-    if (normalizedVariant == 'Official') return false;
-    if (normalizedVariant == 'BakaSU' &&
-        !const <String>{'Stable', 'Custom'}.contains(normalizedBranch)) {
-      return false;
-    }
-    return true;
+    return false;
   }
 
   static String normalizeKsuVariant(String value) {
-    return ksuVariantOptions.contains(value) ? value : 'BakaSU';
+    return ksuVariantOptions.contains(value) ? value : 'None';
   }
 
   static String normalizeKsuBranch(String value) {

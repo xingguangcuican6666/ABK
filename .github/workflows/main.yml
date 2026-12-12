@@ -34,13 +34,14 @@ on:
 
       # ==================== KernelSU 配置 ====================
       kernelsu_variant:
-        description: "KernelSU 变体"
+        description: "Root 方案"
         type: choice
         options:
           - None
+          - NyaSU
         default: None
       kernelsu_branch:
-        description: "KSU 分支"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
         type: choice
         options:
           - "Stable(标准)"
@@ -120,8 +121,8 @@ on:
         type: string
         default: ""
         required: false
-      custom_external_modules:
-        description: "自定义外部模块（兼容旧 repo;stage，也支持 module:repo;stage 与 set:repo#child;stage，用 | 分隔）"
+      nyasu_modules:
+        description: "NyaSU 模块仓库（每行一个仓库 URL）"
         type: string
         default: ""
         required: false
@@ -162,7 +163,7 @@ jobs:
   # ==================== 获取管理器 ====================
   # 下载最新的 KernelSU 管理器 APK 和 SUSFS 模块
   get-manager:
-    if: ${{ inputs.kernelsu_variant != 'None' }}
+    if: ${{ inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU' }}
     uses: ./.github/workflows/get-manager.yml
     secrets: inherit
     with:
@@ -191,7 +192,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -217,7 +218,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -243,7 +244,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -269,7 +270,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -295,7 +296,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -320,7 +321,7 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
@@ -397,8 +398,9 @@ jobs:
           case "${{ inputs.kernelsu_variant }}" in
             "Official")  KSU_NAME="KernelSU" ;;
             "SukiSU")    KSU_NAME="SukiSU" ;;
-            "BakaSU")  KSU_NAME="BakaSU" ;;
-            "None")     KSU_NAME="Rootless" ;;
+            "BakaSU")    KSU_NAME="BakaSU" ;;
+            "NyaSU")     KSU_NAME="NyaSU" ;;
+            "None")      KSU_NAME="Rootless" ;;
           esac
           echo "KSU_NAME=$KSU_NAME" >> $GITHUB_ENV
           echo "KSU_REF=None" >> $GITHUB_ENV
@@ -409,6 +411,9 @@ jobs:
           SUS_VER="${{ needs.get-manager.outputs.susVer }}"
           if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
             KSU_VER="None"
+            SUS_VER="Not included"
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            KSU_VER="NyaSU SDK"
             SUS_VER="Not included"
           fi
           echo "KSU_VER=$KSU_VER" >> $GITHUB_ENV
@@ -421,7 +426,7 @@ jobs:
           # 功能开关显示
           echo "LZ4_STATUS=${{ inputs.use_zram && '开启' || '未开启' }}" >> $GITHUB_ENV
           echo "BBG_STATUS=${{ inputs.use_bbg && '支持' || '不支持' }}" >> $GITHUB_ENV
-          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ] || [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
             echo "KPM_STATUS=未包含" >> $GITHUB_ENV
           elif [[ "${{ inputs.use_kpm }}" == "true" ]]; then
             echo "KPM_STATUS=支持" >> $GITHUB_ENV
@@ -432,6 +437,8 @@ jobs:
           # Hook 类型
           if [ "${{ inputs.kernelsu_variant }}" = "SukiSU" ] || [ "${{ inputs.kernelsu_variant }}" = "BakaSU" ]; then
             echo "HOOK_TYPE=SUSFS Inline Hooks" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "HOOK_TYPE=NyaSU SDK" >> $GITHUB_ENV
           elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
             echo "HOOK_TYPE=None" >> $GITHUB_ENV
           else
@@ -441,6 +448,8 @@ jobs:
           # Mount 类型
           if [ "${{ inputs.kernelsu_variant }}" = "Official" ]; then
             echo "MOUNT_TYPE=OVERLAYFS" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "MOUNT_TYPE=NyaSU" >> $GITHUB_ENV
           elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
             echo "MOUNT_TYPE=None" >> $GITHUB_ENV
           else
@@ -451,6 +460,9 @@ jobs:
           if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
             echo "BRANCH_INFO=None" >> $GITHUB_ENV
             echo "RELEASE_NAME=GKI Kernel: Rootless" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "BRANCH_INFO=main" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: NyaSU" >> $GITHUB_ENV
           elif [ "${{ inputs.kernelsu_branch }}" = "Dev(开发)" ]; then
             echo "BRANCH_INFO=Dev" >> $GITHUB_ENV
             echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
@@ -486,7 +498,7 @@ jobs:
       # ==================== 确定 KSU 分支 ====================
       # 根据用户选择确定实际的 Git 分支
       - name: 确定 KSU 分支
-        if: ${{ inputs.kernelsu_variant != 'None' && (inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU') }}
+        if: ${{ inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU' && (inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU') }}
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") BRANCH="main" ;;
@@ -498,7 +510,7 @@ jobs:
       # ==================== 获取 KernelSU 提交信息 ====================
       # 获取当前使用的 KernelSU 版本的 Git 提交信息
       - name: 获取 KernelSU 提交信息
-        if: inputs.kernelsu_variant != 'None'
+        if: inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU'
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") REPO_URL="https://github.com/tiann/KernelSU.git"; REPO_URL2="tiann/KernelSU" ;;
@@ -550,7 +562,7 @@ jobs:
       # ==================== 获取 SUSFS 提交信息 ====================
       # 获取各版本 SUSFS 的 Git 提交信息
       - name: 获取 SUSFS 提交信息
-        if: inputs.kernelsu_variant != 'None'
+        if: inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU'
         run: |
           GITLAB_OWNER="simonpunk"
           GITLAB_REPO="susfs4ksu"
@@ -622,6 +634,9 @@ jobs:
           if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
             KSU_UPSTREAM_INFO="- **KernelSU:** not included in this rootless build"
             SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in this rootless build"
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            KSU_UPSTREAM_INFO="- **NyaSU:** cloned from main and integrated through the NyaSU SDK"
+            SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in the NyaSU build"
           else
             KSU_UPSTREAM_INFO="- $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)"
             SUSFS_UPSTREAM_INFO="$(cat susfs_commits.md)"
@@ -713,8 +728,12 @@ jobs:
       - name: 生成版本标签
         run: |
           # 获取 SUSFS 版本，如果 get-manager 被跳过则使用默认值
-          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
-            NEW_TAG="rootless-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ] || [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            tag_prefix="rootless"
+            if [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+              tag_prefix="nyasu"
+            fi
+            NEW_TAG="${tag_prefix}-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
             echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
             git tag "$NEW_TAG"
             git push --tags

@@ -1,4 +1,4 @@
-name: 全管理器全矩阵编译
+name: 两种 Root 方案跨平台全矩阵编译
 
 permissions:
   contents: write
@@ -16,15 +16,13 @@ on:
           - GKI
           - OnePlus
         default: Both
-      manager_variants:
-        description: "KernelSU 变体（当前仅支持无 Root 内核）"
-        required: true
-        type: choice
-        options:
-          - None
-        default: None
+      nyasu_modules:
+        description: "NyaSU 模块仓库（每行一个仓库 URL）"
+        required: false
+        type: string
+        default: ""
       kernelsu_branch:
-        description: "GKI KernelSU 分支（当前仅使用 Stable）"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
         required: true
         type: choice
         options:
@@ -116,11 +114,6 @@ on:
           - "123"
           - "345"
         default: "on"
-      custom_external_modules:
-        description: "GKI 自定义外部模块（兼容旧 repo;stage，也支持 module:repo;stage 与 set:repo#child;stage，用 | 分隔）"
-        required: false
-        type: string
-        default: ""
       custom_kernel_options:
         description: "GKI 自定义内核选项（每行一条 Kconfig/defconfig 片段）"
         required: false
@@ -139,7 +132,7 @@ on:
 
 jobs:
   prepare-variant-matrix:
-    name: 准备管理器矩阵
+    name: 准备 Root 方案矩阵
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.variant-matrix.outputs.matrix }}
@@ -155,12 +148,11 @@ jobs:
       - name: 检出代码仓库
         uses: actions/checkout@v6
 
-      - name: 生成管理器矩阵
+      - name: 生成 Root 方案矩阵
         id: variant-matrix
         shell: bash
         env:
           MATRIX_BUILD_SCOPE: ${{ inputs.build_scope }}
-          MATRIX_MANAGER_VARIANTS: ${{ inputs.manager_variants }}
           MATRIX_ONEPLUS_OPTIONS_JSON: ${{ inputs.oneplus_options_json || '{}' }}
         run: |
           set -euo pipefail
@@ -171,8 +163,8 @@ jobs:
           import re
           import sys
 
-          # All build jobs in this branch use the rootless kernel variant.
-          selected_variants = ["None"]
+          # Exercise each root mode currently supported by ABK.
+          selected_variants = ["None", "NyaSU"]
 
           oneplus_defaults = {
               "enable_susfs": False,
@@ -219,10 +211,10 @@ jobs:
 
           build_scope = os.environ.get("MATRIX_BUILD_SCOPE", "Both")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("## 全管理器全矩阵编译\n\n")
+              summary.write("## 两种 Root 方案跨平台全矩阵编译\n\n")
               summary.write(f"- 构建范围: {build_scope}\n")
-              summary.write(f"- 管理器变体数: {len(matrix)}\n")
-              summary.write(f"- 管理器变体: {', '.join(selected_variants)}\n")
+              summary.write(f"- Root 方案数: {len(matrix)}\n")
+              summary.write(f"- Root 方案: {', '.join(selected_variants)}\n")
               summary.write("- OnePlus 专属开关:\n")
               for key in oneplus_defaults:
                   summary.write(f"  - {key}: {oneplus_options[key]}\n")
@@ -259,7 +251,7 @@ jobs:
       use_rekernel: ${{ inputs.use_rekernel }}
       supp_op: ${{ inputs.supp_op }}
       virtualization_support: ${{ inputs.virtualization_support }}
-      custom_external_modules: ${{ inputs.custom_external_modules }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       upload_aux_artifacts: ${{ inputs.upload_aux_artifacts }}
       trigger_release: false
@@ -276,6 +268,7 @@ jobs:
     secrets: inherit
     with:
       kernelsu_variant: ${{ matrix.ksu_variant }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       enable_susfs: ${{ needs.prepare-variant-matrix.outputs.oneplus_enable_susfs == 'true' }}
       use_kpm: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_kpm == 'true' }}
       use_lz4kd: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_lz4kd == 'true' }}

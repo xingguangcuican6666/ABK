@@ -1,8 +1,5 @@
 package com.abk.kernel.viewmodel
 
-import com.abk.kernel.data.model.CustomExternalModule
-import com.abk.kernel.data.model.CustomExternalModuleEntryKind
-import com.abk.kernel.data.model.CustomExternalModuleStage
 import com.abk.kernel.data.model.CustomKernelOption
 import com.abk.kernel.data.model.CustomKernelOptionMode
 import com.abk.kernel.data.model.BUILD_TARGET_GKI
@@ -14,9 +11,11 @@ import com.abk.kernel.data.model.KSU_VARIANT_NONE
 import com.abk.kernel.data.model.KSU_VARIANT_OFFICIAL
 import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
 import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
+import com.abk.kernel.data.model.KSU_VARIANT_NYASU
 import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
 import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KernelSupport
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,7 +47,7 @@ class BuildPlanLogicTest {
                 kernelVersion = "6.1",
                 subLevel = "162",
                 osPatchLevel = "2026-03",
-                kernelsuVariant = KSU_VARIANT_SUKISU,
+                kernelsuVariant = KSU_VARIANT_NYASU,
                 kernelsuBranch = KSU_BRANCH_CUSTOM,
                 customRef = "feature:5",
                 version = "test-build",
@@ -70,9 +69,9 @@ class BuildPlanLogicTest {
                     CustomKernelOption("CONFIG_TMPFS", CustomKernelOptionMode.ENABLED_Y),
                     CustomKernelOption("CONFIG_IP_SET_MAX", CustomKernelOptionMode.RAW, "65534")
                 ),
-                useCustomExternalModules = true,
-                customExternalModules = listOf(
-                    CustomExternalModule(" https://github.com/example/module.git ", "before-build")
+                nyasuModules = listOf(
+                    " https://github.com/example/module-one.git ",
+                    "https://github.com/example/module-two.git"
                 )
             )
         )
@@ -96,9 +95,35 @@ class BuildPlanLogicTest {
         assertEquals(config.virtualizationSupport, decoded.config.virtualizationSupport)
         assertEquals(config.customKernelOptions, decoded.config.customKernelOptions)
         assertEquals(
-            listOf(CustomExternalModule("https://github.com/example/module.git", CustomExternalModuleStage.BEFORE_BUILD)),
-            decoded.config.customExternalModules
+            listOf(
+                "https://github.com/example/module-one.git",
+                "https://github.com/example/module-two.git"
+            ),
+            decoded.config.nyasuModules
         )
+    }
+
+    @Test
+    fun legacyModuleSlotIsConsumedAndDiscarded() {
+        val currentPayload = encodeBuildPlanPayload(
+            KernelBuildConfig(),
+            "legacy module plan",
+            BuildPlanShareScope.FULL
+        )
+        // Version 9 adds a NyaSU repository count after the legacy module slot. With an empty
+        // NyaSU list both trailing values are single zero bytes, so remove that new field and
+        // replace the old slot with a version 8 module record.
+        val legacyPayload = ByteArrayOutputStream().apply {
+            write(currentPayload.copyOfRange(0, currentPayload.size - 2).also { it[0] = 8 })
+            writeVarInt(1)
+            writeString("https://github.com/example/legacy-module.git")
+            write(1) // legacy injection stage
+            repeat(8) { writeString("legacy metadata") }
+        }.toByteArray()
+
+        val decoded = decodeBuildPlanPayload(legacyPayload, KernelBuildConfig())
+
+        assertEquals(emptyList<String>(), decoded.config.nyasuModules)
     }
 
     @Test
@@ -197,7 +222,7 @@ class BuildPlanLogicTest {
     }
 
     @Test
-    fun workflowInputMapSerializesBooleansAndExternalModules() {
+    fun workflowInputMapSerializesBooleansAndNyaSuModules() {
         val inputs = KernelBuildConfig(
             androidVersion = "android14",
             kernelVersion = "6.1",
@@ -205,13 +230,10 @@ class BuildPlanLogicTest {
             osPatchLevel = "2026-03",
             useZram = true,
             useDdk = true,
+            kernelsuVariant = KSU_VARIANT_NYASU,
             kernelsuBranch = KSU_BRANCH_CUSTOM,
             customRef = "  main:5  ",
-            useCustomExternalModules = true,
-            customExternalModules = listOf(
-                CustomExternalModule(" https://github.com/example/a.git ", "after-patch"),
-                CustomExternalModule("https://github.com/example/b.git", "before-build")
-            )
+            nyasuModules = listOf(" https://github.com/example/a.git ", "https://github.com/example/b.git")
         ).toInputMap()
 
         assertEquals("android14", inputs["android_version"])
@@ -219,38 +241,38 @@ class BuildPlanLogicTest {
         assertEquals("162", inputs["sub_level"])
         assertEquals("true", inputs["use_zram"])
         assertEquals("false", inputs["use_ddk"])
-        assertEquals(KSU_VARIANT_NONE, inputs["kernelsu_variant"])
+        assertEquals(KSU_VARIANT_NYASU, inputs["kernelsu_variant"])
         assertEquals(KSU_BRANCH_STABLE, inputs["kernelsu_branch"])
         assertEquals("", inputs["custom_ref"])
         assertEquals("", inputs["custom_kernel_options"])
-        assertEquals(
-            "module:https://github.com/example/a.git;after_patch|module:https://github.com/example/b.git;before_build",
-            inputs["custom_external_modules"]
-        )
+        assertEquals("https://github.com/example/a.git\nhttps://github.com/example/b.git", inputs["nyasu_modules"])
+        assertEquals(false, inputs.containsKey("custom_external_modules"))
     }
 
     @Test
-    fun workflowInputMapSerializesModuleSetChildren() {
+    fun workflowInputMapDoesNotExposeLegacyModuleInput() {
         val inputs = KernelBuildConfig(
-            useCustomExternalModules = true,
-            customExternalModules = listOf(
-                CustomExternalModule(
-                    url = "https://github.com/example/security-suite.git",
-                    stage = "before_build",
-                    entryKind = CustomExternalModuleEntryKind.MODULE_SET_CHILD,
-                    groupRepoUrl = "https://github.com/example/security-suite.git",
-                    childId = "fix_cleanup",
-                    childName = "Policy Cleanup",
-                    groupId = "security_suite",
-                    groupName = "Security Suite"
-                )
-            )
+            kernelsuVariant = KSU_VARIANT_NONE
         ).toInputMap()
 
-        assertEquals(
-            "set:https://github.com/example/security-suite.git#fix_cleanup;before_build",
-            inputs["custom_external_modules"]
-        )
+        assertEquals(false, inputs.containsKey("custom_external_modules"))
+        assertEquals(false, inputs.containsKey("setup_sh"))
+    }
+
+    private fun ByteArrayOutputStream.writeVarInt(value: Int) {
+        var remaining = value
+        do {
+            var byteValue = remaining and 0x7f
+            remaining = remaining ushr 7
+            if (remaining != 0) byteValue = byteValue or 0x80
+            write(byteValue)
+        } while (remaining != 0)
+    }
+
+    private fun ByteArrayOutputStream.writeString(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        writeVarInt(bytes.size)
+        write(bytes)
     }
 
     @Test

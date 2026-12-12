@@ -1,0 +1,272 @@
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "prepare-nyasu-build.py"
+SPEC = importlib.util.spec_from_file_location("prepare_nyasu_build", SCRIPT)
+assert SPEC and SPEC.loader
+prepare = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = prepare
+SPEC.loader.exec_module(prepare)
+
+
+def git(repo: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    return result.stdout.strip()
+
+
+def init_repo(repo: Path, files: dict[str, str]) -> None:
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    git(repo, "config", "user.name", "Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    for name, contents in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "base")
+
+
+def write_patch(path: Path, old: str, new: str, target: str = "kernel.txt") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f"""diff --git a/{target} b/{target}
+--- a/{target}
++++ b/{target}
+@@ -1 +1 @@
+""" + f"-{old}\n+{new}\n",
+        encoding="utf-8",
+    )
+
+
+def test_parse_repository_urls_uses_nonempty_lines_and_rejects_duplicates() -> None:
+    assert prepare.parse_repository_urls("\n# optional\n https://example.test/a.git \nssh://git@example.test/b.git\n") == [
+        "https://example.test/a.git",
+        "ssh://git@example.test/b.git",
+    ]
+    with pytest.raises(prepare.BuildPreparationError, match="重复"):
+        prepare.parse_repository_urls("https://example.test/a.git\nhttps://example.test/a.git")
+
+
+def test_patch_matching_orders_common_line_and_exact_sublevel(tmp_path: Path) -> None:
+    repo = tmp_path / "module-repo"
+    pack_root = repo / "module"
+    for directory, filename in (
+        ("common", "03.patch"),
+        ("common", "01.patch"),
+        ("6.1", "02.patch"),
+        ("6.1.118", "04.patch"),
+        ("6.1.119", "ignored.patch"),
+    ):
+        patch = pack_root / "patches" / directory / filename
+        patch.parent.mkdir(parents=True, exist_ok=True)
+        patch.write_text("patch", encoding="utf-8")
+    pack = prepare.ModulePack(pack_root, repo, "sample", "https://example.test/sample.git")
+
+    assert [path.name for path in prepare.matching_patch_files(pack, "6.1", "118")] == [
+        "01.patch",
+        "03.patch",
+        "02.patch",
+        "04.patch",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kernel_version", "sub_level"),
+    [("../../outside", "118"), ("6.1", "../../outside")],
+)
+def test_patch_matching_rejects_values_that_are_not_kernel_version_components(
+    tmp_path: Path, kernel_version: str, sub_level: str
+) -> None:
+    pack_root = tmp_path / "pack"
+    pack_root.mkdir()
+    pack = prepare.ModulePack(pack_root, pack_root, "sample", "https://example.test/sample.git")
+
+    with pytest.raises(prepare.BuildPreparationError, match="无效的内核"):
+        prepare.matching_patch_files(pack, kernel_version, sub_level)
+
+
+def test_find_kernel_repo_selects_oneplus_common_git_tree(tmp_path: Path) -> None:
+    platform = tmp_path / "kernel_platform"
+    init_repo(platform, {"README": "OnePlus platform\n"})
+    common = platform / "common"
+    init_repo(common, {"Makefile": "VERSION = 6\nPATCHLEVEL = 1\nSUBLEVEL = 118\n", "drivers/Makefile": ""})
+
+    assert prepare.find_kernel_repo(platform) == common.resolve()
+    assert prepare.read_sublevel(platform) == "118"
+
+
+def test_find_kernel_repo_accepts_gki_root_git_tree(tmp_path: Path) -> None:
+    kernel = tmp_path / "gki"
+    init_repo(kernel, {"Makefile": "VERSION = 6\nPATCHLEVEL = 1\nSUBLEVEL = 118\n", "drivers/Makefile": ""})
+
+    assert prepare.find_kernel_repo(kernel) == kernel.resolve()
+    assert prepare.read_sublevel(kernel) == "118"
+
+
+def test_module_worktrees_apply_aggregate_sdk_once_per_clean_branch_and_merge(tmp_path: Path) -> None:
+    nyasu = tmp_path / "NyaSU"
+    init_repo(
+        nyasu,
+        {
+            "kernel/Kbuild": "obj-y += core.o\n",
+            "kernel/core.c": "int core(void) { return 0; }\n",
+        },
+    )
+    kernel = tmp_path / "common"
+    init_repo(
+        kernel,
+        {
+            "kernel.txt": "base\n",
+            "other.txt": "base-other\n",
+            "drivers/Makefile": "obj-y += usb/\n",
+            "drivers/Kconfig": "menu \"Drivers\"\nendmenu\n",
+        },
+    )
+    pack_root = tmp_path / "pack-a"
+    (pack_root / "module.prop").parent.mkdir(parents=True)
+    (pack_root / "module.prop").write_text("id=sample_a\n", encoding="utf-8")
+    (pack_root / "hooks.toml").write_text("", encoding="utf-8")
+    write_patch(pack_root / "patches/common/01.patch", "base", "common")
+    write_patch(pack_root / "patches/6.1/02.patch", "common", "line")
+    write_patch(pack_root / "patches/6.1.118/03.patch", "line", "exact")
+    pack = prepare.ModulePack(pack_root, pack_root, "sample_a", "https://example.test/a.git")
+    pack_b_root = tmp_path / "pack-b"
+    (pack_b_root / "patches/common").mkdir(parents=True)
+    (pack_b_root / "module.prop").write_text("id=sample_b\n", encoding="utf-8")
+    (pack_b_root / "hooks.toml").write_text("", encoding="utf-8")
+    write_patch(pack_b_root / "patches/common/01.patch", "base-other", "changed-other", "other.txt")
+    pack_b = prepare.ModulePack(pack_b_root, pack_b_root, "sample_b", "https://example.test/b.git")
+    sdk_patch = tmp_path / "aggregate.patch"
+    sdk_patch.write_text(
+        """diff --git a/kernel/sdkgen.c b/kernel/sdkgen.c
+new file mode 100644
+--- /dev/null
++++ b/kernel/sdkgen.c
+@@ -0,0 +1 @@
++/* aggregated SDK output */
+""",
+        encoding="utf-8",
+    )
+
+    prepare.prepare_module_worktrees(
+        nyasu_root=nyasu,
+        kernel_repo=kernel,
+        packs=[pack, pack_b],
+        sdk_patch=sdk_patch,
+        kernel_version="6.1",
+        sub_level="118",
+        worktree_root=tmp_path / "worktrees",
+    )
+    prepare.integrate_nyasu(kernel, nyasu)
+
+    assert (nyasu / "kernel/sdkgen.c").read_text(encoding="utf-8").startswith("/* aggregated")
+    # Both clean module worktrees receive the same SDK aggregate patch; merging
+    # the second tree must remain clean and retain the aggregate output once.
+    assert len(git(nyasu, "log", "--merges", "--format=%s").splitlines()) == 2
+    assert (kernel / "kernel.txt").read_text(encoding="utf-8") == "exact\n"
+    assert (kernel / "other.txt").read_text(encoding="utf-8") == "changed-other\n"
+    assert (kernel / "drivers/kernelsu").resolve() == (nyasu / "kernel").resolve()
+    assert "obj-$(CONFIG_KSU) += kernelsu/" in (kernel / "drivers/Makefile").read_text(encoding="utf-8")
+    assert 'source "drivers/kernelsu/Kconfig"' in (kernel / "drivers/Kconfig").read_text(encoding="utf-8")
+    assert "Merge" in git(kernel, "log", "--format=%s", "-1")
+
+
+def test_empty_module_list_skips_module_worktrees_and_sdk_patch(tmp_path: Path) -> None:
+    nyasu = tmp_path / "NyaSU"
+    init_repo(nyasu, {"kernel/Kbuild": "obj-y += core.o\n", "kernel/core.c": "int core(void) { return 0; }\n"})
+    kernel = tmp_path / "common"
+    init_repo(kernel, {"drivers/Makefile": "obj-y += usb/\n", "drivers/Kconfig": "menu \"Drivers\"\nendmenu\n"})
+    nyasu_head = git(nyasu, "rev-parse", "HEAD")
+    kernel_head = git(kernel, "rev-parse", "HEAD")
+    worktree_root = tmp_path / "worktrees"
+
+    prepare.prepare_module_worktrees(
+        nyasu_root=nyasu,
+        kernel_repo=kernel,
+        packs=[],
+        sdk_patch=tmp_path / "missing-sdk.patch",
+        kernel_version="6.1",
+        sub_level="118",
+        worktree_root=worktree_root,
+    )
+
+    assert git(nyasu, "rev-parse", "HEAD") == nyasu_head
+    assert git(kernel, "rev-parse", "HEAD") == kernel_head
+    assert not worktree_root.exists()
+
+
+def test_repeated_build_prunes_stale_module_worktree_branches(tmp_path: Path) -> None:
+    nyasu = tmp_path / "NyaSU"
+    init_repo(nyasu, {"kernel/Kbuild": "", "kernel/core.c": "base\n"})
+    kernel = tmp_path / "common"
+    init_repo(
+        kernel,
+        {"kernel.txt": "base\n", "drivers/Makefile": "", "drivers/Kconfig": ""},
+    )
+    kernel_base = git(kernel, "rev-parse", "HEAD")
+    root = tmp_path / "repeatable-pack"
+    (root / "patches/common").mkdir(parents=True)
+    (root / "module.prop").write_text("id=repeatable\n", encoding="utf-8")
+    (root / "hooks.toml").write_text("", encoding="utf-8")
+    write_patch(root / "patches/common/01.patch", "base", "patched")
+    pack = prepare.ModulePack(root, root, "repeatable", "https://example.test/repeatable.git")
+    worktree_root = tmp_path / "worktrees"
+
+    for _ in range(2):
+        prepare.prepare_module_worktrees(
+            nyasu_root=nyasu,
+            kernel_repo=kernel,
+            packs=[pack],
+            sdk_patch=tmp_path / "missing-sdk.patch",
+            kernel_version="6.1",
+            sub_level="118",
+            worktree_root=worktree_root,
+        )
+        assert (kernel / "kernel.txt").read_text(encoding="utf-8") == "patched\n"
+        git(kernel, "reset", "--hard", kernel_base)
+        # Local builds may remove the worktree directory during workspace reset,
+        # leaving Git's worktree metadata and branch ref behind.
+        shutil.rmtree(worktree_root)
+
+
+def test_conflict_reports_module_name_and_conflicting_path(tmp_path: Path) -> None:
+    nyasu = tmp_path / "NyaSU"
+    init_repo(nyasu, {"kernel/Kbuild": "", "kernel/core.c": "base\n"})
+    kernel = tmp_path / "common"
+    init_repo(kernel, {"kernel.txt": "base\n", "drivers/Makefile": "", "drivers/Kconfig": ""})
+    packs: list[prepare.ModulePack] = []
+    for name, value in (("first", "first"), ("second", "second")):
+        root = tmp_path / name
+        (root / "patches/common").mkdir(parents=True)
+        (root / "module.prop").write_text(f"id={name}\n", encoding="utf-8")
+        (root / "hooks.toml").write_text("", encoding="utf-8")
+        write_patch(root / f"patches/common/{name}.patch", "base", value)
+        packs.append(prepare.ModulePack(root, root, name, f"https://example.test/{name}.git"))
+
+    with pytest.raises(prepare.BuildPreparationError, match=r"second.*kernel.txt") as exc_info:
+        prepare.prepare_module_worktrees(
+            nyasu_root=nyasu,
+            kernel_repo=kernel,
+            packs=packs,
+            sdk_patch=tmp_path / "no-sdk.patch",
+            kernel_version="6.1",
+            sub_level="118",
+            worktree_root=tmp_path / "worktrees",
+        )
+    assert "::error::" not in str(exc_info.value)
+    assert git(kernel, "status", "--porcelain") == ""

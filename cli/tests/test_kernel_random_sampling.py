@@ -273,7 +273,7 @@ class WorkflowDefinitionTests(unittest.TestCase):
         ):
             with self.subTest(flag=flag):
                 self.assertIn(f"{flag}: {expected}", build_job)
-        for empty in ("zram_extra_algos", "kpm_password", "custom_external_modules", "custom_kernel_options"):
+        for empty in ("zram_extra_algos", "kpm_password", "custom_kernel_options"):
             with self.subTest(empty=empty):
                 self.assertIn(f'{empty}: ""', build_job)
 

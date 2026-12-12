@@ -22,6 +22,10 @@ on:
       ksu_variant:
         required: true
         type: string
+      nyasu_modules:
+        required: false
+        type: string
+        default: ""
       enable_susfs:
         required: false
         type: boolean
@@ -53,8 +57,8 @@ on:
 
 jobs:
   build:
-    # Root implementation builds are disabled; accept only rootless kernel builds.
-    if: ${{ inputs.ksu_variant == 'None' }}
+    # OnePlus supports rootless None and the NyaSU root solution.
+    if: ${{ inputs.ksu_variant == 'None' || inputs.ksu_variant == 'NyaSU' }}
     name: "${{ inputs.device_manifest }}-${{ inputs.kernel_version }}-${{ inputs.ksu_variant }}"
     runs-on: ${{ vars.ONEPLUS_SELF_HOSTED == 'false' && 'ubuntu-latest' || (startsWith(vars.ONEPLUS_RUNNER, '[') && fromJSON(vars.ONEPLUS_RUNNER) || vars.ONEPLUS_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 120
@@ -64,9 +68,10 @@ jobs:
       DEVICE_MANIFEST: ${{ inputs.device_manifest }}
       ANDROID_VERSION: ${{ inputs.android_version }}
       KERNEL_VERSION: ${{ inputs.kernel_version }}
+      NYASU_MODULES: ${{ inputs.nyasu_modules }}
       KSU_VARIANT: ${{ inputs.ksu_variant }}
-      ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' }}
-      USE_KPM: ${{ inputs.use_kpm && inputs.ksu_variant != 'None' }}
+      ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}
+      USE_KPM: ${{ inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU') }}
       USE_LZ4KD: ${{ inputs.use_lz4kd }}
       USE_BBG: ${{ inputs.use_bbg }}
       USE_BBR: ${{ inputs.use_bbr }}
@@ -187,7 +192,9 @@ jobs:
           echo "KPM 密码      : 默认"
           echo "Re-Kernel     : false"
           echo "虚拟化支持   : off"
-          echo "自定义注入    : 无"
+          module_state="无"
+          [ -n "${NYASU_MODULES:-}" ] && module_state="已配置"
+          echo "NyaSU 模块仓库 : $module_state"
           echo "Stock Config  : OnePlus manifest"
           echo "Unicode 绕过  : $USE_UNICODE_BYPASS"
           echo "========================================"
@@ -330,6 +337,19 @@ jobs:
           }
           repo_sync_retry
 
+      - name: 设置 NyaSU SDK Python
+        if: inputs.ksu_variant == 'NyaSU'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: 准备 NyaSU 根方案与模块树
+        if: inputs.ksu_variant == 'NyaSU'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --kernel-root "$GITHUB_WORKSPACE/oneplus_workspace/kernel_workspace/kernel_platform" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$KERNEL_VERSION"
+
       - name: 准备 KernelSU 和补丁
         shell: bash
         run: |
@@ -348,7 +368,12 @@ jobs:
             sed -i 's/ -dirty//g' "$script"
           done
 
-          if [ "$KSU_VARIANT" != "None" ]; then
+          if [ "$KSU_VARIANT" = "NyaSU" ]; then
+            echo "NyaSU SDK/module integration is already prepared; skipping legacy KernelSU setup, manual hooks, SUSFS, and KPM."
+            echo "Generic kernel patches (BBG, ZRAM, lz4kd, Unicode bypass, and other non-root tweaks) remain enabled."
+          fi
+
+          if [ "$KSU_VARIANT" = "Official" ] || [ "$KSU_VARIANT" = "SukiSU" ] || [ "$KSU_VARIANT" = "BakaSU" ]; then
             cd "$KERNEL_ROOT"
             case "$KSU_VARIANT" in
               Official)
@@ -374,7 +399,7 @@ jobs:
           rm -rf kernel_patches SukiSU_patch susfs4oki
           git clone https://github.com/Xiaomichael/kernel_patches.git --depth=1
           git clone https://github.com/ShirkNeko/SukiSU_patch.git --depth=1
-          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ]; then
+          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             git clone https://github.com/cctv18/susfs4oki.git \
               -b "oki-${ANDROID_VERSION}-${KERNEL_VERSION}" \
               --depth=1
@@ -401,7 +426,7 @@ jobs:
             cp "$WORKSPACE/SukiSU_patch/other/zram/zram_patch/${KERNEL_VERSION}/lz4k_oplus.patch" "$COMMON_ROOT/" || true
           fi
 
-          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ]; then
+          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             cp "$WORKSPACE/susfs4oki/kernel_patches/50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" "$COMMON_ROOT/" || true
             cp "$WORKSPACE"/susfs4oki/kernel_patches/fs/* "$COMMON_ROOT/fs/" || true
             cp "$WORKSPACE"/susfs4oki/kernel_patches/include/linux/* "$COMMON_ROOT/include/linux/" || true
@@ -455,13 +480,13 @@ jobs:
           elif [ "$KERNEL_VERSION" = "6.6" ]; then
             [ -f 001-lz4.patch ] && git apply -p1 < 001-lz4.patch || true
           fi
-          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ]; then
+          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             [ -f "50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" ] && \
               patch -p1 < "50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" || true
           fi
 
       - name: 确保 KernelSU ABI 兼容
-        if: ${{ inputs.ksu_variant != 'None' }}
+        if: ${{ inputs.ksu_variant == 'Official' || inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU' }}
         shell: bash
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/ensure-ksu-compat.py" "$GITHUB_WORKSPACE/oneplus_workspace/kernel_workspace/kernel_platform"
 
@@ -1053,7 +1078,9 @@ jobs:
           kpm_kconfig_path="${ABK_KPM_KCONFIG_PATH:-}"
           test -f "$DEFCONFIG_PATH"
 
-          if [ "$KSU_VARIANT" != "None" ]; then
+          if [ "$KSU_VARIANT" = "NyaSU" ]; then
+            echo "CONFIG_KSU=y" >> "$DEFCONFIG_PATH"
+          elif [ "$KSU_VARIANT" != "None" ]; then
             if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ]; then
               cat >> "$DEFCONFIG_PATH" <<'EOF'
           CONFIG_KSU_SUSFS=y
@@ -1266,6 +1293,7 @@ jobs:
 
           case "$KSU_VARIANT" in
             None) variant_label="Kernel_Only" ;;
+            NyaSU) variant_label="NyaSU" ;;
             SukiSU) variant_label="SukiSU_Ultra" ;;
             *) variant_label="$KSU_VARIANT" ;;
           esac

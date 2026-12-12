@@ -4,12 +4,12 @@
 
 **AnyBase Kernel**
 
-An automation repository and Android app for building, distributing, and managing GKI KernelSU / SUSFS kernels.
+An automation repository and Android app for building GKI, LOS-like source, and OnePlus kernels with None or NyaSU root support.
 
 [![Release](https://img.shields.io/github/v/release/xingguangcuican6666/ABK?label=Release&style=flat-square&logo=github&logoColor=white&color=2ea44f)](https://github.com/xingguangcuican6666/ABK/releases)
 [![ABK App](https://img.shields.io/github/actions/workflow/status/xingguangcuican6666/ABK/build-abk-app.yml?label=ABK%20App&style=flat-square&logo=android&logoColor=white)](https://github.com/xingguangcuican6666/ABK/actions/workflows/build-abk-app.yml)
 [![KernelSU](https://img.shields.io/badge/KernelSU-Supported-5AA300?style=flat-square)](https://kernelsu.org/)
-[![SUSFS](https://img.shields.io/badge/SUSFS-Integrated-E67E22?style=flat-square)](https://gitlab.com/simonpunk/susfs4ksu)
+[![NyaSU](https://img.shields.io/badge/NyaSU-SDK%20Integrated-2ea44f?style=flat-square)](https://github.com/xingguangcuican6666/NyaSU)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/xingguangcuican6666/ABK)
 
 [简体中文](README.md) | English
@@ -39,9 +39,9 @@ The repository provides GitHub Actions kernel build workflows. The Android app h
 ## Scope
 
 - Android 12 / 13 / 14 / 15 / 16 GKI build workflows, plus OnePlus/Oplus device build workflows.
-- KernelSU Official, KernelSU Next, SukiSU, and BakaSU variants.
-- Optional SUSFS, ZRAM, BBG, KPM, Re-Kernel, lz4kd, BBR, proxy optimization, Unicode bypass, and OnePlus 8E support.
-- Artifact handling for AnyKernel3 packages, kernel images, KernelSU managers, and SUSFS modules.
+- Root solutions: None or NyaSU. NyaSU is integrated through its SDK and cloned from `main`.
+- Optional kernel features include ZRAM, BBG, DDK, NTsync, networking, Re-Kernel, virtualization, and OnePlus device-specific options.
+- Artifact handling for AnyKernel3 packages, kernel images, and runtime module packages.
 
 Actual compatibility depends on the device, kernel version, upstream branch state, and current patch compatibility.
 
@@ -53,7 +53,7 @@ Actual compatibility depends on the device, kernel version, upstream branch stat
 4. Let the app check your fork and upstream sync state.
 5. Confirm or adjust the recommended build parameters on the Build tab.
 6. Dispatch the build and monitor progress from notifications or the app.
-7. Download the required img, AnyKernel3 package, manager, or SUSFS module.
+7. Download the required kernel image or AnyKernel3 package.
 8. Flash or install only after confirming the risk.
 
 You can also run the workflows manually from GitHub Actions.
@@ -63,10 +63,10 @@ You can also run the workflows manually from GitHub Actions.
 The app's Build tab can switch between `GKI` and `OnePlus` targets. Selecting `OnePlus` dispatches [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml), which syncs the selected CPU branch and device XML from the OnePlus/Oplus manifest.
 ABK no longer uses `_b/_v/_u/_t` as the user-facing selection rule; the app, workflow summaries, and matrix job names show the device, ColorOS/OxygenOS system line, Android KMI, and CPU directly, while the upstream XML name stays only as a repo-init parameter.
 
-OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`; OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. KernelSU Official, SukiSU, BakaSU, and rootless builds are available. OnePlus-specific switches include SUSFS, KPM, lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix. SUSFS applies to `android14/6.1`, `android15/6.6`, and `android16/6.12`; 6.12 automatically disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
+OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`; OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The supported root solutions are None and NyaSU. NyaSU is cloned from `main`; optional SDK module repository URLs are entered one per line. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix; 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
 
 To batch-build every currently supported OnePlus/Oplus device, manually run [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml) from GitHub Actions. The matrix reads the upstream manifest and generates jobs by CPU branch and KMI line.
-To trigger a full matrix across all manager variants for both GKI and OnePlus in one place, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose which variants to include, whether to run GKI or OnePlus, and the common build customizations.
+To build both supported root modes (None and NyaSU) across GKI and OnePlus in one run, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose the build scope and common build customizations.
 
 ## Risk Notice
 
@@ -107,36 +107,8 @@ The patches and the required defconfig list come from upstream [`ravindu644/Droi
 - Flashing kernels is high-risk and may cause boot failure, data loss, or require restoring a stock boot image.
 - Do not build or flash if you are unsure about the target partition, kernel version, Android version, or security patch level.
 - OnePlus ColorOS/OxygenOS 13 / 14 / 15 / 16 compatibility still needs device-side validation and may require data wiping in failure cases.
-- If a build fails, first check whether SukiSU / SUSFS / BakaSU upstream branches have recently changed and are temporarily out of sync.
-- Custom external modules execute `setup.sh` from third-party repository roots. Review the script and source before enabling it.
+- NyaSU module repositories contribute SDK source packs and version-specific Linux patches. Review their source and patches before building.
 - ABK is intended only for devices and repositories you own or are explicitly authorized to use. Do not use it for unauthorized access, fraud, abuse, anti-risk bypassing, cheating, data theft, service disruption, or other illegal purposes.
-
-## Custom Commit Pinning
-
-[`config/config`](config/config) can pin SUSFS and SukiSU commits. This is useful when the latest upstream commit is temporarily broken and you need a known stable revision.
-
-```ini
-custom=true
-
-gki-android12-5.10=
-gki-android13-5.15=
-gki-android14-6.1=
-gki-android15-6.6=
-
-sukisu=
-```
-
-An empty value means the latest commit of that branch will be used.
-
-## KSU branch `Latest(最新)` (GKI only)
-
-Applies to every GKI `workflow_dispatch` workflow ([`kernel-custom.yml`](.github/workflows/kernel-custom.yml), [`kernel-a12-5-10.yml`](.github/workflows/kernel-a12-5-10.yml), [`kernel-a13-5-15.yml`](.github/workflows/kernel-a13-5-15.yml), [`kernel-a14-6-1.yml`](.github/workflows/kernel-a14-6-1.yml), [`kernel-a15-6-6.yml`](.github/workflows/kernel-a15-6-6.yml), [`kernel-a16-6-12.yml`](.github/workflows/kernel-a16-6-12.yml), and [`kernel-full-feature-matrix.yml`](.github/workflows/kernel-full-feature-matrix.yml)). The app dispatches [`kernel-custom.yml`](.github/workflows/kernel-custom.yml); on github.com you can also pick **Latest(最新)** when manually running a fixed-version workflow.
-
-On GitHub Actions and the app GKI build screen, **Latest(最新)** sits between **Dev** and **Custom**. [`resolve-ksu-ref.sh`](.github/scripts/resolve-ksu-ref.sh) resolves upstream KernelSU sources at run time:
-
-- **Official / SukiSU / BakaSU (GKI):** prefer upstream `main` **HEAD** when that commit has a successful `release.yml` (tag release) or standalone `build-manager.yml` run; kernel and manager share that `head_sha`. Otherwise fall back to the latest successful standalone `build-manager` on `main`. Manager APK via [nightly.link](https://nightly.link/) (`manager.zip` or `Manager-release.zip`); download also checks `release.yml` runs. Latest fails if neither path has a usable green run on `main`.
-
-If manager download fails, the manager job step fails but **the kernel build continues**. Latest does not fall back to `releases/latest` (the Stable/Dev release path).
 
 ## Stock Config
 
@@ -144,92 +116,21 @@ To make `/proc/config.gz` in the built kernel closer to your stock kernel config
 
 The build workflow auto-detects and applies this file. If the file is absent, the step is skipped.
 
-## Custom External Module Development
+## NyaSU SDK Build Modules
 
-Custom external modules let you insert additional repository logic into the ABK kernel workflow. The feature is disabled by default. When enabled from the app or GitHub Actions, the workflow clones each configured external repository and runs `setup.sh` from that repository root.
+Select NyaSU as the root solution and enter module repository URLs, one per line. ABK clones NyaSU and each configured module repository from `main`. A repository can contain one SDK module pack at its root or several packs in immediate child directories.
 
-Workflow input format:
-
-```text
-https://github.com/user/module-a;after_patch|https://github.com/user/module-b;before_build
-```
-
-- Separate modules with `|`.
-- Each module is written as `repo_url;stage`.
-- Supported stages:
-  - `after_patch`: runs after built-in source integrations such as SUSFS, ZRAM, BBG, DDK, and Re-Kernel.
-  - `before_build`: runs after final kernel name and build-time configuration, immediately before compilation.
-- The workflow clones modules to `$GITHUB_WORKSPACE/custom_external_module_XX-name`, next to `$KERNEL_ROOT`, `susfs4ksu`, and `kernel_patches`.
-- `setup.sh` runs with the module repository root as the current working directory.
-- Scripts can use standard GitHub Actions environment variables plus variables ABK writes to `$GITHUB_ENV` in earlier steps. GitHub Actions expressions such as `${{ inputs.xxx }}` are not expanded directly inside module scripts.
-
-Common variables available in both stages:
-
-| Variable | Meaning |
-| --- | --- |
-| `GITHUB_WORKSPACE` | Current Actions workspace and ABK repository root. |
-| `CONFIG` | Build combo name, formatted as `android-version-kernel-version-sublevel`, for example `android14-6.1-162`. |
-| `KERNEL_ROOT` | Synced kernel source directory, for example `$GITHUB_WORKSPACE/$CONFIG`. |
-| `DEFCONFIG` | Current GKI defconfig path: `$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig`. |
-| `ZZH_PATCHES` | ABK repository root, same as `$GITHUB_WORKSPACE`. |
-| `SUSFS4KSU` | Expected SUSFS repository path; the directory is guaranteed only when SUSFS is enabled. |
-| `KERNEL_PATCHES` | `WildKernels/kernel_patches` clone directory. |
-| `SUKISU_PATCHES` | `ShirkNeko/SukiSU_patch` clone directory. |
-| `ANYKERNEL3` | AnyKernel3 clone directory. |
-| `ACTION_BUILD` | `Numbersf/Action-Build` clone directory. |
-| `CUSTOM_EXTERNAL_MODULES_MANIFEST` | Parsed custom-module manifest TSV file. |
-| `CUSTOM_EXTERNAL_MODULE_STAGE` | Current execution stage, either `after_patch` or `before_build`. |
-| `REPO` | Android `repo` tool path. |
-| `REMOTE_BRANCH` | Query result for the target `kernel/common` branch. |
-| `ACTUAL_SUBLEVEL` | Actual sublevel extracted from the kernel `Makefile`. |
-| `BRANCH` | KernelSU setup branch argument, for example `-s main`. |
-| `KSU_LATEST_COMMIT_DATE` | Latest commit time of the current KernelSU tree; `未知` when unknown. |
-| `SUSFS_LATEST_COMMIT_DATE` | Latest commit time of the current SUSFS tree; `禁用` when disabled. |
-| `ABK_MANAGER_PACKAGE` | Trusted ABK manager package name, loaded from `app/signing/abk-manager-cert.env` by default. |
-| `ABK_MANAGER_CERT_SIZE` | Trusted ABK manager signing certificate DER size. |
-| `ABK_MANAGER_CERT_SHA256` | Trusted ABK manager signing certificate SHA-256. |
-| `AVBTOOL` / `MKBOOTIMG` / `UNPACK_BOOTIMG` / `BOOT_SIGN_KEY_PATH` | Tool paths used later for packaging/signing. |
-| `CCACHE_DIR` | ccache directory. |
-
-Conditional variables:
-
-- `KSU_VERSION`: set only for the KernelSU Official branch.
-- `KBUILD_BUILD_TIMESTAMP` and `KBUILD_BUILD_VERSION`: available only in `before_build`, because they are written after the "set custom build time" step.
-- Standard GitHub Actions variables such as `GITHUB_REPOSITORY`, `GITHUB_REF`, `GITHUB_SHA`, `GITHUB_RUN_ID`, `RUNNER_OS`, `RUNNER_TEMP`, `HOME`, and `PATH` are also available.
-
-ABK Control manager recognition notes:
-
-- When using `ABK_control_module` to make ABK work directly as a KernelSU / SukiSU / BakaSU manager, configure both `after_patch` and `before_build`.
-- The ABK APK installed on the phone must match the `ABK_MANAGER_PACKAGE` and `ABK_MANAGER_CERT_SHA256` printed in the kernel build log. Default debug or locally ad-hoc signed APKs do not match the checked-in release certificate metadata.
-- The kernel build validates the ABK Control bridge markers and `CONFIG_ABK_CONTROL=y` before compiling. If it fails, first check for a missing `before_build` stage or certificate metadata that does not match the installed APK.
-
-Minimal module layout:
+Each pack contains `module.prop`, `hooks.toml`, and `src/*.c`. ABK passes all selected packs to the NyaSU SDK, which validates them and generates one aggregate patch. Linux source patches are applied independently for each module tree, then the module trees are merged. Optional patch directories are cumulative and applied in this order:
 
 ```text
-your-module/
-└── setup.sh
+patches/common/
+patches/6.1/
+patches/6.1.118/
 ```
 
-Minimal `setup.sh` example:
+Use `common` for every kernel version, `6.1` for the whole 6.1 line, and `6.1.118` for exactly 6.1.118. Replace the final sublevel with another number for a different exact kernel version. Patch files in each directory are applied in filename order. Patch conflicts stop the build and report the module and conflicting paths.
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-echo "Running custom module from: $PWD"
-echo "Kernel root: $KERNEL_ROOT"
-
-# Example: append a defconfig option. Real modules should first verify that the target kernel supports it.
-grep -q '^CONFIG_EXAMPLE_FEATURE=y$' "$DEFCONFIG" || echo 'CONFIG_EXAMPLE_FEATURE=y' >> "$DEFCONFIG"
-```
-
-Development guidance:
-
-- Keep scripts idempotent: repeated execution should not duplicate config or corrupt the source tree.
-- Fail explicitly: missing files, patch mismatches, or unsupported versions should `exit 1`.
-- Keep edits scoped: prefer changing only `$KERNEL_ROOT`, `$DEFCONFIG`, or the module's own temporary files.
-- Do not assume a fixed kernel version. Read `${CONFIG}` or `${KERNEL_ROOT}/common/Makefile` when needed.
-- Do not include secrets, tokens, private data, or unauditable binary logic in module scripts.
+NyaSU and module repositories are cloned from `main`; builds use the current commit from each branch. The existing module repository page and installed runtime modules remain separate from build-time NyaSU SDK packs; runtime module ZIP catalogs are not build inputs.
 
 ## App
 

@@ -136,8 +136,7 @@ abk build \
   --os-patch-level lts
 ```
 
-源码模式默认使用 `KSU=None` 并关闭 SUSFS；选择其他 KSU 后仍需用 `--susfs`
-显式开启。工作流会从源码根目录的 `Makefile` 自动检测内核版本。如果源码声明的
+源码模式支持 None 或 NyaSU Root 方案；SUSFS 与 KPM 在当前 Root 方案下强制关闭。工作流会从源码根目录的 `Makefile` 自动检测内核版本。如果源码声明的
 版本不适合实际编译 profile，可以显式覆盖为 `X.Y` 或 `X.Y.Z`：
 
 ```bash
@@ -149,7 +148,7 @@ abk build \
   --source-device-label device-codename \
   --source-kernel-version 6.13.4 \
   --os-patch-level 2026-09 \
-  --ksu SukiSU
+  --ksu NyaSU
 ```
 
 `--source-defconfig` 可重复使用，路径相对于 `arch/arm64/configs`，并且必须包含
@@ -219,7 +218,7 @@ abk build --matrix both                  # 全版本 (a12~a16)
 
 ```bash
 abk build --matrix full                  # 全属性内核构建矩阵
-abk build --matrix all-managers          # 全管理器全矩阵编译
+abk build --matrix all-roots             # None 与 NyaSU，两种方案跨 GKI / OnePlus 全矩阵
 ```
 
 #### OnePlus 构建 / OnePlus Build
@@ -250,20 +249,19 @@ abk build --oneplus --device oneplus_15
 | `--unicode-bypass` / `--no-unicode-bypass` | Unicode 零宽字符绕过修复 |
 
 **OnePlus 构建限制：**
-- ZRAM / DDK / NTsync / 网络增强 / Re-Kernel / 虚拟化 / 自定义外部模块 → 自动禁用
+- DDK / NTsync / 网络增强 / Re-Kernel / 虚拟化 → 自动禁用
 - MTK CPU 设备 → 代理优化自动禁用
-- SUSFS 支持 android14/6.1、android15/6.6 和 android16/6.12
 - android16/6.12 自动关闭不兼容的 legacy lz4kd
-- KPM 仅对 SukiSU / BakaSU 生效；其他变体会自动禁用
-- 全管理器 OnePlus 矩阵由工作流按每个 KernelSU 变体独立决定 KPM
+- Root 方案仅支持 None 和 NyaSU；NyaSU 的模块仓库使用 `--nyasu-modules`，每行一个 URL
 
 不兼容的选项会被自动禁用并给出警告。
 
-#### 全 KSU 变体 / All KSU Variants
+#### 两种 Root 方案 / Both Root Modes
 
 ```bash
-abk build --sub-level 246 --os-patch-level 2025-12 --ksu all
-abk build --matrix both --ksu all        # 全版本 × 全 KSU
+abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU \
+  --nyasu-modules $'https://github.com/user/module-a\nhttps://github.com/user/module-b'
+abk build --matrix all-roots             # None/NyaSU × GKI/OnePlus
 ```
 
 ### 查看构建状态 / Check Build Status
@@ -357,7 +355,7 @@ CLI 与 Android App 使用相同的远程 Secret 和公钥资产，但启用/禁
 abk --json --version
 abk --json whoami
 abk --json status --limit 20
-abk --json build --matrix a14 --ksu BakaSU --force
+abk --json build --matrix a14 --ksu NyaSU --force
 abk --json artifacts --run-id 12345 --download --artifact-id 67890
 ```
 
@@ -377,10 +375,12 @@ abk list
 | `--matrix a12~a16` | 矩阵构建 - 单个目标所有子版本 |
 | `--matrix both` | 全版本矩阵 - 同时触发 a12~a16 |
 | `--matrix full` | 全属性内核构建矩阵 |
-| `--matrix all-managers` | 全管理器全矩阵编译 |
+| `--matrix all-roots` | None/NyaSU 两种 Root 方案跨 GKI/OnePlus 全矩阵 |
 | `--oneplus` | OnePlus/Oplus 设备 |
 | `--source-repo HTTPS_URL` | 类 LineageOS 源码构建，需同时指定 `--source-ref` 和 `--os-patch-level` |
-| `--ksu all` | 全 KSU 变体 (Official + SukiSU + BakaSU) |
+| `--ksu None` | 无 Root 方案 (默认) |
+| `--ksu NyaSU` | NyaSU Root 方案，固定克隆 `main` |
+| `--ksu all` | 对当前目标分别构建 None 与 NyaSU |
 
 ## 内核版本参数 / Kernel Version Options
 
@@ -390,7 +390,7 @@ abk list
 | `--kernel-version` | 5.10/5.15/6.1/6.6/6.12 (默认: 5.10) |
 | `--sub-level` | 子版本号，如 66, 162 |
 | `--os-patch-level` | 安全补丁级别，如 2022-01, 2026-03 |
-| `--revision` | 修订版本，如 r11；仅 custom 5.10、full、all-managers 接收 |
+| `--revision` | 修订版本，如 r11；仅 custom 5.10、full、all-roots 接收 |
 
 自定义 LTS 构建使用固定组合 `--sub-level X --os-patch-level lts`；两项必须
 同时指定。Android 与内核版本也必须使用上游支持的配对（android12/5.10 至
@@ -398,8 +398,8 @@ android16/6.12）。
 
 为避免自由文本进入现有 Actions Shell，CLI 会在本地拒绝不安全参数：
 除固定的 `X`/`lts` 组合外，`--sub-level` 必须为数字，补丁级别必须为
-`YYYY-MM`；自定义 ref 必须符合 Git ref 规则。版本、构建时间、ZRAM 算法及
-自定义模块参数也会做长度和字符校验。
+`YYYY-MM`；NyaSU 固定克隆 `main`。版本、构建时间、ZRAM 算法及
+NyaSU 模块仓库列表也会做长度和字符校验。
 
 ## 功能开关 / Feature Flags
 
@@ -408,8 +408,6 @@ android16/6.12）。
 | `--zram` / `--no-zram` | 禁用 | ZRAM 增强算法 |
 | `--bbg` / `--no-bbg` | 禁用 | BBG 防格机 |
 | `--ddk` / `--no-ddk` | 禁用 | DDK 防格机 LSM |
-| `--kpm` / `--no-kpm` | 禁用 | KPM 功能 |
-| `--susfs` / `--no-susfs` | 启用 | SUSFS |
 | `--rekernel` / `--no-rekernel` | 禁用 | Re-Kernel 驱动 |
 | `--oneplus-8e` / `--no-oneplus-8e` | 禁用 | 一加 8E 支持 |
 | `--ntsync` | 禁用 | NTsync |
@@ -417,24 +415,17 @@ android16/6.12）。
 | `--zram-full-algo` / `--no-zram-full-algo` | 禁用 | ZRAM 完整算法支持 |
 
 以上默认值适用于普通、自定义和单目标矩阵构建。`--matrix full` 与
-`--matrix all-managers` 默认启用完整功能集，可用对应的 `--no-*` 选项关闭。
+`--matrix all-roots` 默认对 None/NyaSU 两种方案启用完整功能集，可用对应的 `--no-*` 选项关闭。
 
 ## KernelSU 选项 / KernelSU Options
 
 | 变体 / Variant | 描述 / Description |
 |------|------|
 | `None` | 无 Root |
-| `Official` | KernelSU 官方版 |
-| `SukiSU` | SukiSU Ultra |
-| `BakaSU` | BakaSU (默认) |
-| `all` | 全部 (Official + SukiSU + BakaSU) |
+| `NyaSU` | NyaSU SDK Root 方案，固定克隆 `main` |
+| `all` | 对当前目标分别构建 None 与 NyaSU |
 
-| 分支 / Branch | 描述 / Description |
-|------|------|
-| `Stable` | 稳定版 (默认)，映射到 Stable(标准) |
-| `Latest` | 最新版，映射到 Latest(最新) |
-| `Dev` | 开发版，映射到 Dev(开发) |
-| `Custom` | 自定义引用，映射到 Custom(自定义) |
+NyaSU 模块仓库通过 `--nyasu-modules` 指定，每行一个 URL。`--ksu-branch` 不改变 NyaSU 的固定分支。
 
 ## 虚拟化支持 / Virtualization
 
@@ -462,11 +453,11 @@ abk build --matrix both
 # 全属性内核构建矩阵
 abk build --matrix full
 
-# 全管理器全矩阵编译
-abk build --matrix all-managers
+# None/NyaSU 跨 GKI 与 OnePlus 全矩阵
+abk build --matrix all-roots
 
 # OnePlus 构建
-abk build --oneplus --device oneplus_12_b --ksu SukiSU
+abk build --oneplus --device oneplus_12_b --ksu NyaSU
 
 # 全 KSU 变体
 abk build --matrix both --ksu all

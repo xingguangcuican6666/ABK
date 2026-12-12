@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Prepare NyaSU and per-module Linux patch worktrees for an ABK build."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+
+NYASU_REPOSITORY = "https://github.com/xingguangcuican6666/NyaSU.git"
+GIT_NAME = "ABK build orchestrator"
+GIT_EMAIL = "abk-build@localhost"
+
+
+class BuildPreparationError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class ModulePack:
+    root: Path
+    repository_root: Path
+    module_id: str
+    repository_url: str
+
+
+def run(command: list[str], *, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            cwd=cwd,
+            check=check,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+    except subprocess.CalledProcessError as exc:
+        output = (exc.stdout or "").strip()
+        rendered = " ".join(command)
+        raise BuildPreparationError(f"命令失败: {rendered}\n{output}") from exc
+
+
+def git(repo: Path, *args: str, check: bool = True) -> str:
+    result = run(["git", "-C", str(repo), *args], check=check)
+    return result.stdout.strip()
+
+
+def parse_repository_urls(raw: str) -> list[str]:
+    """Parse the new line-delimited repository input without shell syntax."""
+    urls: list[str] = []
+    seen: set[str] = set()
+    for line_number, line in enumerate(raw.replace("\r", "").splitlines(), start=1):
+        url = line.strip()
+        if not url or url.startswith("#"):
+            continue
+        if any(char.isspace() for char in url):
+            raise BuildPreparationError(f"模块仓库第 {line_number} 行包含空白字符: {url}")
+        parsed = urlparse(url)
+        valid = parsed.scheme in {"https", "http", "ssh", "git"} and bool(parsed.netloc)
+        valid = valid or url.startswith("git@") and ":" in url
+        if not valid:
+            raise BuildPreparationError(f"不支持的 NyaSU 模块仓库地址: {url}")
+        if url in seen:
+            raise BuildPreparationError(f"NyaSU 模块仓库地址重复: {url}")
+        seen.add(url)
+        urls.append(url)
+    return urls
+
+
+def safe_name(value: str) -> str:
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("._-")
+    return name[:64] or "module"
+
+
+def read_module_id(pack: Path) -> str:
+    for line in (pack / "module.prop").read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("id="):
+            return line.partition("=")[2].strip()
+    raise BuildPreparationError(f"缺少 module.prop 的 id 字段: {pack}")
+
+
+def discover_packs(repository_root: Path, repository_url: str) -> list[ModulePack]:
+    """A module repository may be one pack or a parent of immediate child packs."""
+    if (repository_root / "module.prop").is_file():
+        roots = [repository_root]
+    else:
+        roots = sorted(
+            child for child in repository_root.iterdir()
+            if child.is_dir() and (child / "module.prop").is_file()
+        )
+    if not roots:
+        raise BuildPreparationError(
+            f"模块仓库没有 module.prop（仓库根或其直接子目录均未找到）: {repository_url}"
+        )
+
+    packs: list[ModulePack] = []
+    for root in roots:
+        if not (root / "hooks.toml").is_file():
+            raise BuildPreparationError(f"NyaSU 模块缺少 hooks.toml: {root}")
+        packs.append(ModulePack(root, repository_root, read_module_id(root), repository_url))
+    return packs
+
+
+def read_sublevel(kernel_root: Path) -> str:
+    common = kernel_root / "common"
+    source_root = common if (common / "Makefile").is_file() else kernel_root
+    makefile = source_root / "Makefile"
+    if not makefile.is_file():
+        raise BuildPreparationError(f"无法从源码读取内核 SUBLEVEL: {makefile}")
+    match = re.search(r"^SUBLEVEL\s*=\s*(\d+)\s*$", makefile.read_text(errors="replace"), re.M)
+    if not match:
+        raise BuildPreparationError(f"Makefile 中没有数字 SUBLEVEL: {makefile}")
+    return match.group(1)
+
+
+def find_kernel_repo(kernel_root: Path) -> Path:
+    """Select the actual Git tree which owns the Linux kernel drivers directory."""
+    candidates = [kernel_root / "common", kernel_root]
+    for candidate in candidates:
+        if not (candidate / "drivers" / "Makefile").is_file():
+            continue
+        result = run(["git", "-C", str(candidate), "rev-parse", "--show-toplevel"], check=False)
+        if result.returncode == 0 and Path(result.stdout.strip()).resolve() == candidate.resolve():
+            return candidate.resolve()
+    raise BuildPreparationError(
+        f"找不到包含 drivers/Makefile 的内核 Git 工作树: {kernel_root}"
+    )
+
+
+def matching_patch_files(pack: ModulePack, kernel_version: str, sub_level: str) -> list[Path]:
+    # These values become directory names under an untrusted module repository.
+    # Keep the accepted kernel-line/sublevel syntax narrow so crafted inputs
+    # cannot make patch discovery walk outside the module's patches/ directory.
+    if not re.fullmatch(r"\d+\.\d+", kernel_version):
+        raise BuildPreparationError(f"无效的内核版本线: {kernel_version}")
+    if not re.fullmatch(r"\d+", sub_level):
+        raise BuildPreparationError(f"无效的内核补丁等级: {sub_level}")
+    patch_root = pack.root / "patches"
+    directories = [
+        patch_root / "common",
+        patch_root / kernel_version,
+        patch_root / f"{kernel_version}.{sub_level}",
+    ]
+    result: list[Path] = []
+    seen: set[Path] = set()
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.patch"), key=lambda item: item.name):
+            resolved = path.resolve()
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            result.append(path)
+    return result
+
+
+def configure_git_identity(repo: Path) -> None:
+    git(repo, "config", "user.name", GIT_NAME)
+    git(repo, "config", "user.email", GIT_EMAIL)
+
+
+def ensure_clean(repo: Path, label: str) -> str:
+    status = git(repo, "status", "--porcelain")
+    if status:
+        raise BuildPreparationError(f"{label} 必须在创建 NyaSU worktree 前保持干净:\n{status}")
+    return git(repo, "rev-parse", "HEAD")
+
+
+def create_worktree(repo: Path, path: Path, branch: str, base: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    git(repo, "worktree", "add", "-b", branch, str(path), base)
+    configure_git_identity(path)
+
+
+def cleanup_stale_module_worktrees(repo: Path, worktree_parent: Path, branch_prefix: str) -> None:
+    """Remove only worktrees and branches owned by this build helper."""
+    worktree_parent = worktree_parent.resolve()
+    registered_paths: list[Path] = []
+    for line in git(repo, "worktree", "list", "--porcelain").splitlines():
+        if not line.startswith("worktree "):
+            continue
+        path = Path(line.removeprefix("worktree ")).resolve()
+        try:
+            path.relative_to(worktree_parent)
+        except ValueError:
+            continue
+        registered_paths.append(path)
+
+    for path in registered_paths:
+        run(["git", "-C", str(repo), "worktree", "remove", "--force", str(path)], check=False)
+    git(repo, "worktree", "prune")
+
+    branches = git(
+        repo,
+        "for-each-ref",
+        "--format=%(refname:short)",
+        f"refs/heads/{branch_prefix}*",
+    ).splitlines()
+    for branch in branches:
+        if branch.startswith(branch_prefix):
+            git(repo, "branch", "-D", branch)
+
+
+def commit_tree(worktree: Path, message: str) -> str:
+    git(worktree, "add", "-A")
+    git(worktree, "commit", "--allow-empty", "-m", message)
+    return git(worktree, "rev-parse", "HEAD")
+
+
+def apply_patch_file(worktree: Path, patch_file: Path, label: str) -> None:
+    result = run(["git", "-C", str(worktree), "apply", "--check", str(patch_file)], check=False)
+    if result.returncode != 0:
+        raise BuildPreparationError(
+            f"{label} 补丁无法应用: {patch_file}\n{result.stdout.strip()}"
+        )
+    run(["git", "-C", str(worktree), "apply", str(patch_file)])
+
+
+def run_sdk(nyasu_root: Path, packs: list[ModulePack], output_patch: Path) -> None:
+    if not packs:
+        return
+    sdk = nyasu_root / "sdk"
+    if not (sdk / "ksuhook" / "__main__.py").is_file():
+        raise BuildPreparationError(f"NyaSU 主分支没有 SDK 命令入口: {sdk}")
+    common = [
+        sys.executable,
+        "-m",
+        "ksuhook",
+    ]
+    pack_args = [str(pack.root) for pack in packs]
+    for command in ("validate", "plan"):
+        run(common + [command, "--repo", str(nyasu_root), "--packs", *pack_args], cwd=sdk, check=True)
+    run(
+        common + ["generate", "--repo", str(nyasu_root), "--packs", *pack_args, "--out", str(output_patch)],
+        cwd=sdk,
+        check=True,
+    )
+    if not output_patch.is_file():
+        raise BuildPreparationError("NyaSU SDK generate 未生成汇总补丁")
+
+
+def merge_module_commit(repo: Path, commit: str, module_id: str, tree_name: str) -> None:
+    result = run(
+        ["git", "-C", str(repo), "merge", "--no-ff", "--no-edit", commit],
+        check=False,
+    )
+    if result.returncode == 0:
+        return
+    paths = git(repo, "diff", "--name-only", "--diff-filter=U", check=False)
+    git(repo, "merge", "--abort", check=False)
+    conflicts = ", ".join(path for path in paths.splitlines() if path) or "（未能列出冲突路径）"
+    raise BuildPreparationError(
+        f"合并模块 {module_id} 的 {tree_name} 树失败，冲突文件: {conflicts}\n{result.stdout.strip()}"
+    )
+
+
+def integrate_nyasu(kernel_repo: Path, nyasu_root: Path) -> None:
+    drivers = kernel_repo / "drivers"
+    makefile = drivers / "Makefile"
+    kconfig = drivers / "Kconfig"
+    if not makefile.is_file() or not kconfig.is_file():
+        raise BuildPreparationError(f"目标内核缺少 drivers/Makefile 或 drivers/Kconfig: {drivers}")
+
+    link = drivers / "kernelsu"
+    target = (nyasu_root / "kernel").resolve()
+    if not target.is_dir():
+        raise BuildPreparationError(f"NyaSU 源码缺少 kernel/ 目录: {target}")
+    if link.is_symlink():
+        if link.resolve() != target:
+            raise BuildPreparationError(f"目标内核已有指向其他位置的 kernelsu symlink: {link}")
+    elif link.exists():
+        raise BuildPreparationError(f"目标内核已存在 kernelsu 路径: {link}")
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+    make_line = "obj-$(CONFIG_KSU) += kernelsu/"
+    make_text = makefile.read_text(encoding="utf-8")
+    if make_line not in make_text.splitlines():
+        makefile.write_text(make_text.rstrip() + "\n" + make_line + "\n", encoding="utf-8")
+
+    config_line = 'source "drivers/kernelsu/Kconfig"'
+    config_text = kconfig.read_text(encoding="utf-8")
+    if config_line not in config_text.splitlines():
+        endmenu = list(re.finditer(r"^endmenu\s*$", config_text, re.M))
+        if endmenu:
+            index = endmenu[-1].start()
+            config_text = config_text[:index] + config_line + "\n" + config_text[index:]
+        else:
+            config_text = config_text.rstrip() + "\n" + config_line + "\n"
+        kconfig.write_text(config_text, encoding="utf-8")
+
+
+def prepare_module_worktrees(
+    *,
+    nyasu_root: Path,
+    kernel_repo: Path,
+    packs: list[ModulePack],
+    sdk_patch: Path,
+    kernel_version: str,
+    sub_level: str,
+    worktree_root: Path,
+) -> None:
+    nyasu_base = ensure_clean(nyasu_root, "NyaSU clone")
+    kernel_base = ensure_clean(kernel_repo, "Linux kernel tree")
+    cleanup_stale_module_worktrees(nyasu_root, worktree_root / "nyasu", "abk/nyasu-module-")
+    cleanup_stale_module_worktrees(kernel_repo, worktree_root / "linux", "abk/linux-module-")
+    configure_git_identity(nyasu_root)
+    configure_git_identity(kernel_repo)
+
+    nyasu_commits: list[tuple[str, str]] = []
+    kernel_commits: list[tuple[str, str]] = []
+    for index, pack in enumerate(packs, start=1):
+        branch_suffix = f"{index:03d}-{safe_name(pack.module_id)}"
+        nyasu_worktree = worktree_root / "nyasu" / branch_suffix
+        kernel_worktree = worktree_root / "linux" / branch_suffix
+        nyasu_branch = f"abk/nyasu-module-{branch_suffix}"
+        kernel_branch = f"abk/linux-module-{branch_suffix}"
+
+        create_worktree(nyasu_root, nyasu_worktree, nyasu_branch, nyasu_base)
+        create_worktree(kernel_repo, kernel_worktree, kernel_branch, kernel_base)
+
+        if sdk_patch.is_file() and sdk_patch.stat().st_size:
+            apply_patch_file(nyasu_worktree, sdk_patch, f"模块 {pack.module_id} 的 SDK 汇总")
+        nyasu_commit = commit_tree(nyasu_worktree, f"ABK: apply aggregated NyaSU SDK packs for {pack.module_id}")
+
+        patch_files = matching_patch_files(pack, kernel_version, sub_level)
+        for patch_file in patch_files:
+            print(f"模块 {pack.module_id}: 应用 Linux 补丁 {patch_file.relative_to(pack.root)}")
+            apply_patch_file(kernel_worktree, patch_file, f"模块 {pack.module_id} 的 Linux")
+        kernel_commit = commit_tree(kernel_worktree, f"ABK: apply Linux patches for {pack.module_id}")
+        nyasu_commits.append((pack.module_id, nyasu_commit))
+        kernel_commits.append((pack.module_id, kernel_commit))
+
+    for module_id, commit in nyasu_commits:
+        merge_module_commit(nyasu_root, commit, module_id, "NyaSU")
+    for module_id, commit in kernel_commits:
+        merge_module_commit(kernel_repo, commit, module_id, "Linux")
+
+
+def prepare_build(
+    *,
+    kernel_root: Path,
+    nyasu_root: Path,
+    modules_input: str,
+    kernel_version: str,
+    sub_level: str | None,
+    worktree_root: Path,
+) -> None:
+    urls = parse_repository_urls(modules_input)
+    if nyasu_root.exists():
+        raise BuildPreparationError(f"NyaSU clone 目标已存在: {nyasu_root}")
+    run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
+    configure_git_identity(nyasu_root)
+
+    module_repositories: list[tuple[Path, str]] = []
+    for index, url in enumerate(urls, start=1):
+        repository_name = safe_name(url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git"))
+        destination = nyasu_root.parent / f"nyasu-module-{index:02d}-{repository_name}"
+        run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", url, str(destination)])
+        module_repositories.append((destination, url))
+
+    packs = [
+        pack
+        for repository_root, url in module_repositories
+        for pack in discover_packs(repository_root, url)
+    ]
+    ids = [pack.module_id for pack in packs]
+    duplicates = sorted({module_id for module_id in ids if ids.count(module_id) > 1})
+    if duplicates:
+        raise BuildPreparationError(f"NyaSU 模块 id 重复: {', '.join(duplicates)}")
+
+    kernel_repo = find_kernel_repo(kernel_root)
+    current_sublevel = sub_level or read_sublevel(kernel_root)
+    sdk_patch = worktree_root / "nyasu-sdk-aggregate.patch"
+    run_sdk(nyasu_root, packs, sdk_patch)
+    prepare_module_worktrees(
+        nyasu_root=nyasu_root,
+        kernel_repo=kernel_repo,
+        packs=packs,
+        sdk_patch=sdk_patch,
+        kernel_version=kernel_version,
+        sub_level=current_sublevel,
+        worktree_root=worktree_root,
+    )
+    integrate_nyasu(kernel_repo, nyasu_root)
+    print(
+        f"NyaSU 已接入 {kernel_repo}; modules={len(packs)}, "
+        f"kernel={kernel_version}.{current_sublevel}"
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kernel-root", type=Path, required=True, help="GKI tree or OnePlus kernel_platform")
+    parser.add_argument("--nyasu-root", type=Path, required=True, help="NyaSU clone destination")
+    parser.add_argument("--worktree-root", type=Path, required=True, help="temporary per-module worktree directory")
+    parser.add_argument("--modules", default="", help="newline-delimited module repository URLs")
+    parser.add_argument("--kernel-version", required=True, help="kernel line, for example 6.1")
+    parser.add_argument("--sub-level", default="", help="exact kernel sublevel; inferred from Makefile if empty")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        prepare_build(
+            kernel_root=args.kernel_root.resolve(),
+            nyasu_root=args.nyasu_root.resolve(),
+            modules_input=args.modules,
+            kernel_version=args.kernel_version,
+            sub_level=args.sub_level.strip() or None,
+            worktree_root=args.worktree_root.resolve(),
+        )
+    except BuildPreparationError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover - exercised by CLI tests/integration
+    raise SystemExit(main())

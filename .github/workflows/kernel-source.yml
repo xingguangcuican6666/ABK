@@ -40,10 +40,10 @@ on:
         description: "KernelSU 变体"
         required: true
         type: choice
-        options: [None]
+        options: [None, NyaSU]
         default: None
       kernelsu_branch:
-        description: "KernelSU 分支"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
         required: true
         type: choice
         options: ["Stable(标准)"]
@@ -124,8 +124,8 @@ on:
         required: false
         type: string
         default: ""
-      custom_external_modules:
-        description: "自定义外部模块配置（失败将终止构建）"
+      nyasu_modules:
+        description: "NyaSU 模块仓库（每行一个仓库 URL）"
         required: false
         type: string
         default: ""
@@ -260,7 +260,7 @@ jobs:
       sub_level: ${{ needs.preflight.outputs.sub_level }}
       os_patch_level: ${{ fromJSON(inputs.version_overrides).os_patch_level }}
       revision: ""
-      ksu_variant: None
+      ksu_variant: ${{ inputs.kernelsu_variant }}
       ksu_branch: "Stable(标准)"
       custom_ref: ${{ inputs.custom_ref }}
       version: ${{ inputs.version }}
@@ -278,5 +278,5 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos }}
       kpm_password: ${{ inputs.kpm_password }}
-      custom_external_modules: ${{ inputs.custom_external_modules }}
+      nyasu_modules: ${{ inputs.nyasu_modules }}
       custom_kernel_options: ${{ inputs.custom_kernel_options }}

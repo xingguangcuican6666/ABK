@@ -12,13 +12,13 @@ use crate::commands::{
 };
 use crate::local_build::{
     BuildLocalBuildProfileRequest, CreateLocalBuildSourceInstanceRequest,
-    LocalBuildArtifactsResponse, LocalBuildBackendsResponse, LocalBuildCatalogResponse,
-    LocalBuildLogsResponse, LocalBuildManager, LocalBuildProfile, LocalBuildProfileBuildPlan,
-    LocalBuildProfilesResponse, LocalBuildSettings, LocalBuildSourceInstance,
-    LocalBuildSourceInstancesResponse, LocalBuildSourceSyncPlan, SaveLocalBuildProfileRequest,
-    SyncLocalBuildSourceInstanceRequest, UpdateLocalBuildSettingsRequest,
-    InstallLocalBuildBackendRequest, LocalBuildBackendInstallAction,
-    LocalBuildBackendInstallPlan, LocalBuildBackendKind,
+    InstallLocalBuildBackendRequest, LocalBuildArtifactsResponse, LocalBuildBackendInstallAction,
+    LocalBuildBackendInstallPlan, LocalBuildBackendKind, LocalBuildBackendsResponse,
+    LocalBuildCatalogResponse, LocalBuildLogsResponse, LocalBuildManager, LocalBuildProfile,
+    LocalBuildProfileBuildPlan, LocalBuildProfilesResponse, LocalBuildSettings,
+    LocalBuildSourceInstance, LocalBuildSourceInstancesResponse, LocalBuildSourceSyncPlan,
+    SaveLocalBuildProfileRequest, SyncLocalBuildSourceInstanceRequest,
+    UpdateLocalBuildSettingsRequest,
 };
 use crate::local_build_paths::{
     load_local_build_path_settings, resolve_local_build_profile_store_dir,
@@ -214,7 +214,7 @@ struct BuildGkiRequest {
     revision: Option<String>,
     custom_ref: Option<String>,
     build_time: Option<String>,
-    custom_modules: Option<String>,
+    nyasu_modules: Option<String>,
     kpm_password: Option<String>,
     virt: Option<String>,
     zram: bool,
@@ -300,8 +300,6 @@ struct LocalBuildStatus {
     template_branch: Option<String>,
     template_common_branch: Option<String>,
     branch_month: Option<String>,
-    custom_external_modules_root: Option<String>,
-    custom_external_modules_manifest: Option<String>,
     latest_log_path: Option<String>,
     supported_templates: Vec<LocalBuildTemplate>,
 }
@@ -1767,11 +1765,7 @@ fn queue_local_build_backend_install_task(
                 });
             }
             Err(error) => {
-                let lines = error
-                    .message
-                    .lines()
-                    .map(|line| line.to_string())
-                    .collect();
+                let lines = error.message.lines().map(|line| line.to_string()).collect();
                 task_state.upsert_task(LocalTask {
                     snapshot: TaskSnapshot {
                         state: "failed".into(),
@@ -3583,11 +3577,11 @@ fn build_gki_cli_args(request: &BuildGkiRequest) -> Result<Vec<String>, ApiError
         args.extend(["--build-time".into(), value]);
     }
     if let Some(value) = request
-        .custom_modules
+        .nyasu_modules
         .clone()
         .filter(|value| !value.trim().is_empty())
     {
-        args.extend(["--custom-modules".into(), value]);
+        args.extend(["--nyasu-modules".into(), value]);
     }
     if let Some(value) = request
         .kpm_password
@@ -3714,14 +3708,6 @@ fn inspect_local_build_status() -> Result<LocalBuildStatus> {
             .cloned()
             .and_then(non_empty_string),
         branch_month: template_branch.and_then(|value| extract_branch_month(&value)),
-        custom_external_modules_root: env
-            .get("CUSTOM_EXTERNAL_MODULES_ROOT")
-            .cloned()
-            .and_then(non_empty_string),
-        custom_external_modules_manifest: env
-            .get("CUSTOM_EXTERNAL_MODULES_MANIFEST")
-            .cloned()
-            .and_then(non_empty_string),
         latest_log_path,
         supported_templates: discover_local_build_templates(&script_root),
     })
