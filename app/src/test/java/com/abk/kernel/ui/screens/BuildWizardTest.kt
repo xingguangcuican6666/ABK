@@ -70,10 +70,18 @@ class BuildWizardTest {
                                     WizardSummary(config)
                                     WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                                         stringResource(R.string.build_kernel_options_summary, 0, 0, 0, 0), {})
-                                    if (config.kernelsuVariant == KSU_VARIANT_NYASU) {
-                                        NyaSUModuleRepositoryEditor(config, update)
-                                    }
-                                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("nyasu-module-repositories"))
+                                    ExternalModuleRepositoryEditor(
+                                        config = config,
+                                        update = update,
+                                        catalogRepositories = emptyList(),
+                                        refreshingRepositoryIds = emptySet(),
+                                        onAddRepository = {},
+                                        onRefreshRepository = {},
+                                        onRefreshAll = {},
+                                        onDeleteRepository = {},
+                                        onLoadModuleSetChildren = { com.abk.kernel.data.repository.Result.Error("not available") }
+                                    )
+                                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("external-module-repositories-value"))
                                     WizardStamp(config, update)
                                 }
                             }
@@ -126,29 +134,31 @@ class BuildWizardTest {
         snapshot("wizard-extras")
         compose.onNodeWithText("5 / 5").assertExists()
         label(R.string.build_kernel_options_title).assertExists()
-        label(R.string.build_nyasu_modules_title).assertIsDisplayed()
+        label(R.string.build_external_modules_title).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).performTextInput(
             " https://github.com/example/one \n\nhttps://github.com/example/two\nhttps://github.com/example/one "
         )
-        compose.onNodeWithTag("nyasu-module-repositories").assertTextEquals(
+        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
         click(R.string.wizard_stamp)
-        click(R.string.wizard_back)
-        compose.onNodeWithText("4 / 5").assertExists()
-        click(R.string.wizard_back)
-        compose.onNodeWithText("3 / 5").assertExists()
-        click(R.string.wizard_back)
+        repeat(3) { click(R.string.wizard_back) }
         compose.onNodeWithText("2 / 5").assertExists()
         click(R.string.wizard_next)
-        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
         click(R.string.build_ksu_none)
         compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
-        click(R.string.build_ksu_nyasu)
-        compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
         repeat(2) { click(R.string.wizard_next) }
-        label(R.string.build_nyasu_modules_title).assertIsDisplayed()
-        compose.onNodeWithTag("nyasu-module-repositories").assertTextEquals(
+        label(R.string.build_external_modules_title).assertIsDisplayed()
+        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
+            "https://github.com/example/one|https://github.com/example/two"
+        )
+        repeat(2) { click(R.string.wizard_back) }
+        compose.onNodeWithText("3 / 5").assertExists()
+        compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
+        click(R.string.build_ksu_nyasu)
+        repeat(2) { click(R.string.wizard_next) }
+        label(R.string.build_external_modules_title).assertIsDisplayed()
+        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
     }
@@ -174,6 +184,111 @@ class BuildWizardTest {
         compose.onNodeWithText(KSU_VARIANT_BAKASU).assertDoesNotExist()
         label(R.string.build_oneplus_ksu_branch_desc).assertDoesNotExist()
         label(R.string.build_oneplus_no_root_scheme_desc).assertIsDisplayed()
+    }
+
+    @Test fun noneRootCanSelectCatalogModuleAndKeepsItWhenRootChoiceChanges() {
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                var config by remember {
+                    mutableStateOf(KernelBuildConfig(kernelsuVariant = KSU_VARIANT_NONE))
+                }
+                val catalog = remember {
+                    listOf(
+                        BuildModuleCatalogRepository(
+                            id = "test-catalog",
+                            url = "https://github.com/example/catalog",
+                            name = "Test catalog",
+                            modules = listOf(
+                                BuildModuleCatalogItem(
+                                    name = "Linux patch module",
+                                    repoUrl = "https://github.com/example/linux-patches"
+                                )
+                            )
+                        )
+                    )
+                }
+                Column {
+                    WizardRoot(config) { config = KernelSupport.normalize(it) }
+                    BuildModuleCatalogPicker(
+                        selectedUrls = config.nyasuModules,
+                        repositories = catalog,
+                        refreshingRepositoryIds = emptySet(),
+                        onSelectionChange = { config = config.copy(nyasuModules = it) },
+                        onAddRepository = {},
+                        onRefreshRepository = {},
+                        onRefreshAll = {},
+                        onDeleteRepository = {},
+                        onLoadModuleSetChildren = { com.abk.kernel.data.repository.Result.Error("not available") }
+                    )
+                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("selected-build-modules"))
+                }
+            }
+        }
+
+        compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_external_modules_browse, 0))
+            .performClick()
+        compose.onNodeWithText("Linux patch module").performClick()
+        click(R.string.confirm)
+        compose.onNodeWithTag("selected-build-modules").assertTextEquals("https://github.com/example/linux-patches")
+
+        compose.onNodeWithTag("build-root-choice-nyasu").performClick()
+        compose.onNodeWithTag("selected-build-modules").assertTextEquals("https://github.com/example/linux-patches")
+        compose.onNodeWithTag("build-root-choice-none").performClick()
+        compose.onNodeWithTag("selected-build-modules").assertTextEquals("https://github.com/example/linux-patches")
+    }
+
+    @Test fun moduleSetChildrenSharingRepositorySelectAsOneRepository() {
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                var selectedUrls by remember { mutableStateOf(emptyList<String>()) }
+                BuildModuleCatalogPicker(
+                    selectedUrls = selectedUrls,
+                    repositories = listOf(
+                        BuildModuleCatalogRepository(
+                            id = "test-catalog",
+                            url = "https://github.com/example/catalog",
+                            name = "Test catalog",
+                            modules = listOf(
+                                BuildModuleCatalogItem(
+                                    name = "Example set",
+                                    repoUrl = "https://github.com/example/set",
+                                    kind = BUILD_MODULE_CATALOG_KIND_MODULE_SET,
+                                    children = listOf(
+                                        BuildModuleCatalogChild(
+                                            id = "patch-a",
+                                            name = "Patch A",
+                                            repoUrl = "https://github.com/example/shared-child"
+                                        ),
+                                        BuildModuleCatalogChild(
+                                            id = "patch-b",
+                                            name = "Patch B",
+                                            repoUrl = "https://github.com/example/shared-child"
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    refreshingRepositoryIds = emptySet(),
+                    onSelectionChange = { selectedUrls = it },
+                    onAddRepository = {},
+                    onRefreshRepository = {},
+                    onRefreshAll = {},
+                    onDeleteRepository = {},
+                    onLoadModuleSetChildren = { com.abk.kernel.data.repository.Result.Error("not available") }
+                )
+                Text(selectedUrls.joinToString("|"), Modifier.testTag("selected-build-modules"))
+            }
+        }
+
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_external_modules_browse, 0))
+            .performClick()
+        compose.onNodeWithText("Example set").performClick()
+        compose.onNodeWithText("Patch A · Patch B").assertExists().performClick()
+        click(R.string.confirm)
+        compose.onNodeWithTag("selected-build-modules")
+            .assertTextEquals("https://github.com/example/shared-child")
     }
 
     @Test fun selectVersionFromSheet() {

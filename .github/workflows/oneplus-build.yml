@@ -23,6 +23,7 @@ on:
         required: true
         type: string
       nyasu_modules:
+        description: "外部模块仓库（每行一个仓库 URL，None 只应用 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -194,7 +195,7 @@ jobs:
           echo "虚拟化支持   : off"
           module_state="无"
           [ -n "${NYASU_MODULES:-}" ] && module_state="已配置"
-          echo "NyaSU 模块仓库 : $module_state"
+          echo "外部模块仓库  : $module_state"
           echo "Stock Config  : OnePlus manifest"
           echo "Unicode 绕过  : $USE_UNICODE_BYPASS"
           echo "========================================"
@@ -337,18 +338,18 @@ jobs:
           }
           repo_sync_retry
 
-      - name: 设置 NyaSU SDK Python
-        if: inputs.ksu_variant == 'NyaSU'
+      - name: 设置模块构建 Python
+        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
-      - name: 准备 NyaSU 根方案与模块树
-        if: inputs.ksu_variant == 'NyaSU'
+      - name: 准备 Root 方案与外部模块补丁
+        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         shell: bash
         run: |
           set -euo pipefail
-          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --kernel-root "$GITHUB_WORKSPACE/oneplus_workspace/kernel_workspace/kernel_platform" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$KERNEL_VERSION"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --root-solution "$KSU_VARIANT" --kernel-root "$GITHUB_WORKSPACE/oneplus_workspace/kernel_workspace/kernel_platform" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$KERNEL_VERSION"
 
       - name: 准备 KernelSU 和补丁
         shell: bash

@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "상태: {command}",
   "build_handoff_download": "빌드 완료 후 다운로드: {command}",
-  "arg_nyasu_modules": "NyaSU 모듈 저장소 (줄마다 URL 하나)"
+  "arg_nyasu_modules": "외부 모듈 저장소 (한 줄에 URL 하나)"
 }

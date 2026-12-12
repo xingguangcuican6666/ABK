@@ -572,7 +572,7 @@ def invalid_build_argument(args):
             for char in nyasu_modules
         )
     ):
-        return "--nyasu-modules"
+        return "--module-repositories"
 
     kpm_password = getattr(args, "kpm_password", None)
     if kpm_password and (
@@ -4366,7 +4366,7 @@ def _standard_build_inputs(
         inputs["kpm_password"] = args.kpm_password
     if args.zram_extra_algos:
         inputs["zram_extra_algos"] = args.zram_extra_algos
-    if variant == "NyaSU" and getattr(args, "nyasu_modules", None):
+    if getattr(args, "nyasu_modules", None):
         inputs["nyasu_modules"] = args.nyasu_modules
     return inputs
 
@@ -4722,11 +4722,7 @@ def cmd_build(args):
                         "cpu": device_info["cpu"],
                         "android_version": device_info["android"],
                         "kernel_version": device_info["kernel"],
-                        "nyasu_modules": (
-                            getattr(args, "nyasu_modules", "") or ""
-                            if variant == "NyaSU"
-                            else ""
-                        ),
+                        "nyasu_modules": getattr(args, "nyasu_modules", "") or "",
                         "enable_susfs": str(_susfs_enabled(args, variant)).lower(),
                         "use_kpm": str(kpm_enabled).lower(),
                         "use_lz4kd": str(bool(args.lz4kd)).lower(),
@@ -5962,7 +5958,12 @@ def main():
         help=argparse.SUPPRESS,
     )
     build_parser.add_argument("--zram-extra-algos", help=t("arg_zram_extra_algos"))
-    build_parser.add_argument("--nyasu-modules", help=t("arg_nyasu_modules"))
+    build_parser.add_argument(
+        "--module-repositories",
+        "--nyasu-modules",
+        dest="nyasu_modules",
+        help=t("arg_nyasu_modules"),
+    )
     build_parser.add_argument(
         "--kernel-options-file",
         "--custom-kernel-options-file",

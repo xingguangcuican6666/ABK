@@ -67,6 +67,49 @@ class GitHubRepositoryParsingTest {
     }
 
     @Test
+    fun parsesBuildModuleCatalogKindsAndReadOnlyModuleSetChildren() {
+        assertEquals(
+            listOf(
+                "https://raw.githubusercontent.com/owner/repo/main/abk-modules.json",
+                "https://raw.githubusercontent.com/owner/repo/master/abk-modules.json"
+            ),
+            repository.buildModuleCatalogCandidates("https://github.com/owner/repo")
+        )
+        val parsed = repository.parseBuildModuleCatalogDocument(
+            """
+                {
+                  "name": "Build modules",
+                  "modules": [
+                    {"name": "Patch module", "repoUrl": "https://github.com/example/patch"},
+                    {
+                      "name": "Module set",
+                      "type": "module_set",
+                      "repoUrl": "https://github.com/example/set",
+                      "children": [{"id": "child", "name": "Child", "repoUrl": "https://github.com/example/child"}]
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            "https://github.com/owner/repo"
+        )
+        assertEquals(2, parsed.modules.size)
+        assertEquals("module_set", parsed.modules.last().kind)
+        assertEquals("https://github.com/example/child", parsed.modules.last().children.single().repoUrl)
+
+        val children = repository.parseBuildModuleSetChildren(
+            """
+                ABK_MODULE_SET_KIND="module_set"
+                ABK_MODULE_SET_ITEMS="
+                linux|Linux patches|Patch-only child|https://github.com/example/linux|ignored|ignored
+                sdk|NyaSU hooks|SDK child|https://github.com/example/sdk|ignored|ignored
+                "
+            """.trimIndent()
+        )
+        assertEquals(listOf("linux", "sdk"), children.map { it.id })
+        assertEquals("https://github.com/example/linux", children.first().repoUrl)
+    }
+
+    @Test
     fun parsesAppUpdateMetadataAndKeepsStableUntouched() {
         val document = """
             {

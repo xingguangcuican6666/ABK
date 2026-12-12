@@ -315,5 +315,5 @@
   "build_handoff_url": "URL : {url}",
   "build_handoff_status": "État : {command}",
   "build_handoff_download": "Télécharger après la fin du build : {command}",
-  "arg_nyasu_modules": "Dépôts de modules NyaSU (une URL par ligne)"
+  "arg_nyasu_modules": "Dépôts de modules externes (une URL par ligne)"
 }

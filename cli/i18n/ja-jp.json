@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "状態: {command}",
   "build_handoff_download": "ビルド完了後にダウンロード: {command}",
-  "arg_nyasu_modules": "NyaSUモジュールリポジトリ（1行につきURLを1つ）"
+  "arg_nyasu_modules": "外部モジュールリポジトリ（1 行に 1 URL）"
 }

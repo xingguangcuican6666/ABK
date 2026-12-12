@@ -85,6 +85,25 @@ def test_patch_matching_orders_common_line_and_exact_sublevel(tmp_path: Path) ->
     ]
 
 
+def test_discover_patch_only_modules_for_none_root_solution(tmp_path: Path) -> None:
+    repository = tmp_path / "module-repository"
+    patch_module = repository / "patch-module"
+    (patch_module / "patches/common").mkdir(parents=True)
+    (patch_module / "patches/common/01.patch").write_text("patch", encoding="utf-8")
+    sdk_only_module = repository / "sdk-only-module"
+    sdk_only_module.mkdir(parents=True)
+    (sdk_only_module / "module.prop").write_text("id=sdk_only\n", encoding="utf-8")
+    (sdk_only_module / "hooks.toml").write_text("", encoding="utf-8")
+
+    packs = prepare.discover_packs(
+        repository,
+        "https://example.test/modules.git",
+        root_solution="None",
+    )
+
+    assert [(pack.module_id, pack.sdk_enabled) for pack in packs] == [("patch-module", False)]
+
+
 @pytest.mark.parametrize(
     ("kernel_version", "sub_level"),
     [("../../outside", "118"), ("6.1", "../../outside")],
@@ -208,6 +227,140 @@ def test_empty_module_list_skips_module_worktrees_and_sdk_patch(tmp_path: Path) 
     assert git(nyasu, "rev-parse", "HEAD") == nyasu_head
     assert git(kernel, "rev-parse", "HEAD") == kernel_head
     assert not worktree_root.exists()
+
+
+def test_none_root_solution_applies_linux_patches_without_touching_nyasu(tmp_path: Path) -> None:
+    kernel = tmp_path / "common"
+    init_repo(kernel, {"kernel.txt": "base\n"})
+    pack_root = tmp_path / "unmigrated-module"
+    (pack_root / "patches/common").mkdir(parents=True)
+    write_patch(pack_root / "patches/common/01.patch", "base", "patched")
+    pack = prepare.ModulePack(
+        pack_root,
+        pack_root,
+        "unmigrated-module",
+        "https://example.test/unmigrated-module.git",
+        sdk_enabled=False,
+    )
+    sdk_patch = tmp_path / "should-not-be-applied.patch"
+    sdk_patch.write_text(
+        """diff --git a/sdk-only.txt b/sdk-only.txt
+new file mode 100644
+--- /dev/null
++++ b/sdk-only.txt
+@@ -0,0 +1 @@
++unexpected
+""",
+        encoding="utf-8",
+    )
+
+    prepare.prepare_module_worktrees(
+        nyasu_root=None,
+        kernel_repo=kernel,
+        packs=[pack],
+        sdk_patch=sdk_patch,
+        kernel_version="6.1",
+        sub_level="118",
+        worktree_root=tmp_path / "worktrees",
+    )
+
+    assert (kernel / "kernel.txt").read_text(encoding="utf-8") == "patched\n"
+    assert not (kernel / "sdk-only.txt").exists()
+
+
+def test_nyasu_accepts_unmigrated_module_linux_patches_without_sdk_pack(tmp_path: Path) -> None:
+    nyasu = tmp_path / "NyaSU"
+    init_repo(nyasu, {"kernel/Kbuild": "obj-y += core.o\n", "kernel/core.c": "int core(void) { return 0; }\n"})
+    kernel = tmp_path / "common"
+    init_repo(
+        kernel,
+        {
+            "kernel.txt": "base\n",
+            "drivers/Makefile": "obj-y += usb/\n",
+            "drivers/Kconfig": "menu \"Drivers\"\nendmenu\n",
+        },
+    )
+    pack_root = tmp_path / "unmigrated-module"
+    (pack_root / "patches/common").mkdir(parents=True)
+    write_patch(pack_root / "patches/common/01.patch", "base", "patched")
+    pack = prepare.ModulePack(
+        pack_root,
+        pack_root,
+        "unmigrated-module",
+        "https://example.test/unmigrated-module.git",
+        sdk_enabled=False,
+    )
+
+    prepare.prepare_module_worktrees(
+        nyasu_root=nyasu,
+        kernel_repo=kernel,
+        packs=[pack],
+        sdk_patch=tmp_path / "missing-sdk.patch",
+        kernel_version="6.1",
+        sub_level="118",
+        worktree_root=tmp_path / "worktrees",
+    )
+    prepare.integrate_nyasu(kernel, nyasu)
+
+    assert (kernel / "kernel.txt").read_text(encoding="utf-8") == "patched\n"
+    assert (kernel / "drivers/kernelsu").resolve() == (nyasu / "kernel").resolve()
+    assert not (nyasu / "kernel/sdkgen").exists()
+
+
+def test_prepare_none_clones_module_repos_without_cloning_or_integrating_nyasu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_module = tmp_path / "source-module"
+    init_repo(
+        source_module,
+        {
+            "patches/common/01.patch": (
+                "diff --git a/kernel.txt b/kernel.txt\n"
+                "--- a/kernel.txt\n"
+                "+++ b/kernel.txt\n"
+                "@@ -1 +1 @@\n"
+                "-base\n"
+                "+patched\n"
+            )
+        },
+    )
+    kernel = tmp_path / "kernel"
+    init_repo(
+        kernel,
+        {
+            "Makefile": "VERSION = 6\nPATCHLEVEL = 1\nSUBLEVEL = 118\n",
+            "kernel.txt": "base\n",
+            "drivers/Makefile": "",
+        },
+    )
+    url = "https://example.test/module.git"
+    original_run = prepare.run
+    clone_sources: list[str] = []
+
+    def run_with_local_module_clone(command: list[str], *, cwd: Path | None = None, check: bool = True):
+        if command[:2] == ["git", "clone"] and command[-2] == url:
+            clone_sources.append(command[-2])
+            shutil.copytree(source_module, Path(command[-1]))
+            return subprocess.CompletedProcess(command, 0, "")
+        return original_run(command, cwd=cwd, check=check)
+
+    monkeypatch.setattr(prepare, "run", run_with_local_module_clone)
+    nyasu = tmp_path / "NyaSU"
+
+    prepare.prepare_build(
+        root_solution="None",
+        kernel_root=kernel,
+        nyasu_root=nyasu,
+        modules_input=url,
+        kernel_version="6.1",
+        sub_level="118",
+        worktree_root=tmp_path / "worktrees",
+    )
+
+    assert clone_sources == [url]
+    assert not nyasu.exists()
+    assert (kernel / "kernel.txt").read_text(encoding="utf-8") == "patched\n"
+    assert not (kernel / "drivers/kernelsu").exists()
 
 
 def test_repeated_build_prunes_stale_module_worktree_branches(tmp_path: Path) -> None:

@@ -436,11 +436,11 @@ class AppStrings {
       isChinese ? 'ZRAM 额外算法' : 'ZRAM extra algos';
   String get buildFeatureTitle => isChinese ? '功能开关' : 'Feature flags';
   String get buildAdvancedTitle => isChinese ? '高级选项' : 'Advanced options';
-  String get buildNyaSuModulesTitle =>
-      isChinese ? 'NyaSU 模块仓库' : 'NyaSU module repositories';
-  String get buildNyaSuModulesSubtitle => isChinese
-      ? '每行填写一个模块仓库 URL。构建时会按 main 分支读取 NyaSU SDK 模块包。'
-      : 'Enter one repository URL per line. Builds read NyaSU SDK packs from each main branch.';
+  String get buildExternalModulesTitle =>
+      isChinese ? '外部模块仓库' : 'External module repositories';
+  String get buildExternalModulesSubtitle => isChinese
+      ? '每行填写一个仓库 URL。None 只应用匹配的 Linux 补丁，NyaSU 还会处理兼容模块的 SDK 补丁。'
+      : 'Enter one repository URL per line. None applies matching Linux patches only. NyaSU also processes SDK patches from compatible modules.';
   String get buildQueueTitle => isChinese ? '构建队列' : 'Build queue';
   String get buildQueueSubtitle => isChinese
       ? '最新提交的构建任务会先显示在这里，状态来自桌面本地任务与 GitHub run。'

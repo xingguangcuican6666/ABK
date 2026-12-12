@@ -445,15 +445,10 @@ fun BuildScreen(
                             )
                         )
                         Text(stringResource(R.string.build_virtualization_line, virtualizationSupportLabel(config.virtualizationSupport)))
-                        val nyasuModuleCount = if (config.kernelsuVariant == KSU_VARIANT_NYASU) {
-                            config.nyasuModules.size
-                        } else {
-                            0
-                        }
                         Text(
                             stringResource(
                                 R.string.build_external_modules_line,
-                                stringResource(R.string.build_external_modules_count, nyasuModuleCount)
+                                stringResource(R.string.build_external_modules_count, config.nyasuModules.size)
                             )
                         )
                         Text(
@@ -1165,9 +1160,17 @@ fun BuildScreen(
                     WizardSummary(config)
                     WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                         buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
-                    if (config.kernelsuVariant == KSU_VARIANT_NYASU) {
-                        NyaSUModuleRepositoryEditor(config, vm::updateBuildConfig)
-                    }
+                    ExternalModuleRepositoryEditor(
+                        config = config,
+                        update = vm::updateBuildConfig,
+                        catalogRepositories = state.buildModuleRepositories,
+                        refreshingRepositoryIds = state.refreshingBuildModuleRepositoryIds,
+                        onAddRepository = vm::addBuildModuleRepository,
+                        onRefreshRepository = vm::refreshBuildModuleRepository,
+                        onRefreshAll = vm::refreshAllBuildModuleRepositories,
+                        onDeleteRepository = vm::deleteBuildModuleRepository,
+                        onLoadModuleSetChildren = vm::fetchBuildModuleSetChildren
+                    )
 
                     WizardStamp(config, vm::updateBuildConfig)
                 }
@@ -2589,18 +2592,14 @@ internal fun buildPlanSummary(config: KernelBuildConfig): String {
         if (config.onePlusUseProxyOptimization) enabled += stringResource(R.string.build_oneplus_proxy_short)
         if (config.onePlusUseUnicodeBypass) enabled += stringResource(R.string.build_oneplus_unicode_short)
         val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString("、")
-        val externalModuleCount = if (config.kernelsuVariant == KSU_VARIANT_NYASU) config.nyasuModules.size else 0
+        val externalModuleCount = config.nyasuModules.size
         return "${buildTargetLabel(config.buildTarget)} · ${KernelSupport.onePlusDeviceLabel(config.onePlusDeviceManifest)}\n" +
             "${config.kernelVersion} · ${config.androidVersion} · ${ksuVariantDisplayName(config.kernelsuVariant)} · $featureSummary · " +
             stringResource(R.string.build_summary_external_modules, externalModuleCount)
     }
     val android = config.androidVersion.removePrefix("android").ifBlank { config.androidVersion }
     val featureSummary = wizardFeatureSummary(config)
-    val externalModuleCount = if (config.kernelsuVariant == KSU_VARIANT_NYASU) {
-        config.nyasuModules.size
-    } else {
-        0
-    }
+    val externalModuleCount = config.nyasuModules.size
     val kernelOptionCount = config.customKernelOptions.size
     val ksuSummary = ksuVariantDisplayName(config.kernelsuVariant)
     return "${config.kernelVersion}.${config.subLevel} · Android $android · ${config.osPatchLevel}\n" +
@@ -3286,9 +3285,16 @@ internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun NyaSUModuleRepositoryEditor(
+internal fun ExternalModuleRepositoryEditor(
     config: KernelBuildConfig,
-    update: (KernelBuildConfig) -> Unit
+    update: (KernelBuildConfig) -> Unit,
+    catalogRepositories: List<com.abk.kernel.data.model.BuildModuleCatalogRepository>,
+    refreshingRepositoryIds: Set<String>,
+    onAddRepository: (String) -> Unit,
+    onRefreshRepository: (String) -> Unit,
+    onRefreshAll: () -> Unit,
+    onDeleteRepository: (String) -> Unit,
+    onLoadModuleSetChildren: suspend (String) -> com.abk.kernel.data.repository.Result<List<com.abk.kernel.data.model.BuildModuleCatalogChild>>
 ) {
     var repositoriesText by rememberSaveable {
         mutableStateOf(config.nyasuModules.joinToString("\n"))
@@ -3305,10 +3311,21 @@ internal fun NyaSUModuleRepositoryEditor(
     }
 
     AppSectionCard(
-        title = stringResource(R.string.build_nyasu_modules_title),
-        subtitle = stringResource(R.string.build_nyasu_modules_desc),
+        title = stringResource(R.string.build_external_modules_title),
+        subtitle = stringResource(R.string.build_external_modules_desc),
         icon = Icons.Default.Extension
     ) {
+        BuildModuleCatalogPicker(
+            selectedUrls = config.nyasuModules,
+            repositories = catalogRepositories,
+            refreshingRepositoryIds = refreshingRepositoryIds,
+            onSelectionChange = { urls -> update(config.copy(nyasuModules = urls)) },
+            onAddRepository = onAddRepository,
+            onRefreshRepository = onRefreshRepository,
+            onRefreshAll = onRefreshAll,
+            onDeleteRepository = onDeleteRepository,
+            onLoadModuleSetChildren = onLoadModuleSetChildren
+        )
         OutlinedTextField(
             value = repositoriesText,
             onValueChange = { text ->
@@ -3321,7 +3338,7 @@ internal fun NyaSUModuleRepositoryEditor(
                     update(config.copy(nyasuModules = urls))
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("external-module-repositories"),
             shape = RoundedCornerShape(12.dp),
             colors = appFieldColors(),
             placeholder = { Text("https://github.com/owner/module") },

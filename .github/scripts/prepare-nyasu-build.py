@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare NyaSU and per-module Linux patch worktrees for an ABK build."""
+"""Prepare a None or NyaSU root solution and selected module patch worktrees."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ class ModulePack:
     repository_root: Path
     module_id: str
     repository_url: str
+    sdk_enabled: bool = True
 
 
 def run(command: list[str], *, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -85,25 +86,59 @@ def read_module_id(pack: Path) -> str:
     raise BuildPreparationError(f"缺少 module.prop 的 id 字段: {pack}")
 
 
-def discover_packs(repository_root: Path, repository_url: str) -> list[ModulePack]:
-    """A module repository may be one pack or a parent of immediate child packs."""
-    if (repository_root / "module.prop").is_file():
+def discover_packs(
+    repository_root: Path,
+    repository_url: str,
+    *,
+    root_solution: str = "NyaSU",
+) -> list[ModulePack]:
+    """Discover SDK packs and patch-only modules at a repository root or one level below it."""
+    if root_solution not in {"None", "NyaSU"}:
+        raise BuildPreparationError(f"不支持的 Root 方案: {root_solution}")
+
+    def module_kind(path: Path) -> tuple[bool, bool]:
+        has_module_prop = (path / "module.prop").is_file()
+        has_hooks = (path / "hooks.toml").is_file()
+        has_patches = (path / "patches").is_dir()
+        if has_module_prop and has_hooks:
+            return True, has_patches
+        if has_hooks and not has_module_prop:
+            raise BuildPreparationError(f"NyaSU SDK 模块缺少 module.prop: {path}")
+        return False, has_patches
+
+    root_sdk, root_patches = module_kind(repository_root)
+    if root_sdk or root_patches:
         roots = [repository_root]
     else:
-        roots = sorted(
-            child for child in repository_root.iterdir()
-            if child.is_dir() and (child / "module.prop").is_file()
-        )
-    if not roots:
-        raise BuildPreparationError(
-            f"模块仓库没有 module.prop（仓库根或其直接子目录均未找到）: {repository_url}"
-        )
+        roots = []
+        for child in sorted(repository_root.iterdir(), key=lambda item: item.name):
+            if not child.is_dir() or child.name == ".git":
+                continue
+            is_sdk, has_patches = module_kind(child)
+            if is_sdk or has_patches:
+                roots.append(child)
 
     packs: list[ModulePack] = []
+    found_module_root = False
     for root in roots:
-        if not (root / "hooks.toml").is_file():
-            raise BuildPreparationError(f"NyaSU 模块缺少 hooks.toml: {root}")
-        packs.append(ModulePack(root, repository_root, read_module_id(root), repository_url))
+        sdk_enabled, has_patches = module_kind(root)
+        found_module_root = True
+        if root_solution == "None" and not has_patches:
+            continue
+        if sdk_enabled:
+            module_id = read_module_id(root)
+        else:
+            module_id = safe_name(root.name)
+        packs.append(ModulePack(root, repository_root, module_id, repository_url, sdk_enabled))
+
+    if not packs:
+        if root_solution == "None" and found_module_root:
+            print(f"None Root 方案忽略没有 Linux 补丁的模块仓库: {repository_url}")
+            return []
+        expected = "patches/ 目录" if root_solution == "None" else "SDK 模块或 patches/ 目录"
+        raise BuildPreparationError(
+            f"模块仓库没有可用的 {expected}（仓库根或其直接子目录均未找到）: {repository_url}"
+        )
     return packs
 
 
@@ -142,6 +177,8 @@ def matching_patch_files(pack: ModulePack, kernel_version: str, sub_level: str) 
     if not re.fullmatch(r"\d+", sub_level):
         raise BuildPreparationError(f"无效的内核补丁等级: {sub_level}")
     patch_root = pack.root / "patches"
+    if patch_root.is_symlink():
+        raise BuildPreparationError(f"模块 patches/ 目录不能是符号链接: {patch_root}")
     directories = [
         patch_root / "common",
         patch_root / kernel_version,
@@ -152,8 +189,16 @@ def matching_patch_files(pack: ModulePack, kernel_version: str, sub_level: str) 
     for directory in directories:
         if not directory.is_dir():
             continue
+        if directory.is_symlink():
+            raise BuildPreparationError(f"Linux 补丁目录不能是符号链接: {directory}")
         for path in sorted(directory.glob("*.patch"), key=lambda item: item.name):
+            if path.is_symlink():
+                raise BuildPreparationError(f"Linux 补丁不能是符号链接: {path}")
             resolved = path.resolve()
+            try:
+                resolved.relative_to(pack.root.resolve())
+            except ValueError as exc:
+                raise BuildPreparationError(f"Linux 补丁路径越出模块目录: {path}") from exc
             if resolved in seen:
                 continue
             seen.add(resolved)
@@ -224,7 +269,8 @@ def apply_patch_file(worktree: Path, patch_file: Path, label: str) -> None:
 
 
 def run_sdk(nyasu_root: Path, packs: list[ModulePack], output_patch: Path) -> None:
-    if not packs:
+    sdk_packs = [pack for pack in packs if pack.sdk_enabled]
+    if not sdk_packs:
         return
     sdk = nyasu_root / "sdk"
     if not (sdk / "ksuhook" / "__main__.py").is_file():
@@ -234,7 +280,7 @@ def run_sdk(nyasu_root: Path, packs: list[ModulePack], output_patch: Path) -> No
         "-m",
         "ksuhook",
     ]
-    pack_args = [str(pack.root) for pack in packs]
+    pack_args = [str(pack.root) for pack in sdk_packs]
     for command in ("validate", "plan"):
         run(common + [command, "--repo", str(nyasu_root), "--packs", *pack_args], cwd=sdk, check=True)
     run(
@@ -299,7 +345,7 @@ def integrate_nyasu(kernel_repo: Path, nyasu_root: Path) -> None:
 
 def prepare_module_worktrees(
     *,
-    nyasu_root: Path,
+    nyasu_root: Path | None,
     kernel_repo: Path,
     packs: list[ModulePack],
     sdk_patch: Path,
@@ -307,45 +353,56 @@ def prepare_module_worktrees(
     sub_level: str,
     worktree_root: Path,
 ) -> None:
-    nyasu_base = ensure_clean(nyasu_root, "NyaSU clone")
     kernel_base = ensure_clean(kernel_repo, "Linux kernel tree")
-    cleanup_stale_module_worktrees(nyasu_root, worktree_root / "nyasu", "abk/nyasu-module-")
+    nyasu_base: str | None = None
+    if nyasu_root is not None:
+        nyasu_base = ensure_clean(nyasu_root, "NyaSU clone")
+        cleanup_stale_module_worktrees(nyasu_root, worktree_root / "nyasu", "abk/nyasu-module-")
     cleanup_stale_module_worktrees(kernel_repo, worktree_root / "linux", "abk/linux-module-")
-    configure_git_identity(nyasu_root)
+    if nyasu_root is not None:
+        configure_git_identity(nyasu_root)
     configure_git_identity(kernel_repo)
 
     nyasu_commits: list[tuple[str, str]] = []
     kernel_commits: list[tuple[str, str]] = []
+    has_sdk_patch = sdk_patch.is_file() and sdk_patch.stat().st_size > 0
     for index, pack in enumerate(packs, start=1):
         branch_suffix = f"{index:03d}-{safe_name(pack.module_id)}"
-        nyasu_worktree = worktree_root / "nyasu" / branch_suffix
         kernel_worktree = worktree_root / "linux" / branch_suffix
-        nyasu_branch = f"abk/nyasu-module-{branch_suffix}"
         kernel_branch = f"abk/linux-module-{branch_suffix}"
 
-        create_worktree(nyasu_root, nyasu_worktree, nyasu_branch, nyasu_base)
-        create_worktree(kernel_repo, kernel_worktree, kernel_branch, kernel_base)
-
-        if sdk_patch.is_file() and sdk_patch.stat().st_size:
+        if nyasu_root is not None and nyasu_base is not None and has_sdk_patch:
+            nyasu_worktree = worktree_root / "nyasu" / branch_suffix
+            nyasu_branch = f"abk/nyasu-module-{branch_suffix}"
+            create_worktree(nyasu_root, nyasu_worktree, nyasu_branch, nyasu_base)
             apply_patch_file(nyasu_worktree, sdk_patch, f"模块 {pack.module_id} 的 SDK 汇总")
-        nyasu_commit = commit_tree(nyasu_worktree, f"ABK: apply aggregated NyaSU SDK packs for {pack.module_id}")
+            nyasu_commit = commit_tree(
+                nyasu_worktree,
+                f"ABK: apply aggregated NyaSU SDK packs for {pack.module_id}",
+            )
+            nyasu_commits.append((pack.module_id, nyasu_commit))
 
         patch_files = matching_patch_files(pack, kernel_version, sub_level)
+        if not patch_files:
+            print(f"模块 {pack.module_id}: 没有匹配 {kernel_version}.{sub_level} 的 Linux 补丁")
+            continue
+        create_worktree(kernel_repo, kernel_worktree, kernel_branch, kernel_base)
         for patch_file in patch_files:
             print(f"模块 {pack.module_id}: 应用 Linux 补丁 {patch_file.relative_to(pack.root)}")
             apply_patch_file(kernel_worktree, patch_file, f"模块 {pack.module_id} 的 Linux")
         kernel_commit = commit_tree(kernel_worktree, f"ABK: apply Linux patches for {pack.module_id}")
-        nyasu_commits.append((pack.module_id, nyasu_commit))
         kernel_commits.append((pack.module_id, kernel_commit))
 
-    for module_id, commit in nyasu_commits:
-        merge_module_commit(nyasu_root, commit, module_id, "NyaSU")
+    if nyasu_root is not None:
+        for module_id, commit in nyasu_commits:
+            merge_module_commit(nyasu_root, commit, module_id, "NyaSU")
     for module_id, commit in kernel_commits:
         merge_module_commit(kernel_repo, commit, module_id, "Linux")
 
 
 def prepare_build(
     *,
+    root_solution: str,
     kernel_root: Path,
     nyasu_root: Path,
     modules_input: str,
@@ -353,35 +410,45 @@ def prepare_build(
     sub_level: str | None,
     worktree_root: Path,
 ) -> None:
+    if root_solution not in {"None", "NyaSU"}:
+        raise BuildPreparationError(f"不支持的 Root 方案: {root_solution}")
     urls = parse_repository_urls(modules_input)
-    if nyasu_root.exists():
-        raise BuildPreparationError(f"NyaSU clone 目标已存在: {nyasu_root}")
-    run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
-    configure_git_identity(nyasu_root)
+    active_nyasu_root: Path | None = None
+    if root_solution == "NyaSU":
+        if nyasu_root.exists():
+            raise BuildPreparationError(f"NyaSU clone 目标已存在: {nyasu_root}")
+        run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
+        configure_git_identity(nyasu_root)
+        active_nyasu_root = nyasu_root
 
     module_repositories: list[tuple[Path, str]] = []
     for index, url in enumerate(urls, start=1):
         repository_name = safe_name(url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git"))
-        destination = nyasu_root.parent / f"nyasu-module-{index:02d}-{repository_name}"
+        destination = worktree_root.parent / f"nyasu-module-{index:02d}-{repository_name}"
         run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", url, str(destination)])
         module_repositories.append((destination, url))
 
     packs = [
         pack
         for repository_root, url in module_repositories
-        for pack in discover_packs(repository_root, url)
+        for pack in discover_packs(repository_root, url, root_solution=root_solution)
     ]
     ids = [pack.module_id for pack in packs]
     duplicates = sorted({module_id for module_id in ids if ids.count(module_id) > 1})
     if duplicates:
         raise BuildPreparationError(f"NyaSU 模块 id 重复: {', '.join(duplicates)}")
 
+    if not packs and active_nyasu_root is None:
+        print("None Root 方案未选择外部模块，跳过模块补丁准备")
+        return
+
     kernel_repo = find_kernel_repo(kernel_root)
     current_sublevel = sub_level or read_sublevel(kernel_root)
     sdk_patch = worktree_root / "nyasu-sdk-aggregate.patch"
-    run_sdk(nyasu_root, packs, sdk_patch)
+    if active_nyasu_root is not None:
+        run_sdk(active_nyasu_root, packs, sdk_patch)
     prepare_module_worktrees(
-        nyasu_root=nyasu_root,
+        nyasu_root=active_nyasu_root,
         kernel_repo=kernel_repo,
         packs=packs,
         sdk_patch=sdk_patch,
@@ -389,15 +456,20 @@ def prepare_build(
         sub_level=current_sublevel,
         worktree_root=worktree_root,
     )
-    integrate_nyasu(kernel_repo, nyasu_root)
-    print(
-        f"NyaSU 已接入 {kernel_repo}; modules={len(packs)}, "
-        f"kernel={kernel_version}.{current_sublevel}"
-    )
+    if active_nyasu_root is not None:
+        integrate_nyasu(kernel_repo, active_nyasu_root)
+        print(
+            f"NyaSU 已接入 {kernel_repo}; modules={len(packs)}, "
+            f"SDK modules={sum(pack.sdk_enabled for pack in packs)}, "
+            f"kernel={kernel_version}.{current_sublevel}"
+        )
+    else:
+        print(f"None Root 方案已应用 {len(packs)} 个模块的 Linux 补丁; kernel={kernel_version}.{current_sublevel}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root-solution", choices=("None", "NyaSU"), default="NyaSU")
     parser.add_argument("--kernel-root", type=Path, required=True, help="GKI tree or OnePlus kernel_platform")
     parser.add_argument("--nyasu-root", type=Path, required=True, help="NyaSU clone destination")
     parser.add_argument("--worktree-root", type=Path, required=True, help="temporary per-module worktree directory")
@@ -411,6 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         prepare_build(
+            root_solution=args.root_solution,
             kernel_root=args.kernel_root.resolve(),
             nyasu_root=args.nyasu_root.resolve(),
             modules_input=args.modules,

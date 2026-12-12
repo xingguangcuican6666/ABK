@@ -63,7 +63,7 @@ You can also run the workflows manually from GitHub Actions.
 The app's Build tab can switch between `GKI` and `OnePlus` targets. Selecting `OnePlus` dispatches [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml), which syncs the selected CPU branch and device XML from the OnePlus/Oplus manifest.
 ABK no longer uses `_b/_v/_u/_t` as the user-facing selection rule; the app, workflow summaries, and matrix job names show the device, ColorOS/OxygenOS system line, Android KMI, and CPU directly, while the upstream XML name stays only as a repo-init parameter.
 
-OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`; OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The supported root solutions are None and NyaSU. NyaSU is cloned from `main`; optional SDK module repository URLs are entered one per line. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix; 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
+OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`. OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The supported root solutions are None and NyaSU. The build page accepts external module repositories for either solution. None applies Linux patches only, while NyaSU also processes SDK patches from compatible modules. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix. Version 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
 
 To batch-build every currently supported OnePlus/Oplus device, manually run [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml) from GitHub Actions. The matrix reads the upstream manifest and generates jobs by CPU branch and KMI line.
 To build both supported root modes (None and NyaSU) across GKI and OnePlus in one run, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose the build scope and common build customizations.
@@ -107,7 +107,7 @@ The patches and the required defconfig list come from upstream [`ravindu644/Droi
 - Flashing kernels is high-risk and may cause boot failure, data loss, or require restoring a stock boot image.
 - Do not build or flash if you are unsure about the target partition, kernel version, Android version, or security patch level.
 - OnePlus ColorOS/OxygenOS 13 / 14 / 15 / 16 compatibility still needs device-side validation and may require data wiping in failure cases.
-- NyaSU module repositories contribute SDK source packs and version-specific Linux patches. Review their source and patches before building.
+- External build module repositories can contribute NyaSU SDK source packs and version-specific Linux patches. None builds use the Linux patches only. Review their source and patches before building.
 - ABK is intended only for devices and repositories you own or are explicitly authorized to use. Do not use it for unauthorized access, fraud, abuse, anti-risk bypassing, cheating, data theft, service disruption, or other illegal purposes.
 
 ## Stock Config
@@ -116,11 +116,11 @@ To make `/proc/config.gz` in the built kernel closer to your stock kernel config
 
 The build workflow auto-detects and applies this file. If the file is absent, the step is skipped.
 
-## NyaSU SDK Build Modules
+## External Build Modules
 
-Select NyaSU as the root solution and enter module repository URLs, one per line. ABK clones NyaSU and each configured module repository from `main`. A repository can contain one SDK module pack at its root or several packs in immediate child directories.
+Add repositories in the build page's external module section. ABK clones each repository from `main`. None builds apply Linux patches from selected modules. NyaSU builds clone `main` and read compatible SDK module packs. Repositories that have not migrated to the SDK can still contribute Linux patches.
 
-Each pack contains `module.prop`, `hooks.toml`, and `src/*.c`. ABK passes all selected packs to the NyaSU SDK, which validates them and generates one aggregate patch. Linux source patches are applied independently for each module tree, then the module trees are merged. Optional patch directories are cumulative and applied in this order:
+A repository can contain one module at its root or several modules in immediate child directories. NyaSU SDK modules contain `module.prop`, `hooks.toml`, and `src/*.c`. ABK validates all SDK modules together and asks the NyaSU SDK to generate one aggregate patch. Linux patches from SDK and patch-only modules are applied in separate clean worktrees, then the trees are merged. Patch directories are cumulative and applied in this order:
 
 ```text
 patches/common/
@@ -128,9 +128,7 @@ patches/6.1/
 patches/6.1.118/
 ```
 
-Use `common` for every kernel version, `6.1` for the whole 6.1 line, and `6.1.118` for exactly 6.1.118. Replace the final sublevel with another number for a different exact kernel version. Patch files in each directory are applied in filename order. Patch conflicts stop the build and report the module and conflicting paths.
-
-NyaSU and module repositories are cloned from `main`; builds use the current commit from each branch. The existing module repository page and installed runtime modules remain separate from build-time NyaSU SDK packs; runtime module ZIP catalogs are not build inputs.
+Use `common` for every kernel version, `6.1` for the whole 6.1 line, and `6.1.118` for exactly 6.1.118. Replace the final sublevel with another number for a different exact kernel version. Patch files in each directory are applied in filename order. Patch conflicts stop the build and report the module and conflicting paths. Runtime module repositories for device installation remain separate from kernel build repositories.
 
 ## App
 

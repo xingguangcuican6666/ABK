@@ -166,6 +166,8 @@ data class MainUiState(
     val cancellingWorkflowRunIds: Set<Long> = emptySet(),
     val runtimeModuleRepositories: List<RuntimeModuleRepository> = emptyList(),
     val refreshingRuntimeModuleRepositoryIds: Set<String> = emptySet(),
+    val buildModuleRepositories: List<BuildModuleCatalogRepository> = emptyList(),
+    val refreshingBuildModuleRepositoryIds: Set<String> = emptySet(),
     val recommendedBuildConfig: KernelBuildConfig? = null,
     val workflowEnablementPrompt: WorkflowEnablementPrompt? = null,
     val buildParameterSummaries: Map<Long, BuildParameterSummary> = emptyMap(),
@@ -801,6 +803,13 @@ class MainViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
+            prefs.buildModuleRepositoriesJson.collect { json ->
+                val repositories = parseBuildModuleRepositories(json)
+                _uiState.update { it.copy(buildModuleRepositories = repositories) }
+                refreshStaleBuildModuleRepositories(repositories)
+            }
+        }
+        viewModelScope.launch {
             prefs.downloadedArtifactsJson.collect { json ->
                 val restored = parseDownloadedArtifacts(json)
                     .distinctBy { it.filePath }
@@ -945,6 +954,82 @@ class MainViewModel @JvmOverloads constructor(
     fun refreshRuntimeModuleRepository(id: String) = runtime.refreshRuntimeModuleRepository(id)
 
     fun refreshAllRuntimeModuleRepositories() = runtime.refreshAllRuntimeModuleRepositories()
+
+    fun addBuildModuleRepository(url: String) {
+        val cleanUrl = normalizeModuleCatalogUrl(url)
+        if (cleanUrl.isBlank()) return
+        val current = _uiState.value.buildModuleRepositories
+        val existing = current.firstOrNull { it.url.equals(cleanUrl, ignoreCase = true) }
+        if (existing != null) {
+            refreshBuildModuleRepository(existing.id)
+            return
+        }
+        val repository = BuildModuleCatalogRepository(
+            id = UUID.randomUUID().toString(),
+            url = cleanUrl,
+            name = cleanUrl.moduleCatalogFallbackName(localizedBuildModuleRepoTitle())
+        )
+        saveBuildModuleRepositories(current + repository)
+        refreshBuildModuleRepository(repository.id)
+    }
+
+    fun deleteBuildModuleRepository(id: String) {
+        saveBuildModuleRepositories(_uiState.value.buildModuleRepositories.filterNot { it.id == id })
+    }
+
+    fun refreshBuildModuleRepository(id: String) {
+        val repository = _uiState.value.buildModuleRepositories.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds + id)
+            }
+            when (val result = github.fetchBuildModuleCatalog(repository.url)) {
+                is Result.Success -> {
+                    val data = result.data
+                    val updated = repository.copy(
+                        indexJsonUrl = data.indexUrl,
+                        name = data.name,
+                        modules = data.modules,
+                        lastUpdated = System.currentTimeMillis(),
+                        error = null,
+                        skippedCount = data.skippedCount
+                    )
+                    saveBuildModuleRepositories(
+                        _uiState.value.buildModuleRepositories.map { current ->
+                            if (current.id == id) updated else current
+                        }
+                    )
+                }
+                is Result.Error -> {
+                    saveBuildModuleRepositories(
+                        _uiState.value.buildModuleRepositories.map { current ->
+                            if (current.id == id) current.copy(error = result.message) else current
+                        }
+                    )
+                }
+                Result.Loading -> Unit
+            }
+            _uiState.update {
+                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds - id)
+            }
+        }
+    }
+
+    fun refreshAllBuildModuleRepositories() {
+        _uiState.value.buildModuleRepositories.forEach { repository ->
+            refreshBuildModuleRepository(repository.id)
+        }
+    }
+
+    suspend fun fetchBuildModuleSetChildren(url: String): Result<List<BuildModuleCatalogChild>> =
+        github.fetchBuildModuleSetChildren(url)
+
+    private fun refreshStaleBuildModuleRepositories(repositories: List<BuildModuleCatalogRepository>) {
+        repositories.filter { it.lastUpdated <= 0L && it.error == null }
+            .forEach { repository -> refreshBuildModuleRepository(repository.id) }
+    }
+
+    private fun localizedBuildModuleRepoTitle(): String = text(R.string.vm_official_module_repo)
 
     private suspend fun applyInitialBuildConfigIfNeeded(recommended: KernelBuildConfig?): KernelBuildConfig? {
         if (recommended == null || hasSavedBuildConfig) return null
@@ -5004,6 +5089,12 @@ class MainViewModel @JvmOverloads constructor(
         viewModelScope.launch { prefs.saveBuildPlansJson(gson.toJson(sanitized)) }
     }
 
+    private fun saveBuildModuleRepositories(repositories: List<BuildModuleCatalogRepository>) {
+        val sanitized = sanitizeBuildModuleRepositories(repositories)
+        _uiState.update { it.copy(buildModuleRepositories = sanitized) }
+        viewModelScope.launch { prefs.saveBuildModuleRepositoriesJson(gson.toJson(sanitized)) }
+    }
+
     private fun saveBuildQueue(items: List<BuildQueueItem>) {
         val sanitized = items
             .map(::sanitizeBuildQueueItem)
@@ -5222,6 +5313,67 @@ class MainViewModel @JvmOverloads constructor(
                 .distinctBy { it.id }
         }.getOrDefault(emptyList())
     }
+
+    private fun parseBuildModuleRepositories(json: String?): List<BuildModuleCatalogRepository> {
+        if (json.isNullOrBlank()) return defaultBuildModuleRepositories()
+        return runCatching<List<BuildModuleCatalogRepository>> {
+            val type = object : TypeToken<List<BuildModuleCatalogRepository>>() {}.type
+            sanitizeBuildModuleRepositories(gson.fromJson<List<BuildModuleCatalogRepository>>(json, type).orEmpty())
+        }.getOrDefault(defaultBuildModuleRepositories())
+    }
+
+    private fun sanitizeBuildModuleRepositories(
+        repositories: List<BuildModuleCatalogRepository>
+    ): List<BuildModuleCatalogRepository> = repositories
+        .mapNotNull { repository ->
+            val url = normalizeModuleCatalogUrl(repository.url)
+            if (url.isBlank()) return@mapNotNull null
+            repository.copy(
+                id = repository.id.ifBlank { UUID.randomUUID().toString() },
+                url = url,
+                indexJsonUrl = repository.indexJsonUrl.trim(),
+                name = repository.name.trim().ifBlank { url.moduleCatalogFallbackName() },
+                modules = repository.modules.mapNotNull { item ->
+                    val repoUrl = item.repoUrl.trim()
+                    if (repoUrl.isBlank()) return@mapNotNull null
+                    item.copy(
+                        name = item.name.trim().ifBlank { repoUrl.moduleCatalogFallbackName() },
+                        version = item.version.trim(),
+                        description = item.description.trim(),
+                        repoUrl = repoUrl,
+                        author = item.author.trim(),
+                        homepage = item.homepage.trim(),
+                        kind = normalizeBuildModuleCatalogKind(item.kind),
+                        moduleSetId = item.moduleSetId.trim(),
+                        children = item.children.mapNotNull { child ->
+                            val childUrl = child.repoUrl.trim()
+                            if (child.id.isBlank() || child.name.isBlank() || childUrl.isBlank()) return@mapNotNull null
+                            child.copy(
+                                id = child.id.trim(),
+                                name = child.name.trim(),
+                                description = child.description.trim(),
+                                repoUrl = childUrl
+                            )
+                        }.distinctBy { it.id.lowercase() }
+                    )
+                }.distinctBy { it.repoUrl.lowercase() }.sortedBy { it.name.lowercase() },
+                lastUpdated = repository.lastUpdated.takeIf { it > 0L } ?: 0L,
+                error = repository.error?.takeIf { it.isNotBlank() },
+                skippedCount = repository.skippedCount.coerceAtLeast(0)
+            )
+        }
+        .distinctBy { it.url.lowercase() }
+        .sortedWith(compareByDescending<BuildModuleCatalogRepository> {
+            it.url.equals(OFFICIAL_BUILD_MODULE_CATALOG_URL, ignoreCase = true)
+        }.thenBy { it.name.lowercase() })
+
+    private fun defaultBuildModuleRepositories(): List<BuildModuleCatalogRepository> = listOf(
+        BuildModuleCatalogRepository(
+            id = OFFICIAL_BUILD_MODULE_CATALOG_ID,
+            url = OFFICIAL_BUILD_MODULE_CATALOG_URL,
+            name = text(R.string.vm_official_module_repo)
+        )
+    )
 
     private fun sanitizeBuildQueueItem(item: BuildQueueItem): BuildQueueItem {
         val normalized = KernelSupport.normalize(item.config)
@@ -6495,6 +6647,9 @@ private data class BackgroundPreferences(
     val enabled: Boolean,
     val alpha: Float
 )
+
+private const val OFFICIAL_BUILD_MODULE_CATALOG_ID = "official-abk-module-catalog"
+private const val OFFICIAL_BUILD_MODULE_CATALOG_URL = "https://github.com/xingguangcuican6666/ABK_repo"
 
 private operator fun <A, B, C, D> Quadruple<A, B, C, D>.component1() = a
 private operator fun <A, B, C, D> Quadruple<A, B, C, D>.component2() = b

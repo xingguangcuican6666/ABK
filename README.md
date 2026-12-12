@@ -62,7 +62,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 App 的“构建内核”页可在 `GKI` 和 `OnePlus` 两种目标间切换。选择 `OnePlus` 后，App 会派发 [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml)，并通过 OnePlus/Oplus manifest 拉取对应 CPU 分支和机型 XML。
 ABK 不再把 `_b/_v/_u/_t` 当作用户选择规则；App、工作流摘要和矩阵任务名会直接显示机型、ColorOS/OxygenOS 系统线、Android KMI 和 CPU，上游 XML 名称只保留为仓库初始化参数。
 
-OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None 或 NyaSU。NyaSU 从 `main` 克隆，可逐行填写 SDK 模块仓库 URL。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复；6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
+OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None 或 NyaSU。构建页可为两种方案选择外部模块仓库。None 只应用 Linux 补丁，NyaSU 还处理兼容模块的 SDK 补丁。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复。6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
 
 需要批量构建当前支持的全部 OnePlus/Oplus 机型时，可在 GitHub Actions 手动触发 [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml)。矩阵会读取上游 manifest，按 CPU 分支和 KMI 线生成构建任务。
 如果要一次性对 GKI 与 OnePlus 构建 None 和 NyaSU 两种 Root 方案，可使用 [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml)，并通过输入项选择构建范围和常用构建自定义项。
@@ -106,7 +106,7 @@ OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`an
 - 刷写内核属于高风险操作，可能导致无法开机、数据损坏或需要恢复出厂 boot 镜像。
 - 不建议在不确定设备分区、内核版本、Android 版本和安全补丁级别时强行构建或刷写。
 - 一加 ColorOS/OxygenOS 13 / 14 / 15 / 16 等设备兼容性仍需自行验证，异常情况下可能需要清除数据。
-- NyaSU 模块仓库会提供 SDK 源码包和按内核版本组织的 Linux 补丁；构建前请审查源码与补丁。
+- 外部构建模块可提供 NyaSU SDK 源码包和按内核版本组织的 Linux 补丁。None 构建只读取 Linux 补丁。构建前请审查源码与补丁。
 - ABK 仅面向合法授权设备和合法研究/自用场景。禁止用于灰黑产、未授权访问、绕过风控、作弊、窃取数据、破坏服务或其他违法违规用途。
 
 ## Stock Config
@@ -115,11 +115,11 @@ OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`an
 
 构建流程会自动检测并应用该文件；不存在时会跳过，不需要额外开关。
 
-## NyaSU SDK 构建模块
+## 外部构建模块
 
-选择 NyaSU Root 方案，并逐行填写模块仓库 URL。ABK 会从 `main` 克隆 NyaSU 和每个模块仓库。一个仓库可以在根目录放一个 SDK 模块包，也可以在直接子目录中放多个包。
+在构建页的外部模块区域添加仓库。ABK 从 `main` 克隆每个仓库。None 构建应用模块里的 Linux 补丁。NyaSU 构建会克隆 `main` 并读取兼容的 SDK 模块包。还未迁移到 SDK 的仓库仍可贡献符合目录规则的 Linux 补丁。
 
-每个包包含 `module.prop`、`hooks.toml` 和 `src/*.c`。ABK 将全部模块包交给 NyaSU SDK 校验并生成一次汇总补丁。Linux 源码补丁按模块分别应用在独立工作树中，最后再合并各模块树。可选补丁目录按以下顺序累加应用：
+一个仓库可以在根目录放一个模块，也可以在直接子目录中放多个模块。NyaSU SDK 模块包含 `module.prop`、`hooks.toml` 和 `src/*.c`。所有 SDK 模块会一起校验，并由 NyaSU SDK 生成一份汇总补丁。SDK 模块和仅含 Linux 补丁的模块会分别应用在干净工作树中，最后再合并各树。补丁目录按以下顺序累加应用：
 
 ```text
 patches/common/
@@ -127,9 +127,7 @@ patches/6.1/
 patches/6.1.118/
 ```
 
-`common` 适用于所有内核版本，`6.1` 适用于整个 6.1 版本线，`6.1.118` 只适用于 6.1.118。最后一段子版本号可替换为目标内核的实际子版本。每个目录中的补丁按文件名排序应用。发生冲突时构建会停止，并报告模块和冲突路径。
-
-NyaSU 与模块仓库均从 `main` 分支克隆；构建使用各自 `main` 的当前提交。现有模块仓库页面与已安装的运行时模块仍独立于构建期 NyaSU SDK 包；运行时模块 ZIP catalog 不会作为构建输入。
+`common` 适用于所有内核版本，`6.1` 适用于整个 6.1 版本线，`6.1.118` 只适用于 6.1.118。最后一段子版本号可替换为目标内核的实际子版本。每个目录中的补丁按文件名排序应用。发生冲突时构建会停止，并报告模块和冲突路径。运行时模块仓库仍用于设备上的模块安装，与内核构建仓库分开。
 
 ## App
 

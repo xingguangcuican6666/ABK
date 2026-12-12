@@ -252,9 +252,11 @@ class BuildPlanLogicTest {
     @Test
     fun workflowInputMapDoesNotExposeLegacyModuleInput() {
         val inputs = KernelBuildConfig(
-            kernelsuVariant = KSU_VARIANT_NONE
+            kernelsuVariant = KSU_VARIANT_NONE,
+            nyasuModules = listOf("https://github.com/example/linux-patches.git")
         ).toInputMap()
 
+        assertEquals("https://github.com/example/linux-patches.git", inputs["nyasu_modules"])
         assertEquals(false, inputs.containsKey("custom_external_modules"))
         assertEquals(false, inputs.containsKey("setup_sh"))
     }

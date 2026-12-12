@@ -879,13 +879,13 @@ class CommandBehaviorTests(unittest.TestCase):
                 self.assertEqual(0, result, output)
                 self.assertIn(expected, output)
 
-    def test_nyasu_module_repositories_are_forwarded_for_gki_source_and_oneplus(self):
+    def test_external_module_repositories_are_forwarded_for_none_gki_source_and_oneplus(self):
         repositories = "https://github.com/example/one.git\nhttps://github.com/example/two.git"
         cases = (
             (
                 "gki",
                 {
-                    "ksu_variant": "NyaSU",
+                    "ksu_variant": "None",
                     "nyasu_modules": repositories,
                     "dry_run": True,
                 },
@@ -902,7 +902,7 @@ class CommandBehaviorTests(unittest.TestCase):
                     "sub_level": None,
                     "os_patch_level": "2026-01",
                     "revision": None,
-                    "ksu_variant": "NyaSU",
+                    "ksu_variant": "None",
                     "nyasu_modules": repositories,
                     "dry_run": True,
                 },
@@ -912,7 +912,7 @@ class CommandBehaviorTests(unittest.TestCase):
                 {
                     "oneplus": True,
                     "device": "oneplus_12_b",
-                    "ksu_variant": "NyaSU",
+                    "ksu_variant": "None",
                     "nyasu_modules": repositories,
                     "dry_run": True,
                 },

@@ -2033,13 +2033,11 @@ class _BuildFormCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          if (form.ksuVariant == 'NyaSU') ...<Widget>[
-            _NyaSUModulesCard(
-              form: form,
-              onChanged: (value) => update(form.copyWith(nyasuModules: value)),
-            ),
-            const SizedBox(height: 18),
-          ],
+          _ExternalModulesCard(
+            form: form,
+            onChanged: (value) => update(form.copyWith(nyasuModules: value)),
+          ),
+          const SizedBox(height: 18),
           if (showRuntimeSummary && state.runtime != null)
             _RuntimeSummaryCard(runtime: state.runtime!),
         ],
@@ -2048,8 +2046,8 @@ class _BuildFormCard extends StatelessWidget {
   }
 }
 
-class _NyaSUModulesCard extends StatelessWidget {
-  const _NyaSUModulesCard({required this.form, required this.onChanged});
+class _ExternalModulesCard extends StatelessWidget {
+  const _ExternalModulesCard({required this.form, required this.onChanged});
 
   final BuildFormState form;
   final ValueChanged<String> onChanged;
@@ -2058,16 +2056,16 @@ class _NyaSUModulesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.strings;
     return PanelCard(
-      title: strings.buildNyaSuModulesTitle,
-      subtitle: strings.buildNyaSuModulesSubtitle,
+      title: strings.buildExternalModulesTitle,
+      subtitle: strings.buildExternalModulesSubtitle,
       icon: Icons.extension_rounded,
       child: TextFormField(
-        key: const ValueKey<String>('nyasu-module-repositories'),
+        key: const ValueKey<String>('external-module-repositories'),
         initialValue: form.nyasuModules,
         minLines: 3,
         maxLines: 8,
         decoration: InputDecoration(
-          labelText: strings.buildNyaSuModulesTitle,
+          labelText: strings.buildExternalModulesTitle,
           hintText: 'https://github.com/owner/module-repository.git',
           alignLabelWithHint: true,
           border: const OutlineInputBorder(),

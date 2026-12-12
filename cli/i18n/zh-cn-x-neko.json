@@ -315,5 +315,5 @@
   "build_handoff_url": "链接: {url}",
   "build_handoff_status": "查看状态: {command}",
   "build_handoff_download": "构建完成后下载: {command}",
-  "arg_nyasu_modules": "NyaSU 模块仓库喵（每行一个 URL）"
+  "arg_nyasu_modules": "外部模块仓库喵（每行一个 URL）"
 }

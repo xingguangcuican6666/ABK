@@ -461,24 +461,31 @@ apply_supp_op() {
 inject_kernelsu() {
     local variant python_runner
     variant="$(normalize_variant "$KSU_VARIANT")"
-    [[ "$variant" == "None" ]] && return 0
+    if [[ "$variant" == "None" && -z "${NYASU_MODULES//[[:space:]]/}" ]]; then
+        return 0
+    fi
 
     python_runner="$(command -v python3.11 || command -v python3 || true)"
-    [[ -n "$python_runner" ]] || log_error "Python 3.11+ is required for the NyaSU SDK"
-    "$python_runner" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || \
-        log_error "NyaSU SDK requires Python 3.11 or newer"
+    [[ -n "$python_runner" ]] || log_error "Python 3 is required to prepare external module patches"
+    if [[ "$variant" == "NyaSU" ]]; then
+        "$python_runner" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || \
+            log_error "NyaSU SDK requires Python 3.11 or newer"
+    fi
 
     rm -rf "$WORKSPACE_DIR/nyasu-source" "$WORKSPACE_DIR/nyasu-worktrees" \
         "$WORKSPACE_DIR"/nyasu-module-*
-    log_info "preparing NyaSU SDK modules from main"
+    log_info "preparing $variant root solution and external module patches"
     "$python_runner" "$ABK_SOURCE/.github/scripts/prepare-nyasu-build.py" \
+        --root-solution "$variant" \
         --kernel-root "$KERNEL_ROOT" \
         --nyasu-root "$WORKSPACE_DIR/nyasu-source" \
         --worktree-root "$WORKSPACE_DIR/nyasu-worktrees" \
         --modules "${NYASU_MODULES:-}" \
         --kernel-version "$KERNEL_VERSION" \
         --sub-level "$SUB_LEVEL"
-    ensure_defconfig_value CONFIG_KSU y
+    if [[ "$variant" == "NyaSU" ]]; then
+        ensure_defconfig_value CONFIG_KSU y
+    fi
 }
 
 current_sublevel() {

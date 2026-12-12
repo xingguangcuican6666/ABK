@@ -252,7 +252,7 @@ abk build --oneplus --device oneplus_15
 - DDK / NTsync / 网络增强 / Re-Kernel / 虚拟化 → 自动禁用
 - MTK CPU 设备 → 代理优化自动禁用
 - android16/6.12 自动关闭不兼容的 legacy lz4kd
-- Root 方案仅支持 None 和 NyaSU；NyaSU 的模块仓库使用 `--nyasu-modules`，每行一个 URL
+- Root 方案仅支持 None 和 NyaSU。外部模块仓库可通过 `--module-repositories` 指定，每行一个 URL。`--nyasu-modules` 仍作为兼容别名。None 只应用模块中的 Linux 补丁，NyaSU 还会汇总兼容 SDK 模块的补丁。
 
 不兼容的选项会被自动禁用并给出警告。
 
@@ -399,7 +399,7 @@ android16/6.12）。
 为避免自由文本进入现有 Actions Shell，CLI 会在本地拒绝不安全参数：
 除固定的 `X`/`lts` 组合外，`--sub-level` 必须为数字，补丁级别必须为
 `YYYY-MM`；NyaSU 固定克隆 `main`。版本、构建时间、ZRAM 算法及
-NyaSU 模块仓库列表也会做长度和字符校验。
+外部模块仓库列表也会做长度和字符校验。
 
 ## 功能开关 / Feature Flags
 
@@ -425,7 +425,7 @@ NyaSU 模块仓库列表也会做长度和字符校验。
 | `NyaSU` | NyaSU SDK Root 方案，固定克隆 `main` |
 | `all` | 对当前目标分别构建 None 与 NyaSU |
 
-NyaSU 模块仓库通过 `--nyasu-modules` 指定，每行一个 URL。`--ksu-branch` 不改变 NyaSU 的固定分支。
+外部模块仓库通过 `--module-repositories` 指定，每行一个 URL，也可继续使用 `--nyasu-modules`。None 只应用匹配的 Linux 补丁。NyaSU 会从兼容 SDK 模块生成汇总补丁。`--ksu-branch` 不改变 NyaSU 固定使用 `main` 的行为。
 
 ## 虚拟化支持 / Virtualization
 

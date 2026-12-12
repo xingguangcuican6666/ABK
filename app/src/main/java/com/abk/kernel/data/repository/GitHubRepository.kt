@@ -60,6 +60,91 @@ open class GitHubRepository(
 
     // ── Runtime Module Catalog ────────────────────────────────────────────
 
+    suspend fun fetchBuildModuleCatalog(repositoryUrl: String): Result<BuildModuleCatalogFetchResult> =
+        withContext(Dispatchers.IO) {
+            val candidates = buildModuleCatalogCandidates(repositoryUrl)
+            if (candidates.isEmpty()) {
+                return@withContext Result.Error(tr(R.string.gh_repo_link_unsupported))
+            }
+
+            var lastError = ""
+            for (indexUrl in candidates) {
+                val request = Request.Builder()
+                    .url(indexUrl)
+                    .header("Accept", "application/json,text/plain,*/*")
+                    .build()
+                val response = runCatching { publicHttpClient.newCall(request).execute() }
+                    .getOrElse {
+                        lastError = it.message ?: tr(R.string.gh_network_request_failed)
+                        null
+                    } ?: continue
+
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        return@use
+                    }
+
+                    val body = resp.body?.string().orEmpty()
+                    val catalog = runCatching { parseBuildModuleCatalogDocument(body, repositoryUrl) }
+                        .getOrElse {
+                            lastError = tr(R.string.gh_json_parse_failed, it.message ?: tr(R.string.gh_format_error))
+                            return@use
+                        }
+                    return@withContext Result.Success(
+                        BuildModuleCatalogFetchResult(
+                            name = catalog.name,
+                            indexUrl = indexUrl,
+                            modules = catalog.modules,
+                            skippedCount = catalog.skippedCount
+                        )
+                    )
+                }
+            }
+            Result.Error(tr(R.string.gh_catalog_json_unreadable, lastError))
+        }
+
+    suspend fun fetchBuildModuleSetChildren(repositoryUrl: String): Result<List<BuildModuleCatalogChild>> =
+        withContext(Dispatchers.IO) {
+            val candidates = externalModuleConfCandidates(repositoryUrl)
+            if (candidates.isEmpty()) {
+                return@withContext Result.Error(tr(R.string.gh_repo_link_unsupported))
+            }
+            var lastError = ""
+            for (confUrl in candidates) {
+                val request = Request.Builder()
+                    .url(confUrl)
+                    .header("Accept", "text/plain,*/*")
+                    .build()
+                val response = runCatching { publicHttpClient.newCall(request).execute() }
+                    .getOrElse {
+                        lastError = it.message ?: tr(R.string.gh_network_request_failed)
+                        null
+                    } ?: continue
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        return@use
+                    }
+                    val body = resp.body?.string().orEmpty()
+                    return@withContext runCatching { parseBuildModuleSetChildren(body) }
+                        .fold(
+                            onSuccess = { children ->
+                                if (children.isEmpty()) {
+                                    Result.Error(tr(R.string.build_external_modules_no_set_children))
+                                } else {
+                                    Result.Success(children)
+                                }
+                            },
+                            onFailure = {
+                                Result.Error(tr(R.string.gh_json_parse_failed, it.message ?: tr(R.string.gh_format_error)))
+                            }
+                        )
+                }
+            }
+            Result.Error(tr(R.string.gh_catalog_json_unreadable, lastError))
+        }
+
     suspend fun fetchRuntimeModuleCatalog(repositoryUrl: String): Result<RuntimeModuleCatalogFetchResult> =
         withContext(Dispatchers.IO) {
             val candidates = runtimeModuleCatalogCandidates(repositoryUrl)
@@ -611,6 +696,36 @@ open class GitHubRepository(
         return emptyList()
     }
 
+    internal fun buildModuleCatalogCandidates(repositoryUrl: String): List<String> {
+        val clean = repositoryUrl.trim().trimEnd('/')
+        if (clean.isBlank()) return emptyList()
+        if (clean.endsWith(".json", ignoreCase = true)) return listOf(clean)
+        if (clean.startsWith("https://raw.githubusercontent.com/")) {
+            return listOf("$clean/$BUILD_MODULE_CATALOG_INDEX_FILE")
+        }
+        parseGithubRepository(clean)?.let { github ->
+            val branches = github.branch?.let(::listOf) ?: listOf("main", "master")
+            return branches.map { branch ->
+                "https://raw.githubusercontent.com/${github.owner}/${github.repo}/$branch/$BUILD_MODULE_CATALOG_INDEX_FILE"
+            }
+        }
+        return emptyList()
+    }
+
+    internal fun externalModuleConfCandidates(repositoryUrl: String): List<String> {
+        val clean = repositoryUrl.trim().trimEnd('/')
+        if (clean.isBlank()) return emptyList()
+        if (clean.endsWith("/module.conf", ignoreCase = true)) return listOf(clean)
+        if (clean.startsWith("https://raw.githubusercontent.com/")) return listOf("$clean/module.conf")
+        parseGithubRepository(clean)?.let { github ->
+            val branches = github.branch?.let(::listOf) ?: listOf("main", "master")
+            return branches.map { branch ->
+                "https://raw.githubusercontent.com/${github.owner}/${github.repo}/$branch/module.conf"
+            }
+        }
+        return emptyList()
+    }
+
     internal fun parseGithubRepository(url: String): GithubRepositoryParts? {
         val cleaned = url.trim().trimEnd('/')
         val path = when {
@@ -692,6 +807,98 @@ open class GitHubRepository(
             modules = modules,
             skippedCount = (rawModules.size() - modules.size).coerceAtLeast(0)
         )
+    }
+
+    internal fun parseBuildModuleCatalogDocument(
+        body: String,
+        repositoryUrl: String
+    ): ParsedBuildModuleCatalogDocument {
+        val root = JsonParser.parseString(body)
+        val document = root.asJsonObjectOrNull() ?: error(tr(R.string.gh_root_must_be_object))
+        val rawModules = document.arrayOrEmpty("modules")
+        val modules = rawModules.mapNotNull { element ->
+            val raw = element.asJsonObjectOrNull() ?: return@mapNotNull null
+            val repoUrl = raw.stringOrEmpty("repoUrl").ifBlank { raw.stringOrEmpty("repo_url") }
+            if (repoUrl.isBlank()) return@mapNotNull null
+            BuildModuleCatalogItem(
+                name = raw.stringOrEmpty("name").ifBlank { repoUrl.toCatalogFallbackName() },
+                version = raw.stringOrEmpty("version"),
+                description = raw.stringOrEmpty("description"),
+                repoUrl = repoUrl,
+                author = raw.stringOrEmpty("author"),
+                homepage = raw.stringOrEmpty("homepage"),
+                kind = normalizeBuildModuleCatalogKind(
+                    raw.stringOrEmpty("kind").ifBlank { raw.stringOrEmpty("type") }
+                ),
+                moduleSetId = raw.stringOrEmpty("moduleSetId").ifBlank { raw.stringOrEmpty("module_set_id") },
+                children = raw.arrayOrEmpty("children").mapNotNull { childElement ->
+                    val child = childElement.asJsonObjectOrNull() ?: return@mapNotNull null
+                    val childUrl = child.stringOrEmpty("repoUrl").ifBlank { child.stringOrEmpty("repo_url") }
+                    if (childUrl.isBlank()) return@mapNotNull null
+                    BuildModuleCatalogChild(
+                        id = child.stringOrEmpty("id"),
+                        name = child.stringOrEmpty("name").ifBlank { childUrl.toCatalogFallbackName() },
+                        description = child.stringOrEmpty("description"),
+                        repoUrl = childUrl
+                    )
+                }
+            )
+        }.distinctBy { it.repoUrl.trim().lowercase() }
+        return ParsedBuildModuleCatalogDocument(
+            name = document.stringOrEmpty("name").ifBlank { repositoryUrl.toCatalogFallbackName() },
+            modules = modules,
+            skippedCount = (rawModules.size() - modules.size).coerceAtLeast(0)
+        )
+    }
+
+    internal fun parseBuildModuleSetChildren(body: String): List<BuildModuleCatalogChild> {
+        val values = parseModuleConfValues(body)
+        return values["ABK_MODULE_SET_ITEMS"].orEmpty()
+            .lineSequence()
+            .map(String::trim)
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val parts = line.split('|')
+                if (parts.size < 4) return@mapNotNull null
+                val id = parts[0].trim()
+                val name = parts[1].trim()
+                val description = parts[2].trim()
+                val repoUrl = parts[3].trim()
+                if (id.isBlank() || name.isBlank() || repoUrl.isBlank()) return@mapNotNull null
+                BuildModuleCatalogChild(id = id, name = name, description = description, repoUrl = repoUrl)
+            }
+            .distinctBy { it.id.lowercase() }
+            .toList()
+    }
+
+    private fun parseModuleConfValues(body: String): Map<String, String> {
+        val values = linkedMapOf<String, String>()
+        val lines = body.lines()
+        var index = 0
+        while (index < lines.size) {
+            val clean = lines[index].substringBefore('#').trim()
+            if (clean.isBlank() || '=' !in clean) {
+                index++
+                continue
+            }
+            val key = clean.substringBefore('=').trim()
+            var value = clean.substringAfter('=').trim()
+            if ((value == "'" || value == "\"") && index + 1 < lines.size) {
+                val quote = value
+                val collected = mutableListOf<String>()
+                index++
+                while (index < lines.size && lines[index].trim() != quote) {
+                    collected += lines[index]
+                    index++
+                }
+                value = collected.joinToString("\n")
+            } else if (value.length >= 2 && value.first() == value.last() && value.first() in setOf('\'', '"')) {
+                value = value.substring(1, value.length - 1)
+            }
+            if (key.isNotBlank()) values[key] = value
+            index++
+        }
+        return values
     }
 
     internal fun parseAppUpdateMetadata(body: String): AppUpdateMetadata {
@@ -799,6 +1006,7 @@ open class GitHubRepository(
 
     private companion object {
         const val DEFAULT_LOG_BUFFER_SIZE = 8 * 1024
+        const val BUILD_MODULE_CATALOG_INDEX_FILE = "abk-modules.json"
     }
 }
 
@@ -819,5 +1027,11 @@ data class DetectedKernelVersion(
 internal data class ParsedRuntimeModuleCatalogDocument(
     val name: String,
     val modules: List<RuntimeModuleCatalogItem>,
+    val skippedCount: Int
+)
+
+internal data class ParsedBuildModuleCatalogDocument(
+    val name: String,
+    val modules: List<BuildModuleCatalogItem>,
     val skippedCount: Int
 )

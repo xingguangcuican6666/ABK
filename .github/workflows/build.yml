@@ -146,8 +146,9 @@ on:
         type: string
         default: ""
 
-      # ==================== NyaSU SDK 模块仓库 ====================
+      # ==================== 外部模块仓库 ====================
       nyasu_modules:
+        description: "外部模块仓库（每行一个仓库 URL，None 只应用 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -275,7 +276,7 @@ jobs:
           echo "KPM 密码      : ${{ inputs.kpm_password && '已自定义' || '默认' }}"
           echo "Re-Kernel     : ${{ inputs.use_rekernel }}"
           echo "虚拟化支持   : ${{ inputs.virtualization_support }}"
-          echo "NyaSU 模块仓库 : ${{ inputs.nyasu_modules != '' }}"
+          echo "外部模块仓库  : ${{ inputs.nyasu_modules != '' }}"
           echo "内核选项覆盖  : ${{ inputs.custom_kernel_options != '' }}"
           echo "Stock Config  : 自动检测 config/stock_defconfig"
           echo "========================================"
@@ -1035,22 +1036,23 @@ jobs:
           fi
           echo "ABK_CUSTOM_SOURCE_BASELINE=$(git -C "$KERNEL_ROOT/common" rev-parse HEAD)" >> "$GITHUB_ENV"
 
-      - name: 设置 NyaSU SDK Python
-        if: inputs.ksu_variant == 'NyaSU'
+      - name: 设置模块构建 Python
+        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
-      - name: 准备 NyaSU 根方案与模块树
-        if: inputs.ksu_variant == 'NyaSU'
+      - name: 准备 Root 方案与外部模块补丁
+        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         env:
           NYASU_MODULES: ${{ inputs.nyasu_modules }}
           NYASU_KERNEL_VERSION: ${{ inputs.kernel_version }}
           NYASU_SUB_LEVEL: ${{ inputs.sub_level }}
+          ROOT_SOLUTION: ${{ inputs.ksu_variant }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --kernel-root "$KERNEL_ROOT" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$NYASU_KERNEL_VERSION" --sub-level "$NYASU_SUB_LEVEL"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --root-solution "$ROOT_SOLUTION" --kernel-root "$KERNEL_ROOT" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$NYASU_KERNEL_VERSION" --sub-level "$NYASU_SUB_LEVEL"
 
       - name: 应用 Stock Config 伪装
         if: inputs.source_mode != 'custom_git'

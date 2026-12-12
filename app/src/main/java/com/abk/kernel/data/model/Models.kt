@@ -464,6 +464,53 @@ data class RuntimeModuleRepository(
     val skippedCount: Int = 0
 )
 
+data class BuildModuleCatalogItem(
+    val name: String = "",
+    val version: String = "",
+    val description: String = "",
+    val repoUrl: String = "",
+    val author: String = "",
+    val homepage: String = "",
+    val kind: String = BUILD_MODULE_CATALOG_KIND_MODULE,
+    val moduleSetId: String = "",
+    val children: List<BuildModuleCatalogChild> = emptyList()
+)
+
+data class BuildModuleCatalogChild(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val repoUrl: String = ""
+)
+
+const val BUILD_MODULE_CATALOG_KIND_MODULE = "module"
+const val BUILD_MODULE_CATALOG_KIND_MODULE_SET = "module_set"
+
+fun normalizeBuildModuleCatalogKind(value: String?): String = when (
+    value?.trim()?.lowercase()
+) {
+    BUILD_MODULE_CATALOG_KIND_MODULE_SET, "set", "module-set", "moduleset" -> BUILD_MODULE_CATALOG_KIND_MODULE_SET
+    else -> BUILD_MODULE_CATALOG_KIND_MODULE
+}
+
+data class BuildModuleCatalogRepository(
+    val id: String = "",
+    val url: String = "",
+    val indexJsonUrl: String = "",
+    val name: String = "",
+    val modules: List<BuildModuleCatalogItem> = emptyList(),
+    val lastUpdated: Long = 0L,
+    val error: String? = null,
+    val skippedCount: Int = 0
+)
+
+data class BuildModuleCatalogFetchResult(
+    val name: String,
+    val indexUrl: String,
+    val modules: List<BuildModuleCatalogItem>,
+    val skippedCount: Int
+)
+
 data class RuntimeModuleCatalogFetchResult(
     val name: String,
     val indexUrl: String,

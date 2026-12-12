@@ -1695,14 +1695,7 @@ fn local_build_env_updates(request: &BuildGkiRequest, repo_root: &Path) -> HashM
     updates.insert("KPM_PASSWORD".into(), String::new());
     updates.insert("USE_REKERNEL".into(), bool_env(request.rekernel));
     updates.insert("SUPP_OP".into(), "false".into());
-    updates.insert(
-        "NYASU_MODULES".into(),
-        if variant == "NyaSU" {
-            nyasu_modules
-        } else {
-            String::new()
-        },
-    );
+    updates.insert("NYASU_MODULES".into(), nyasu_modules);
     updates.insert(
         "VIRTUALIZATION_SUPPORT".into(),
         request
@@ -2825,11 +2818,11 @@ mod tests {
         assert_eq!(nyasu["KPM_PASSWORD"], "");
 
         let none = local_build_env_updates(
-            &build_request("Official", "https://example.test/ignored.git"),
+            &build_request("None", "https://example.test/linux-patches.git"),
             &repo,
         );
         assert_eq!(none["KSU_VARIANT"], "None");
-        assert_eq!(none["NYASU_MODULES"], "");
+        assert_eq!(none["NYASU_MODULES"], "https://example.test/linux-patches.git");
         assert_eq!(none["ENABLE_SUSFS"], "false");
         assert_eq!(none["USE_KPM"], "false");
     }

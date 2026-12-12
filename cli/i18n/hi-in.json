@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "स्थिति: {command}",
   "build_handoff_download": "बिल्ड पूरा होने के बाद डाउनलोड करें: {command}",
-  "arg_nyasu_modules": "NyaSU मॉड्यूल रिपॉजिटरी (प्रति पंक्ति एक URL)"
+  "arg_nyasu_modules": "बाहरी मॉड्यूल रिपॉजिटरी (प्रति पंक्ति एक URL)"
 }
