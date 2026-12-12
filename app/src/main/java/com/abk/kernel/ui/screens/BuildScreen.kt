@@ -66,12 +66,8 @@ import com.abk.kernel.data.model.CustomExternalModuleStage
 import com.abk.kernel.data.model.CustomKernelOption
 import com.abk.kernel.data.model.CustomKernelOptionMode
 import com.abk.kernel.data.model.ExternalModuleMetadata
-import com.abk.kernel.data.model.KSU_BRANCH_CUSTOM
-import com.abk.kernel.data.model.KSU_BRANCH_LATEST
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
-import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
 import com.abk.kernel.data.model.KSU_VARIANT_NONE
-import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
 import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.ModuleCatalogItem
@@ -425,7 +421,6 @@ fun BuildScreen(
             icon = { Icon(Icons.Default.Build, null) },
             title = { Text(stringResource(R.string.build_confirm_submit)) },
             text = {
-                val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
                 val enabledLabel = stringResource(R.string.build_feature_enabled)
                 val disabledLabel = stringResource(R.string.build_feature_disabled)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -516,13 +511,7 @@ fun BuildScreen(
                         )
                     } else {
                         Text(stringResource(R.string.build_kernel_line, config.androidVersion, config.kernelVersion, config.subLevel))
-                        Text(
-                            if (noRootScheme) {
-                                "KSU: ${ksuVariantDisplayName(config.kernelsuVariant)}"
-                            } else {
-                                "KSU: ${config.kernelsuVariant} (${config.kernelsuBranch})"
-                            }
-                        )
+                        Text("KSU: ${ksuVariantDisplayName(config.kernelsuVariant)}")
                         Text(stringResource(R.string.build_patch_level_line, config.osPatchLevel))
                         Text(
                             stringResource(
@@ -1310,7 +1299,7 @@ fun BuildScreen(
                                     buildTarget = BUILD_TARGET_ONEPLUS,
                                     androidVersion = "android14",
                                     kernelVersion = "6.1",
-                                    kernelsuVariant = KSU_VARIANT_SUKISU,
+                                    kernelsuVariant = KSU_VARIANT_NONE,
                                     cancelSusfs = true,
                                     useKpm = false,
                                     useBbg = true,
@@ -1347,7 +1336,7 @@ fun BuildScreen(
                             } else {
                                 config.copy(
                                     buildTarget = BUILD_TARGET_GKI,
-                                    kernelsuVariant = KSU_VARIANT_BAKASU
+                                    kernelsuVariant = KSU_VARIANT_NONE
                                 )
                             }
                             vm.updateBuildConfig(KernelSupport.normalize(next))
@@ -1599,7 +1588,7 @@ fun BuildScreen(
                         }
                     }
                 } else if (step == 2) {
-                    WizardRoot(config, rawConfig.kernelsuVariant, vm::updateBuildConfig)
+                    WizardRoot(config)
                 } else if (step == 3) {
                     WizardFeatures(config, vm::updateBuildConfig)
                 } else {
@@ -3228,12 +3217,7 @@ internal fun buildPlanSummary(config: KernelBuildConfig): String {
         0
     }
     val kernelOptionCount = config.customKernelOptions.size
-    val ksuSummary = when {
-        config.kernelsuVariant == KSU_VARIANT_NONE -> ksuVariantDisplayName(config.kernelsuVariant)
-        config.kernelsuBranch == KSU_BRANCH_CUSTOM && config.customRef.isNotBlank() ->
-            "${config.kernelsuVariant} / ${config.kernelsuBranch} / ${config.customRef}"
-        else -> "${config.kernelsuVariant} / ${config.kernelsuBranch}"
-    }
+    val ksuSummary = ksuVariantDisplayName(config.kernelsuVariant)
     return "${config.kernelVersion}.${config.subLevel} · Android $android · ${config.osPatchLevel}\n" +
         "$ksuSummary · $featureSummary · ${stringResource(R.string.build_summary_external_modules, externalModuleCount)} · ${stringResource(R.string.build_summary_kernel_options, kernelOptionCount)}"
 }
@@ -3809,124 +3793,40 @@ internal fun GkiVersionFields(config: KernelBuildConfig, recommended: KernelBuil
 }
 
 @Composable
-internal fun WizardRoot(config: KernelBuildConfig, rawVariant: String, update: (KernelBuildConfig) -> Unit) {
+internal fun WizardRoot(config: KernelBuildConfig) {
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
-    val ksuVariantOptions = remember(config.buildTarget) {
-        if (config.buildTarget == BUILD_TARGET_ONEPLUS) {
-            KernelSupport.onePlusKsuVariantOptions()
-        } else {
-            KernelSupport.ksuVariantOptions()
-        }
-    }
-    val ksuBranchOptions = remember { KernelSupport.ksuBranchOptions() }
-    val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
-    val deprecatedVariantAlias = KernelSupport.isDeprecatedKsuVariantAlias(rawVariant)
     WizardPanel {
-        ksuVariantOptions.forEach { variant ->
-            val selected = variant == config.kernelsuVariant
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected,
-                role = androidx.compose.ui.semantics.Role.RadioButton) {
-                if (!selected) update(KernelSupport.normalize(config.copy(kernelsuVariant = variant)))
-            }, verticalAlignment = Alignment.CenterVertically) {
-                Text(ksuVariantDisplayName(variant), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-    if (deprecatedVariantAlias) {
-        Text(
-            text = stringResource(R.string.build_ksu_variant_deprecated),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
-    if (noRootScheme) {
-        Text(
-            text = if (isOnePlusBuild) {
-                stringResource(R.string.build_oneplus_no_root_scheme_desc)
-            } else {
-                stringResource(R.string.build_no_root_scheme_desc)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    } else if (!isOnePlusBuild) {
-        WizardPanel {
-            WizardPicker(
-                label = stringResource(R.string.build_ksu_branch),
-                value = KernelSupport.normalizeKsuBranch(config.kernelsuBranch),
-                options = ksuBranchOptions,
-                onSelect = {
-                    update(
-                        KernelSupport.normalize(config.copy(kernelsuBranch = it))
-                    )
-                }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.build_ksu_none),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
             )
-            AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_LATEST) {
-                Text(
-                    text = stringResource(R.string.build_ksu_branch_latest_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_CUSTOM) {
-                OutlinedTextField(
-                    colors = appFieldColors(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    value = config.customRef,
-                    onValueChange = { update(config.copy(customRef = it)) },
-                    label = { Text(stringResource(R.string.build_custom_ksu_ref)) },
-                    placeholder = { Text(stringResource(R.string.build_custom_ksu_ref_placeholder)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-            }
+            Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         }
-    } else {
-        Text(
-            text = stringResource(R.string.build_oneplus_ksu_branch_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
+    Text(
+        text = if (isOnePlusBuild) {
+            stringResource(R.string.build_oneplus_no_root_scheme_desc)
+        } else {
+            stringResource(R.string.build_no_root_scheme_desc)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
 internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
-    val virtualizationSupportOptions = remember(config.kernelVersion) {
-        KernelSupport.virtualizationSupportOptions(config.kernelVersion)
-    }
     WizardPanel {
-        val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
-        val kpmSupported = KernelSupport.isKpmSupported(
-            config.buildTarget,
-            config.kernelsuVariant,
-            config.kernelsuBranch
-        )
         if (isOnePlusBuild) {
             val proxyAllowed = !config.onePlusCpu.startsWith("mt")
-            val onePlusSusfsSupported = KernelSupport.onePlusSusfsSupported(config.androidVersion, config.kernelVersion)
-            val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
             val onePlusLz4kdSupported = KernelSupport.onePlusLz4kdSupported(config.kernelVersion)
-            SwitchRow(
-                stringResource(R.string.build_enable_susfs),
-                !config.cancelSusfs && onePlusSusfsSupported,
-                enabled = !noRootScheme && onePlusSusfsSupported && susfsSelectable
-            ) {
-                update(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
-            }
-            if (!onePlusSusfsSupported) {
-                Text(
-                    text = stringResource(R.string.build_oneplus_susfs_unsupported),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
-                update(KernelSupport.normalize(config.copy(useKpm = it)))
-            }
             SwitchRow(
                 stringResource(R.string.build_oneplus_lz4kd),
                 config.onePlusUseLz4kd && onePlusLz4kdSupported,
@@ -3965,86 +3865,16 @@ internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfi
                 update(config.copy(onePlusUseUnicodeBypass = it))
             }
         } else {
-            val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
             val bbgSupported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
-            val suppOpSupported = KernelSupport.suppOpSupported(config.androidVersion, config.kernelVersion)
-            SwitchRow(
-                stringResource(R.string.build_enable_susfs),
-                !config.cancelSusfs,
-                enabled = !noRootScheme && susfsSelectable
-            ) {
-                update(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
-            }
             SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
                 update(config.copy(useZram = it))
             }
             SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg && bbgSupported, enabled = bbgSupported) {
                 update(config.copy(useBbg = it))
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-            WizardDisclosure(stringResource(R.string.wizard_more)) {
-                SwitchRow(stringResource(R.string.build_enable_ddk), config.useDdk) {
-                    update(config.copy(useDdk = it))
-                }
-                SwitchRow(stringResource(R.string.build_enable_ntsync), config.useNtsync) {
-                    update(config.copy(useNtsync = it))
-                }
-                SwitchRow(stringResource(R.string.build_enable_networking), config.useNetworking) {
-                    update(config.copy(useNetworking = it))
-                }
-                SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
-                    update(KernelSupport.normalize(config.copy(useKpm = it)))
-                }
-                SwitchRow(stringResource(R.string.build_enable_rekernel), config.useRekernel) {
-                    update(config.copy(useRekernel = it))
-                }
-                WizardPicker(
-                    label = stringResource(R.string.build_virtualization_support),
-                    value = config.virtualizationSupport,
-                    options = virtualizationSupportOptions,
-                    onSelect = { update(config.copy(virtualizationSupport = it)) }
-                )
-                SwitchRow(stringResource(R.string.build_enable_oneplus_8e), config.suppOp && suppOpSupported, enabled = suppOpSupported) {
-                    update(config.copy(suppOp = it))
-                }
-            }
         }
     }
 
-    AnimatedVisibility(!isOnePlusBuild && config.useZram) {
-        WizardDisclosure(stringResource(R.string.build_zram_options)) {
-            SwitchRow(stringResource(R.string.build_zram_full_algo), config.zramFullAlgo) {
-                update(config.copy(zramFullAlgo = it))
-            }
-            if (!config.zramFullAlgo) {
-                OutlinedTextField(
-                    colors = appFieldColors(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                    value = config.zramExtraAlgos,
-                    onValueChange = { update(config.copy(zramExtraAlgos = it)) },
-                    label = { Text(stringResource(R.string.build_zram_custom_algo)) },
-                    placeholder = { Text(stringResource(R.string.build_zram_algo_placeholder)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-            }
-        }
-    }
-
-    AnimatedVisibility(!isOnePlusBuild && config.useKpm) {
-        WizardDisclosure(stringResource(R.string.build_kpm_options)) {
-            OutlinedTextField(
-                colors = appFieldColors(),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                value = config.kpmPassword,
-                onValueChange = { update(config.copy(kpmPassword = it)) },
-                label = { Text(stringResource(R.string.build_kpm_password)) },
-                placeholder = { Text(stringResource(R.string.build_kpm_password_placeholder)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-        }
-    }
 }
 
 @Composable
@@ -4179,10 +4009,6 @@ internal fun WizardSummary(config: KernelBuildConfig) {
             ReadOnlyField("Android", config.androidVersion.removePrefix("android") + " · " + config.osPatchLevel)
         }
         ReadOnlyField(stringResource(R.string.build_kernelsu_variant), ksuVariantDisplayName(config.kernelsuVariant))
-        if (config.kernelsuVariant != KSU_VARIANT_NONE) {
-            ReadOnlyField(stringResource(R.string.build_ksu_branch),
-                if (config.kernelsuBranch == KSU_BRANCH_CUSTOM) config.customRef else config.kernelsuBranch)
-        }
         ReadOnlyField(stringResource(R.string.build_features), wizardFeatureSummary(config))
     }
 }

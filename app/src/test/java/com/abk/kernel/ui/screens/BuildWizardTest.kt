@@ -61,7 +61,7 @@ class BuildWizardTest {
                         } else if (target == BUILD_TARGET_GKI) {
                             when (step) {
                                 1 -> WizardPanel { GkiVersionFields(config, null, update) }
-                                2 -> WizardRoot(config, config.kernelsuVariant, update)
+                                2 -> WizardRoot(config)
                                 3 -> WizardFeatures(config, update)
                                 4 -> {
                                     WizardSummary(config)
@@ -84,17 +84,57 @@ class BuildWizardTest {
         compose.waitForIdle()
     }
 
+    private fun label(id: Int) =
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id))
+
     @Test fun gkiStepsAndOptionalFields() {
         render()
-        listOf("version", "root", "features", "extras").forEach {
-            click(R.string.wizard_next)
-            snapshot("wizard-$it")
-        }
+        click(R.string.wizard_next)
+        snapshot("wizard-version")
+        click(R.string.wizard_next)
+        snapshot("wizard-root")
+        label(R.string.build_ksu_none).assertIsDisplayed()
+        label(R.string.build_ksu_branch).assertDoesNotExist()
+        compose.onNodeWithText(KSU_VARIANT_OFFICIAL).assertDoesNotExist()
+        compose.onNodeWithText(KSU_VARIANT_SUKISU).assertDoesNotExist()
+        compose.onNodeWithText(KSU_VARIANT_BAKASU).assertDoesNotExist()
+
+        click(R.string.wizard_next)
+        snapshot("wizard-features")
+        label(R.string.build_enable_zram).assertExists()
+        label(R.string.wizard_more).assertDoesNotExist()
+        label(R.string.build_enable_ddk).assertDoesNotExist()
+        label(R.string.build_enable_ntsync).assertDoesNotExist()
+        label(R.string.build_enable_networking).assertDoesNotExist()
+        label(R.string.build_enable_rekernel).assertDoesNotExist()
+        label(R.string.build_virtualization_support).assertDoesNotExist()
+        label(R.string.build_zram_options).assertDoesNotExist()
+        label(R.string.build_zram_full_algo).assertDoesNotExist()
+
+        click(R.string.wizard_next)
+        snapshot("wizard-extras")
+        compose.onNodeWithText("5 / 5").assertExists()
+        label(R.string.build_kernel_options_title).assertExists()
+        label(R.string.catalog_manage).assertExists()
         click(R.string.wizard_stamp)
         compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_custom_version_optional)).assertExists()
         click(R.string.wizard_back)
-        click(R.string.wizard_more)
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_enable_ntsync)).assertExists()
+        compose.onNodeWithText("4 / 5").assertExists()
+    }
+
+    @Test fun onePlusRootStepAlsoOnlyOffersNone() {
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                WizardRoot(KernelSupport.normalize(KernelBuildConfig(buildTarget = BUILD_TARGET_ONEPLUS)))
+            }
+        }
+
+        label(R.string.build_ksu_none).assertIsDisplayed()
+        compose.onNodeWithText(KSU_VARIANT_OFFICIAL).assertDoesNotExist()
+        compose.onNodeWithText(KSU_VARIANT_SUKISU).assertDoesNotExist()
+        compose.onNodeWithText(KSU_VARIANT_BAKASU).assertDoesNotExist()
+        label(R.string.build_oneplus_ksu_branch_desc).assertDoesNotExist()
+        label(R.string.build_oneplus_no_root_scheme_desc).assertIsDisplayed()
     }
 
     @Test fun selectVersionFromSheet() {

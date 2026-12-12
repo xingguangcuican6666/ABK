@@ -3,7 +3,7 @@
 覆盖三处防漂移约束：
 1. sample-kernel-versions.py 的候选池与 kernel-a*.yml 的 matrix 完全一致
    （新增/删除 sub_level 或 patch level 时两边必须同步）。
-2. 抽样行为：3~6 个、组合不重复、同种子可复现、字段合法、root 实现取自变体池。
+2. 抽样行为：3~6 个、组合不重复、同种子可复现、字段合法、root variant 固定为 None。
 3. kernel-pr-sampling.yml 的功能参数全关、触发路径覆盖工作流/源码/补丁。
 """
 
@@ -189,22 +189,27 @@ class SamplerBehaviorTests(unittest.TestCase):
             self.assertIn(entry["ksu_variant"], variants)
             self.assertIn(entry["android_version"], VALID_COMBOS)
 
-    def test_cli_variant_restriction_is_honored(self):
-        payload = self.run_cli("variant-seed", "--variants", "Official", "--count-max", "20")
-        for entry in payload["include"]:
-            self.assertEqual(entry["ksu_variant"], "Official")
+    def test_cli_rejects_root_variants(self):
+        import subprocess
+        import sys
+
+        result = subprocess.run(
+            [sys.executable, "-I", str(SAMPLER_PATH), "--seed", "variant-seed", "--variants", "Official"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
 
     def test_cli_fixed_combos_skip_sampling(self):
         payload = self.run_cli(
             "fixed-seed",
-            "--fixed", "android12 5.10 66 2022-01 r11 BakaSU",
+            "--fixed", "android12 5.10 66 2022-01 r11 None",
             "--fixed", "android16 6.12 23 2025-06",
         )
         self.assertEqual(payload["source"], "fixed")
         self.assertEqual(payload["count"], 2)
-        self.assertEqual(payload["include"][0]["ksu_variant"], "BakaSU")
-        # 未指定变体时默认 BakaSU
-        self.assertEqual(payload["include"][1]["ksu_variant"], "BakaSU")
+        self.assertEqual(payload["include"][0]["ksu_variant"], "None")
+        self.assertEqual(payload["include"][1]["ksu_variant"], "None")
 
     def test_cli_rejects_unknown_fixed_combo(self):
         import subprocess
@@ -277,7 +282,7 @@ class WorkflowDefinitionTests(unittest.TestCase):
         self.assertIn("matrix: ${{ fromJSON(needs.sample.outputs.matrix) }}", build_job)
         self.assertIn("uses: ./.github/workflows/build.yml", build_job)
         self.assertIn("fail-fast: false", build_job)
-        self.assertIn("ksu_variant: ${{ matrix.ksu_variant }}", build_job)
+        self.assertIn("ksu_variant: None", build_job)
 
     def test_trigger_paths_cover_workflow_source_and_patches(self):
         triggers = self.workflow.split("jobs:", 1)[0]

@@ -11,6 +11,7 @@ import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
 import com.abk.kernel.data.model.KSU_BRANCH_CUSTOM
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
 import com.abk.kernel.data.model.KSU_VARIANT_NONE
+import com.abk.kernel.data.model.KSU_VARIANT_OFFICIAL
 import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
 import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
 import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
@@ -20,6 +21,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BuildPlanLogicTest {
+
+    @Test
+    fun decodingLegacyBuildPlansNeverRestoresRootImplementations() {
+        listOf(KSU_VARIANT_OFFICIAL, KSU_VARIANT_SUKISU, KSU_VARIANT_BAKASU).forEach { legacyVariant ->
+            val payload = encodeBuildPlanPayload(
+                KernelBuildConfig(kernelsuVariant = legacyVariant),
+                "legacy $legacyVariant",
+                BuildPlanShareScope.FULL
+            )
+
+            val decoded = decodeBuildPlanPayload(payload, KernelBuildConfig())
+
+            assertEquals(KSU_VARIANT_NONE, decoded.config.kernelsuVariant)
+            assertEquals(KSU_BRANCH_STABLE, decoded.config.kernelsuBranch)
+            assertEquals(false, decoded.config.useKpm)
+            assertEquals(true, decoded.config.cancelSusfs)
+        }
+    }
 
     @Test
     fun fullBuildPlanPayloadRoundTripsConfigAndModules() {
@@ -199,9 +218,10 @@ class BuildPlanLogicTest {
         assertEquals("6.1", inputs["kernel_version"])
         assertEquals("162", inputs["sub_level"])
         assertEquals("true", inputs["use_zram"])
-        assertEquals("true", inputs["use_ddk"])
-        assertEquals(KSU_BRANCH_CUSTOM, inputs["kernelsu_branch"])
-        assertEquals("main:5", inputs["custom_ref"])
+        assertEquals("false", inputs["use_ddk"])
+        assertEquals(KSU_VARIANT_NONE, inputs["kernelsu_variant"])
+        assertEquals(KSU_BRANCH_STABLE, inputs["kernelsu_branch"])
+        assertEquals("", inputs["custom_ref"])
         assertEquals("", inputs["custom_kernel_options"])
         assertEquals(
             "module:https://github.com/example/a.git;after_patch|module:https://github.com/example/b.git;before_build",
@@ -286,9 +306,9 @@ class BuildPlanLogicTest {
         assertEquals("oneplus_12_b", inputs["device_manifest"])
         assertEquals("android14", inputs["android_version"])
         assertEquals("6.1", inputs["kernel_version"])
-        assertEquals(KSU_VARIANT_SUKISU, inputs["ksu_variant"])
-        assertEquals("true", inputs["enable_susfs"])
-        assertEquals("true", inputs["use_kpm"])
+        assertEquals(KSU_VARIANT_NONE, inputs["ksu_variant"])
+        assertEquals("false", inputs["enable_susfs"])
+        assertEquals("false", inputs["use_kpm"])
         assertEquals("true", inputs["use_lz4kd"])
         assertEquals("true", inputs["use_bbr"])
         assertEquals("true", inputs["use_proxy_optimization"])

@@ -12,21 +12,15 @@ on:
         required: true
         type: choice
         options:
-          - Official
-          - BakaSU
-          - SukiSU
           - None
-        default: BakaSU
+        default: None
       kernelsu_branch:
         description: "KSU 分支"
         required: true
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Latest(最新)
-          - Custom(自定义)
-        default: Dev(开发)
+          - "Stable(标准)"
+        default: "Stable(标准)"
       version:
         description: "自定义版本名 (可选)"
         required: false
@@ -237,13 +231,13 @@ jobs:
         id: kernel-matrix
         shell: bash
         env:
-          MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
-          MATRIX_KSU_BRANCH: ${{ inputs.kernelsu_branch }}
-          MATRIX_EFFECTIVE_USE_KPM: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) }}
-          MATRIX_EFFECTIVE_KPM_PASSWORD: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) && inputs.kpm_password || '' }}
+          MATRIX_KSU_VARIANT: None
+          MATRIX_KSU_BRANCH: "Stable(标准)"
+          MATRIX_EFFECTIVE_USE_KPM: false
+          MATRIX_EFFECTIVE_KPM_PASSWORD: ""
           MATRIX_REVISION: ${{ inputs.revision || '' }}
           MATRIX_BUILD_TIME: ${{ inputs.build_time || '' }}
-          MATRIX_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          MATRIX_ENABLE_SUSFS: false
           MATRIX_USE_ZRAM: ${{ inputs.use_zram }}
           MATRIX_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
           MATRIX_ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos || '' }}
@@ -252,8 +246,8 @@ jobs:
           MATRIX_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
           MATRIX_USE_NTSYNC: ${{ inputs.use_ntsync }}
           MATRIX_USE_NETWORKING: ${{ inputs.use_networking }}
-          MATRIX_USE_KPM: ${{ inputs.use_kpm }}
-          MATRIX_KPM_PASSWORD: ${{ inputs.kpm_password || '' }}
+          MATRIX_USE_KPM: false
+          MATRIX_KPM_PASSWORD: ""
           MATRIX_USE_REKERNEL: ${{ inputs.use_rekernel }}
           MATRIX_SUPP_OP: ${{ inputs.supp_op }}
           MATRIX_CUSTOM_EXTERNAL_MODULES: ${{ inputs.custom_external_modules || '' }}
@@ -384,8 +378,8 @@ jobs:
       kernel_version: ${{ matrix.kernel_version }}
       sub_level: ${{ matrix.sub_level }}
       os_patch_level: ${{ matrix.os_patch_level }}
-      ksu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
+      ksu_variant: None
+      ksu_branch: "Stable(标准)"
       version: ${{ inputs.version || '' }}
       revision: ${{ inputs.revision || '' }}
       build_time: ${{ inputs.build_time || '' }}
@@ -394,14 +388,14 @@ jobs:
       use_ddk: ${{ inputs.use_ddk }}
       use_ntsync: ${{ inputs.use_ntsync }}
       use_networking: ${{ inputs.use_networking }}
-      use_kpm: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) }}
+      use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel }}
-      enable_susfs: ${{ inputs.enable_susfs && matrix.line_supported }}
+      enable_susfs: false
       supp_op: ${{ inputs.supp_op && matrix.line_supported }}
       virtualization_support: ${{ inputs.virtualization_support == 'off' && 'off' || ((matrix.kernel_version == '6.12' || matrix.kernel_version == '6.18') && 'on' || (inputs.virtualization_support == 'on' && '678' || inputs.virtualization_support)) }}
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
-      kpm_password: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) && inputs.kpm_password || '' }}
+      kpm_password: ""
       custom_external_modules: ${{ inputs.custom_external_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       upload_aux_artifacts: ${{ inputs.upload_aux_artifacts }}
@@ -419,19 +413,19 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
-      KSU_VARIANT: ${{ inputs.kernelsu_variant }}
-      KSU_BRANCH: ${{ inputs.kernelsu_branch }}
+      KSU_VARIANT: None
+      KSU_BRANCH: "Stable(标准)"
       VERSION: ${{ inputs.version || '' }}
       REVISION: ${{ inputs.revision || '' }}
       BUILD_TIME: ${{ inputs.build_time || '当前 UTC' }}
-      ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+      ENABLE_SUSFS: false
       USE_ZRAM: ${{ inputs.use_zram }}
       ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
       ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos || '' }}
       USE_BBG: ${{ inputs.use_bbg }}
       USE_DDK: ${{ inputs.use_ddk }}
-      KPM_PASSWORD: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) && inputs.kpm_password || '' }}
-      USE_KPM: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || (inputs.kernelsu_variant == 'BakaSU' && (inputs.kernelsu_branch == 'Stable(标准)' || inputs.kernelsu_branch == 'Custom(自定义)'))) }}
+      KPM_PASSWORD: ""
+      USE_KPM: false
       USE_REKERNEL: ${{ inputs.use_rekernel }}
       SUPP_OP: ${{ inputs.supp_op }}
       CUSTOM_EXTERNAL_MODULES: ${{ inputs.custom_external_modules || '' }}

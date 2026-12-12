@@ -17,10 +17,12 @@ on:
         type: string
         default: "1"
       kernelsu_variant:
-        description: "KernelSU 变体"
+        description: "KernelSU 变体（历史产物元数据；新构建仅支持 None）"
         required: false
-        type: string
-        default: "BakaSU"
+        type: choice
+        options:
+          - None
+        default: None
       release_title:
         description: "Release 标题（留空自动生成）"
         required: false

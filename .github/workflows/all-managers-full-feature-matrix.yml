@@ -17,20 +17,19 @@ on:
           - OnePlus
         default: Both
       manager_variants:
-        description: "管理器变体，逗号分隔；all=全部"
-        required: true
-        type: string
-        default: "all"
-      kernelsu_branch:
-        description: "GKI KSU 分支"
+        description: "KernelSU 变体（当前仅支持无 Root 内核）"
         required: true
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Latest(最新)
-          - Custom(自定义)
-        default: Dev(开发)
+          - None
+        default: None
+      kernelsu_branch:
+        description: "GKI KernelSU 分支（当前仅使用 Stable）"
+        required: true
+        type: choice
+        options:
+          - "Stable(标准)"
+        default: "Stable(标准)"
       version:
         description: "GKI 自定义版本名 (可选)"
         required: false
@@ -172,36 +171,8 @@ jobs:
           import re
           import sys
 
-          variant_order = ["Official", "SukiSU", "BakaSU", "None"]
-          variant_aliases = {
-              "official": "Official",
-              "sukisu": "SukiSU",
-              "bakasu": "BakaSU",
-              # Retired spelling of "bakasu": older app builds and saved matrix configs can
-              # still dispatch with it, so keep resolving it to the renamed variant.
-              "resukisu": "BakaSU",
-              "none": "None",
-          }
-
-          raw_variants = os.environ.get("MATRIX_MANAGER_VARIANTS", "").strip()
-          if raw_variants.lower() in {"", "all", "*"}:
-              selected_variants = variant_order
-          else:
-              selected_variants = []
-              seen = set()
-              for token in re.split(r"[,\n]+", raw_variants):
-                  key = token.strip().lower().replace("-", "").replace("_", "")
-                  if not key:
-                      continue
-                  if key not in variant_aliases:
-                      raise SystemExit(f"Unknown manager variant: {token}")
-                  variant = variant_aliases[key]
-                  if variant not in seen:
-                      selected_variants.append(variant)
-                      seen.add(variant)
-
-          if not selected_variants:
-              raise SystemExit("No manager variants selected")
+          # All build jobs in this branch use the rootless kernel variant.
+          selected_variants = ["None"]
 
           oneplus_defaults = {
               "enable_susfs": False,

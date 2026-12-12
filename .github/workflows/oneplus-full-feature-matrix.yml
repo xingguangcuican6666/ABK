@@ -12,11 +12,8 @@ on:
         required: true
         type: choice
         options:
-          - Official
-          - SukiSU
-          - BakaSU
           - None
-        default: SukiSU
+        default: None
       enable_susfs:
         description: "启用 SUSFS（android14/6.1、android15/6.6、android16/6.12）"
         required: false
@@ -87,14 +84,6 @@ on:
         default: false
 
 jobs:
-  get-manager:
-    name: 上传管理器和 SUSFS 模块
-    if: ${{ inputs.kernelsu_variant != 'None' }}
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.kernelsu_variant }}
-
   prepare-matrix:
     name: 准备 OnePlus 机型矩阵
     runs-on: ubuntu-latest
@@ -109,9 +98,9 @@ jobs:
         id: oneplus-matrix
         shell: bash
         env:
-          MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
-          MATRIX_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
-          MATRIX_USE_KPM: ${{ inputs.use_kpm }}
+          MATRIX_KSU_VARIANT: None
+          MATRIX_ENABLE_SUSFS: false
+          MATRIX_USE_KPM: false
           MATRIX_USE_LZ4KD: ${{ inputs.use_lz4kd }}
           MATRIX_USE_BBG: ${{ inputs.use_bbg }}
           MATRIX_USE_BBR: ${{ inputs.use_bbr }}
@@ -367,9 +356,9 @@ jobs:
       device_manifest: ${{ matrix.device_manifest }}
       android_version: ${{ matrix.android_version }}
       kernel_version: ${{ matrix.kernel_version }}
-      ksu_variant: ${{ inputs.kernelsu_variant }}
-      enable_susfs: ${{ matrix.enable_susfs }}
-      use_kpm: ${{ inputs.use_kpm && (inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU') }}
+      ksu_variant: None
+      enable_susfs: false
+      use_kpm: false
       use_lz4kd: ${{ inputs.use_lz4kd }}
       use_bbg: ${{ inputs.use_bbg }}
       use_bbr: ${{ inputs.use_bbr }}

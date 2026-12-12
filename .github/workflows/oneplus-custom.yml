@@ -94,11 +94,8 @@ on:
         required: true
         type: choice
         options:
-          - Official
-          - SukiSU
-          - BakaSU
           - None
-        default: SukiSU
+        default: None
       enable_susfs:
         description: "启用 SUSFS（android14/6.1、android15/6.6、android16/6.12）"
         required: false
@@ -153,9 +150,9 @@ jobs:
       device_manifest: ${{ inputs.device_manifest }}
       android_version: ${{ inputs.android_version }}
       kernel_version: ${{ inputs.kernel_version }}
-      ksu_variant: ${{ inputs.ksu_variant }}
-      enable_susfs: ${{ inputs.enable_susfs }}
-      use_kpm: ${{ inputs.use_kpm }}
+      ksu_variant: None
+      enable_susfs: false
+      use_kpm: false
       use_lz4kd: ${{ inputs.use_lz4kd }}
       use_bbg: ${{ inputs.use_bbg }}
       use_bbr: ${{ inputs.use_bbr }}

@@ -53,6 +53,8 @@ on:
 
 jobs:
   build:
+    # Root implementation builds are disabled; accept only rootless kernel builds.
+    if: ${{ inputs.ksu_variant == 'None' }}
     name: "${{ inputs.device_manifest }}-${{ inputs.kernel_version }}-${{ inputs.ksu_variant }}"
     runs-on: ${{ vars.ONEPLUS_SELF_HOSTED == 'false' && 'ubuntu-latest' || (startsWith(vars.ONEPLUS_RUNNER, '[') && fromJSON(vars.ONEPLUS_RUNNER) || vars.ONEPLUS_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 120

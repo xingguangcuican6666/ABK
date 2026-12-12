@@ -608,18 +608,8 @@ val KSU_BRANCH_STANDARD_OPTIONS = listOf(
     KSU_BRANCH_CUSTOM,
 )
 val KSU_BRANCH_BUILD_PLAN_OPTIONS = KSU_BRANCH_STANDARD_OPTIONS
-val KSU_VARIANT_OPTIONS = listOf(
-    KSU_VARIANT_OFFICIAL,
-    KSU_VARIANT_SUKISU,
-    KSU_VARIANT_BAKASU,
-    KSU_VARIANT_NONE
-)
-val ONEPLUS_KSU_VARIANT_OPTIONS = listOf(
-    KSU_VARIANT_OFFICIAL,
-    KSU_VARIANT_SUKISU,
-    KSU_VARIANT_BAKASU,
-    KSU_VARIANT_NONE
-)
+val KSU_VARIANT_OPTIONS = listOf(KSU_VARIANT_NONE)
+val ONEPLUS_KSU_VARIANT_OPTIONS = listOf(KSU_VARIANT_NONE)
 
 // App-level build config model (mirrors kernel-custom.yml inputs)
 data class KernelBuildConfig(
@@ -636,7 +626,7 @@ data class KernelBuildConfig(
     val subLevel: String = "66",
     val osPatchLevel: String = "2022-01",
     val revision: String = "r11",
-    val kernelsuVariant: String = KSU_VARIANT_BAKASU,
+    val kernelsuVariant: String = KSU_VARIANT_NONE,
     val kernelsuBranch: String = KSU_BRANCH_STABLE,
     val customRef: String = "",
     val version: String = "",

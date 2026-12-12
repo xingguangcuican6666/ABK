@@ -37,18 +37,14 @@ on:
         description: "KernelSU 变体"
         type: choice
         options:
-          - SukiSU
-          - BakaSU
-          - Official
-        default: BakaSU
+          - None
+        default: None
       kernelsu_branch:
         description: "KSU 分支"
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Latest(最新)
-        default: Stable(标准)
+          - "Stable(标准)"
+        default: "Stable(标准)"
 
       # ==================== 可选配置 ====================
       version:
@@ -166,6 +162,7 @@ jobs:
   # ==================== 获取管理器 ====================
   # 下载最新的 KernelSU 管理器 APK 和 SUSFS 模块
   get-manager:
+    if: ${{ inputs.kernelsu_variant != 'None' }}
     uses: ./.github/workflows/get-manager.yml
     secrets: inherit
     with:
@@ -401,19 +398,32 @@ jobs:
             "Official")  KSU_NAME="KernelSU" ;;
             "SukiSU")    KSU_NAME="SukiSU" ;;
             "BakaSU")  KSU_NAME="BakaSU" ;;
+            "None")     KSU_NAME="Rootless" ;;
           esac
           echo "KSU_NAME=$KSU_NAME" >> $GITHUB_ENV
+          echo "KSU_REF=None" >> $GITHUB_ENV
+          echo "KSU_URL=" >> $GITHUB_ENV
 
           # 版本信息
           KSU_VER="${{ needs.get-manager.outputs.ksuVer }}"
           SUS_VER="${{ needs.get-manager.outputs.susVer }}"
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            KSU_VER="None"
+            SUS_VER="Not included"
+          fi
           echo "KSU_VER=$KSU_VER" >> $GITHUB_ENV
           echo "SUS_VER=$SUS_VER" >> $GITHUB_ENV
+          for suffix in gki_android12_5_10 gki_android13_5_15 gki_android14_6_1 gki_android15_6_6 gki_android16_6_12; do
+            echo "COMMIT_HASH_${suffix}=" >> $GITHUB_ENV
+            echo "COMMIT_URL_${suffix}=" >> $GITHUB_ENV
+          done
 
           # 功能开关显示
           echo "LZ4_STATUS=${{ inputs.use_zram && '开启' || '未开启' }}" >> $GITHUB_ENV
           echo "BBG_STATUS=${{ inputs.use_bbg && '支持' || '不支持' }}" >> $GITHUB_ENV
-          if [[ "${{ inputs.use_kpm }}" == "true" ]]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "KPM_STATUS=未包含" >> $GITHUB_ENV
+          elif [[ "${{ inputs.use_kpm }}" == "true" ]]; then
             echo "KPM_STATUS=支持" >> $GITHUB_ENV
           else
             echo "KPM_STATUS=未开启" >> $GITHUB_ENV
@@ -422,6 +432,8 @@ jobs:
           # Hook 类型
           if [ "${{ inputs.kernelsu_variant }}" = "SukiSU" ] || [ "${{ inputs.kernelsu_variant }}" = "BakaSU" ]; then
             echo "HOOK_TYPE=SUSFS Inline Hooks" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "HOOK_TYPE=None" >> $GITHUB_ENV
           else
             echo "HOOK_TYPE=KPROBE Hooks" >> $GITHUB_ENV
           fi
@@ -429,6 +441,8 @@ jobs:
           # Mount 类型
           if [ "${{ inputs.kernelsu_variant }}" = "Official" ]; then
             echo "MOUNT_TYPE=OVERLAYFS" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "MOUNT_TYPE=None" >> $GITHUB_ENV
           else
             echo "MOUNT_TYPE=Magic Mount" >> $GITHUB_ENV
           fi
@@ -470,7 +484,7 @@ jobs:
       # ==================== 确定 KSU 分支 ====================
       # 根据用户选择确定实际的 Git 分支
       - name: 确定 KSU 分支
-        if: inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU'
+        if: ${{ inputs.kernelsu_variant != 'None' && (inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU') }}
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") BRANCH="main" ;;
@@ -482,6 +496,7 @@ jobs:
       # ==================== 获取 KernelSU 提交信息 ====================
       # 获取当前使用的 KernelSU 版本的 Git 提交信息
       - name: 获取 KernelSU 提交信息
+        if: inputs.kernelsu_variant != 'None'
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") REPO_URL="https://github.com/tiann/KernelSU.git"; REPO_URL2="tiann/KernelSU" ;;
@@ -533,6 +548,7 @@ jobs:
       # ==================== 获取 SUSFS 提交信息 ====================
       # 获取各版本 SUSFS 的 Git 提交信息
       - name: 获取 SUSFS 提交信息
+        if: inputs.kernelsu_variant != 'None'
         run: |
           GITLAB_OWNER="simonpunk"
           GITLAB_REPO="susfs4ksu"
@@ -604,7 +620,7 @@ jobs:
           cat > release_body.md << EOF
           ## GKI Kernel Release
 
-          **$KSU_NAME $KSU_VER** + **SUSFS $SUS_VER**
+          **$KSU_NAME** · **KernelSU $KSU_VER** · **SUSFS $SUS_VER**
 
           | 项目 | 内容 |
           |:---|:---|
