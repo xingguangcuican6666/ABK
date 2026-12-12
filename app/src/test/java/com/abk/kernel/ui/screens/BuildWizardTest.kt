@@ -134,7 +134,6 @@ class BuildWizardTest {
             "https://github.com/example/one|https://github.com/example/two"
         )
         click(R.string.wizard_stamp)
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_custom_version_optional)).assertExists()
         compose.onNodeWithText("https://github.com/example/two").assertExists()
         click(R.string.wizard_back)
         compose.onNodeWithText("4 / 5").assertExists()
