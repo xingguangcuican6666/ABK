@@ -607,6 +607,15 @@
     <string name="status_cancel_workflow">Отменить workflow</string>
 
     <!-- Settings -->
+    <string name="settings_section_general">Основные</string>
+    <string name="settings_section_workflow">Сборки и загрузки</string>
+    <string name="settings_section_management">Управление и расширения</string>
+    <string name="settings_section_support">Информация и поддержка</string>
+    <string name="settings_build_options">Параметры сборки</string>
+    <string name="settings_download_options">Загрузки и хранилище</string>
+    <string name="settings_build_summary">Среда сборки и обновление статуса</string>
+    <string name="settings_download_summary">Автозагрузка, папка, зеркала и очистка</string>
+    <string name="settings_security_summary">Проверка подписей, ключи и токены</string>
     <string name="settings_title">Настройки</string>
     <string name="settings_account">Аккаунт</string>
     <string name="settings_build">Сборка</string>
@@ -1301,4 +1310,29 @@
     <string name="settings_kernel_runner_saved">Сохранено в GitHub</string>
     <string name="settings_kernel_runner_saving">Сохранение…</string>
     <string name="settings_kernel_runner_request_failed">Не удалось завершить запрос переменных GitHub. Обновите данные и повторите попытку.</string>
+    <string name="wizard_target">Цель сборки</string>
+    <string name="wizard_version">Версия ядра</string>
+    <string name="wizard_features">Функции ядра</string>
+    <string name="wizard_extras">Проверка и настройка</string>
+    <string name="wizard_back">Назад</string>
+    <string name="wizard_next">Далее</string>
+    <string name="wizard_review">Проверить</string>
+    <string name="wizard_gki">Для устройств с общим ядром</string>
+    <string name="wizard_source">Сборка из репозитория и ветки</string>
+    <string name="wizard_oneplus">Сборка для модели OnePlus или Oplus</string>
+    <string name="wizard_root">Способ root-доступа</string>
+    <string name="wizard_more">Другие функции</string>
+    <string name="wizard_stamp">Версия и время</string>
+    <string name="wizard_defaults">По умолчанию</string>
+    <string name="catalog_title">Выбор модулей</string>
+    <string name="catalog_all">Каталог</string>
+    <string name="catalog_selected">Выбрано %1$d</string>
+    <string name="catalog_empty">Нет выбранных модулей</string>
+    <string name="catalog_manage">Настроить или добавить вручную</string>
+    <string name="catalog_disabled">Отключено · сохранено %1$d</string>
+    <string name="catalog_back">К сборке</string>
+    <string name="catalog_stages">Выбранные этапы</string>
+    <string name="catalog_patch">После патчей</string>
+    <string name="catalog_build">Перед сборкой</string>
+    <string name="catalog_module_set_unavailable">Не удалось загрузить набор модулей. Проверьте репозиторий или удалите выбор.</string>
 </resources>

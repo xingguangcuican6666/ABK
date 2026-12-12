@@ -1,0 +1,135 @@
+package com.abk.kernel.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import com.abk.kernel.data.model.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.core.view.drawToBitmap
+import com.abk.kernel.R
+import com.abk.kernel.ui.blur.BlurScreenScaffold
+import com.abk.kernel.ui.components.AppTopBar
+import com.abk.kernel.ui.theme.AbkTheme
+import com.abk.kernel.viewmodel.MainUiState
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h740dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BuildWizardTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private fun snapshot(name: String) {
+        compose.waitForIdle()
+        val image = compose.runOnIdle { compose.activity.window.decorView.drawToBitmap() }
+        val directory = java.io.File("build/reports/ui-preview").apply { mkdirs() }
+        directory.resolve("$name.png").outputStream().use {
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    private var reviews = 0
+    private fun render(valid: () -> Boolean = { true }) {
+        compose.setContent {
+            var target by remember { mutableStateOf(BUILD_TARGET_GKI) }
+            var config by remember { mutableStateOf(KernelSupport.normalize(KernelBuildConfig())) }
+            val update: (KernelBuildConfig) -> Unit = { config = it }
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                BlurScreenScaffold(MainUiState(blurEnabled = false).blurConfig,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    topBar = { AppTopBar(stringResource(R.string.build_title)) }) { top ->
+                    BuildWizard(Modifier.fillMaxSize().padding(top = top), target == BUILD_TARGET_ONEPLUS,
+                        true, false, { if (valid()) null else "invalid" }, { reviews++ }) { step ->
+                        if (step == 0) {
+                            BuildTargetSelector(target) { target = it }
+                            BuildPlanToolsCard(0, 0, 0, false, buildPlanSummary(KernelBuildConfig(buildTarget = target)),
+                                {}, {}, {}, {}, {}, {})
+                        } else if (target == BUILD_TARGET_GKI) {
+                            when (step) {
+                                1 -> WizardPanel { GkiVersionFields(config, null, update) }
+                                2 -> WizardRoot(config, config.kernelsuVariant, update)
+                                3 -> WizardFeatures(config, update)
+                                4 -> {
+                                    WizardSummary(config)
+                                    WizardDisclosure(stringResource(R.string.build_kernel_options_title),
+                                        stringResource(R.string.build_kernel_options_summary, 0, 0, 0, 0), {})
+                                    BuildModuleEntry(listOf("Build Notes"), true) {}
+                                    WizardDisclosure(stringResource(R.string.catalog_manage)) {}
+                                    WizardStamp(config, update)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun click(id: Int) {
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun gkiStepsAndOptionalFields() {
+        render()
+        listOf("version", "root", "features", "extras").forEach {
+            click(R.string.wizard_next)
+            snapshot("wizard-$it")
+        }
+        click(R.string.wizard_stamp)
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_custom_version_optional)).assertExists()
+        click(R.string.wizard_back)
+        click(R.string.wizard_more)
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.build_enable_ntsync)).assertExists()
+    }
+
+    @Test fun selectVersionFromSheet() {
+        render()
+        click(R.string.wizard_next)
+        click(R.string.build_android_version)
+        compose.onNodeWithText("14").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("14").assertExists()
+        compose.onNodeWithText(KernelSupport.kernelForAndroid("android14")).assertExists()
+    }
+
+    @Test fun targetAndReview() {
+        render()
+        snapshot("wizard")
+        click(R.string.build_target_oneplus)
+        click(R.string.wizard_next)
+        click(R.string.wizard_back)
+        compose.onNodeWithText("1 / 4").assertExists()
+        repeat(3) { click(R.string.wizard_next) }
+        assertEquals(0, reviews)
+        click(R.string.wizard_review)
+        assertEquals(1, reviews)
+    }
+
+    @Test fun invalidSourceBlocksAdvance() {
+        var valid = false
+        render { valid }
+        click(R.string.build_target_custom_source)
+        repeat(3) { click(R.string.wizard_next) }
+        compose.onNodeWithText("2 / 5").assertExists()
+        valid = true
+        repeat(3) { click(R.string.wizard_next) }
+        compose.onNodeWithText("5 / 5").assertExists()
+        click(R.string.wizard_review)
+        assertEquals(1, reviews)
+    }
+}

@@ -10,15 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +27,12 @@ import androidx.compose.ui.unit.dp
 import com.abk.kernel.R
 import com.abk.kernel.data.model.KernelRunnerConfig
 import com.abk.kernel.data.model.KernelRunnerTarget
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppSwitch
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.viewmodel.KernelRunnerSettingsContext
 import com.abk.kernel.viewmodel.KernelRunnerSettingsUiState
 
@@ -43,7 +44,7 @@ internal fun KernelRunnerSettingsDialog(
     onDismiss: () -> Unit
 ) {
     LaunchedEffect(state.context) { onRefresh() }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_kernel_runner_title)) },
         text = {
@@ -65,7 +66,7 @@ internal fun KernelRunnerSettingsDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            AppSpinner(Modifier.size(20.dp), strokeWidth = 2.dp)
                             Text(stringResource(R.string.loading))
                         }
                     }
@@ -84,10 +85,10 @@ internal fun KernelRunnerSettingsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { AppTextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         dismissButton = {
             if (state.context != null) {
-                TextButton(onClick = onRefresh, enabled = !state.busy) {
+                AppTextButton(onClick = onRefresh, enabled = !state.busy) {
                     Text(stringResource(R.string.refresh))
                 }
             }
@@ -136,9 +137,11 @@ private fun KernelRunnerEditor(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = editable)
+            AppSwitch(checked = enabled, onCheckedChange = { enabled = it }, enabled = editable)
         }
         OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             value = labels,
             onValueChange = { labels = it },
             modifier = Modifier.fillMaxWidth(),
@@ -165,7 +168,7 @@ private fun KernelRunnerEditor(
             )
         }
         Spacer(Modifier.height(2.dp))
-        Button(
+        AppButton(
             onClick = { onSave(target, labels.trim(), enabled) },
             enabled = editable && (dirty || !enabled) && !missingLabels,
             modifier = Modifier.align(Alignment.End)

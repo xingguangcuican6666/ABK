@@ -1,6 +1,5 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
+    androidx.compose.material3.ExperimentalMaterial3Api::class
 )
 
 package com.abk.kernel.ui.screens
@@ -18,8 +17,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,24 +53,16 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,46 +71,51 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.abk.kernel.R
-import com.abk.kernel.ui.blur.BlurConfig
-import com.abk.kernel.ui.blur.BlurScreenScaffold
-import com.abk.kernel.ui.blur.blurredCardBackground
-import com.abk.kernel.ui.blur.blurredCardSurfaceColor
-import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
-import com.abk.kernel.ui.components.AppPageBackground
-import com.abk.kernel.ui.components.ExpressiveListItem
-import com.abk.kernel.ui.components.ExpressiveTopBar
-import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.data.model.ArtifactType
 import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
 import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.repository.PreferencesRepository
+import com.abk.kernel.ui.blur.BlurConfig
+import com.abk.kernel.ui.blur.BlurScreenScaffold
+import com.abk.kernel.ui.blur.blurredCardBackground
+import com.abk.kernel.ui.blur.blurredCardSurfaceColor
+import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppCheckbox
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppFilterChip
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppListItem
+import com.abk.kernel.ui.components.AppPageBackground
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.utils.ArtifactVerification
 import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.utils.ForkSigningManager
+import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.utils.SignedBundleManifest
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.zip.ZipFile
 
 private enum class LkmPatchInstallMode {
     SelectFile,
@@ -539,7 +535,7 @@ fun AbkRootPatchScreen(
         val source = manifest.kernelSource
         val feature = manifest.featureStatus
         if (showAnyKernelManifestNotice || showAnyKernelFlashConfirm) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = {
                     showAnyKernelManifestNotice = false
                     showAnyKernelFlashConfirm = false
@@ -612,7 +608,7 @@ fun AbkRootPatchScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    AppTextButton(
                         onClick = {
                             val confirmFlash = showAnyKernelFlashConfirm
                             showAnyKernelManifestNotice = false
@@ -641,10 +637,10 @@ fun AbkRootPatchScreen(
             ),
             containerColor = Color.Transparent,
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.root_patch_title),
                     navigationIcon = {
-                        IconButton(onClick = onBack, enabled = !running) {
+                        AppIconButton(onClick = onBack, enabled = !running) {
                             Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     },
@@ -659,7 +655,7 @@ fun AbkRootPatchScreen(
                     .padding(horizontal = AbkScreenHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-            Spacer(Modifier.height(topBarHeight + 16.dp))
+            Spacer(Modifier.height(topBarHeight))
             PatchGroupCard {
                 PatchModeRow(
                     title = stringResource(R.string.root_patch_select_file),
@@ -725,7 +721,7 @@ fun AbkRootPatchScreen(
             ) {
                 PatchGroupCard {
                     androidx.compose.foundation.layout.Box {
-                        ExpressiveListItem(
+                        AppListItem(
                             title = anyKernelSlotTitle,
                             subtitle = anyKernelSlotDesc,
                             leadingIcon = Icons.Default.Edit,
@@ -754,6 +750,8 @@ fun AbkRootPatchScreen(
                             onClick = { showAnyKernelSlotMenu = true }
                         )
                         DropdownMenu(
+                            shape = MaterialTheme.shapes.medium,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             expanded = showAnyKernelSlotMenu,
                             onDismissRequest = { showAnyKernelSlotMenu = false }
                         ) {
@@ -778,7 +776,7 @@ fun AbkRootPatchScreen(
 
             PatchGroupCard {
                 androidx.compose.foundation.layout.Box {
-                    ExpressiveListItem(
+                    AppListItem(
                         title = stringResource(R.string.root_patch_select_partition),
                         subtitle = stringResource(R.string.root_patch_partition_desc),
                         leadingIcon = Icons.Default.Edit,
@@ -801,6 +799,8 @@ fun AbkRootPatchScreen(
                         onClick = { showPartitionMenu = true }
                     )
                     DropdownMenu(
+                        shape = MaterialTheme.shapes.medium,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         expanded = showPartitionMenu,
                         onDismissRequest = { showPartitionMenu = false }
                     ) {
@@ -819,14 +819,14 @@ fun AbkRootPatchScreen(
             }
 
             PatchGroupCard {
-                ExpressiveListItem(
+                AppListItem(
                     title = stringResource(R.string.root_patch_use_local_lkm),
                     subtitle = localLkmSubtitle,
                     leadingIcon = Icons.Default.FolderOpen,
                     enabled = !running,
                     trailingContent = {
                         if (selectedLocalLkmPath.isNotBlank()) {
-                            IconButton(
+                            AppIconButton(
                                 onClick = {
                                     selectedLocalLkmPath = ""
                                     selectedLocalLkmName = ""
@@ -855,7 +855,7 @@ fun AbkRootPatchScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             RootUtils.ABK_LKM_VARIANTS.forEach { variant ->
-                                FilterChip(
+                                AppFilterChip(
                                     selected = selectedVariant == variant.id,
                                     onClick = {
                                         selectedVariant = variant.id
@@ -892,7 +892,7 @@ fun AbkRootPatchScreen(
             }
 
             PatchGroupCard {
-                ExpressiveListItem(
+                AppListItem(
                     title = stringResource(R.string.root_patch_advanced_options),
                     leadingIcon = Icons.Default.Tune,
                     trailingContent = {
@@ -942,13 +942,13 @@ fun AbkRootPatchScreen(
                 InlineWarning(stringResource(R.string.root_patch_warn_no_ksud))
             }
 
-            Button(
+            AppButton(
                 onClick = ::startNext,
                 enabled = canProceed,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (running) {
-                    CircularProgressIndicator(
+                    AppSpinner(
                         modifier = Modifier.size(17.dp),
                         strokeWidth = 2.dp
                     )
@@ -1023,7 +1023,7 @@ private fun PatchModeRow(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    ExpressiveListItem(
+    AppListItem(
         title = title,
         subtitle = subtitle,
         enabled = enabled,
@@ -1047,12 +1047,12 @@ private fun PatchCheckboxItem(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    ExpressiveListItem(
+    AppListItem(
         title = title,
         subtitle = subtitle,
         enabled = enabled,
         leadingContent = {
-            Checkbox(
+            AppCheckbox(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled
@@ -1112,11 +1112,12 @@ private fun PatchedImageCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onCopy) {
+                AppIconButton(onClick = onCopy) {
                     Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.root_patch_copy_path))
                 }
                 if (canFlash) {
                     AssistChip(
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         onClick = onFlash,
                         label = { Text(stringResource(R.string.root_patch_flash)) },
                         leadingIcon = { Icon(Icons.Default.FlashOn, null, modifier = Modifier.size(16.dp)) }
@@ -1169,6 +1170,7 @@ private fun PatchLogCard(
                 Spacer(Modifier.weight(1f))
                 if (canReboot) {
                     AssistChip(
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         onClick = onReboot,
                         label = { Text(stringResource(R.string.root_patch_reboot)) },
                         leadingIcon = { Icon(Icons.Default.RestartAlt, null, modifier = Modifier.size(16.dp)) }

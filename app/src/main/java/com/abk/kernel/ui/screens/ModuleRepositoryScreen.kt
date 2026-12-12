@@ -1,14 +1,15 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens
 
 import android.content.Context
-import android.os.Environment
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.abk.kernel.data.model.CustomExternalModule
+import com.abk.kernel.data.model.CustomExternalModuleEntryKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,35 +42,23 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import com.abk.kernel.ui.blur.BlurScreenScaffold
-import com.abk.kernel.ui.blur.blurredCardBackground
-import com.abk.kernel.ui.blur.blurredCardSurfaceColor
-import com.abk.kernel.ui.components.AbkInlineLoadingPill
-import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -78,9 +67,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,40 +77,53 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.abk.kernel.R
 import com.abk.kernel.data.model.CustomExternalModuleStage
 import com.abk.kernel.data.model.ExternalModuleMetadata
-import com.abk.kernel.data.model.ModuleCatalogItemKind
 import com.abk.kernel.data.model.ModuleCatalogItem
+import com.abk.kernel.data.model.ModuleCatalogItemKind
 import com.abk.kernel.data.model.ModuleCatalogRepository
 import com.abk.kernel.data.model.RuntimeModuleCatalogItem
 import com.abk.kernel.data.model.RuntimeModuleRepository
 import com.abk.kernel.data.model.downloadFileName
+import com.abk.kernel.ui.blur.BlurScreenScaffold
+import com.abk.kernel.ui.blur.blurredCardBackground
+import com.abk.kernel.ui.blur.blurredCardSurfaceColor
+import com.abk.kernel.ui.components.AbkInlineLoadingPill
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppCheckbox
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppOutlinedButton
 import com.abk.kernel.ui.components.AppPageBackground
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
 import com.abk.kernel.ui.components.childPageScrimExitTransition
+import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
 import com.abk.kernel.ui.components.rememberChildPageBackController
 import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveTopBar
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
-import com.abk.kernel.utils.LocaleHelper
 import com.abk.kernel.utils.DownloadUtils
+import com.abk.kernel.utils.LocaleHelper
 import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.viewmodel.MainViewModel
 import java.io.File
@@ -352,12 +354,12 @@ fun ModuleRepositoryScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = runtimeRepoTitleLabel(context),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled,
                     actions = {
-                        IconButton(onClick = ::openRepositorySettings) {
+                        AppIconButton(onClick = ::openRepositorySettings) {
                             Icon(
                                 Icons.Default.Dns,
                                 contentDescription = runtimeRepoConfigureLabel(context)
@@ -432,10 +434,10 @@ fun ModuleRepositoryScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = runtimeRepoCentralLabel(context),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.module_repo_back))
                                 }
                             },
@@ -459,10 +461,11 @@ fun ModuleRepositoryScreen(
 }
 
 @Composable
-private fun BuildModuleRepositoryScreenContent(
+internal fun BuildModuleRepositoryScreenContent(
     vm: MainViewModel,
     outerPadding: PaddingValues,
-    onRepositoryPageVisibleChange: (Boolean) -> Unit
+    onRepositoryPageVisibleChange: (Boolean) -> Unit,
+    onReturn: (() -> Unit)? = null
 ) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
@@ -477,23 +480,50 @@ private fun BuildModuleRepositoryScreenContent(
         label = "build-module-repository-settings"
     )
     var pendingCatalogModule by remember { mutableStateOf<ModuleCatalogItem?>(null) }
+    var unavailableSelectedModuleSet by remember { mutableStateOf<ModuleCatalogItem?>(null) }
     var selectedCatalogModuleStages by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var pendingModuleSetMetadata by remember { mutableStateOf<ExternalModuleMetadata?>(null) }
     var selectedModuleSetChildren by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var moduleSetStageSelections by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+
+    unavailableSelectedModuleSet?.let { module ->
+        AppDialog(
+            onDismissRequest = { unavailableSelectedModuleSet = null },
+            icon = { Icon(Icons.Default.Error, null) },
+            title = { Text(module.buildDisplayName()) },
+            text = { Text(stringResource(R.string.catalog_module_set_unavailable)) },
+            confirmButton = {
+                AppButton(onClick = {
+                    vm.removeModuleSetSelection(module.repoUrl)
+                    unavailableSelectedModuleSet = null
+                }) {
+                    Text(stringResource(R.string.build_remove_module))
+                }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { unavailableSelectedModuleSet = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
     val mergedModulesState by produceState(
         initialValue = ModuleListComputation<BuildPageMergedCatalogModule>(
             loading = state.buildModuleRepositories.isNotEmpty()
         ),
-        key1 = state.buildModuleRepositories
+        key1 = state.buildModuleRepositories,
+        key2 = state.buildConfig.customExternalModules
     ) {
         if (state.buildModuleRepositories.isEmpty()) {
-            value = ModuleListComputation(items = emptyList(), loading = false)
+            value = ModuleListComputation(
+                items = mergeBuildPageCatalogModules(emptyList(), state.buildConfig.customExternalModules),
+                loading = false
+            )
             return@produceState
         }
         value = ModuleListComputation(loading = true)
         val merged = withContext(Dispatchers.Default) {
-            mergeBuildPageCatalogModules(state.buildModuleRepositories)
+            mergeBuildPageCatalogModules(state.buildModuleRepositories, state.buildConfig.customExternalModules)
         }
         value = ModuleListComputation(items = merged, loading = false)
     }
@@ -520,11 +550,16 @@ private fun BuildModuleRepositoryScreenContent(
         value = ModuleListComputation(items = filtered, loading = false)
     }
     val filteredModules = filteredModulesState.items
-    val listComputing = mergedModulesState.loading
-    val selectedModules = remember(state.buildConfig.customExternalModules) {
-        state.buildConfig.customExternalModules
-            .map { it.url.trim().lowercase() to CustomExternalModuleStage.normalize(it.stage) }
-            .toSet()
+    val listComputing = mergedModulesState.loading || filteredModulesState.loading
+    var selectedOnly by rememberSaveable { mutableStateOf(false) }
+    val selections = remember(state.buildConfig.customExternalModules) {
+        catalogSelections(state.buildConfig.customExternalModules)
+    }
+    val selectedCount = remember(mergedModules, selections) {
+        mergedModules.count { it.module.selectionKey() in selections }
+    }
+    val visibleModules = remember(filteredModules, selections, selectedOnly) {
+        if (selectedOnly) filteredModules.filter { it.module.selectionKey() in selections } else filteredModules
     }
 
     fun closeRepositorySettings() {
@@ -553,12 +588,13 @@ private fun BuildModuleRepositoryScreenContent(
     }
 
     pendingCatalogModule?.let { module ->
+        val editing = module.selectionKey() in selections
         if (module.kind == ModuleCatalogItemKind.MODULE_SET) {
             val metadata = pendingModuleSetMetadata
             if (metadata != null) {
                 val children = metadata.children
                 val addToBuildLabel = stringResource(R.string.module_repo_add_to_build)
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = {
                         pendingCatalogModule = null
                         pendingModuleSetMetadata = null
@@ -586,7 +622,7 @@ private fun BuildModuleRepositoryScreenContent(
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Checkbox(
+                                    AppCheckbox(
                                         checked = child.id in selectedModuleSetChildren,
                                         onCheckedChange = { checked ->
                                             selectedModuleSetChildren = if (checked) {
@@ -618,7 +654,7 @@ private fun BuildModuleRepositoryScreenContent(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        Checkbox(
+                                                        AppCheckbox(
                                                             checked = stage in selectedStages,
                                                             onCheckedChange = { checked ->
                                                                 val updatedStages = if (checked) {
@@ -631,7 +667,7 @@ private fun BuildModuleRepositoryScreenContent(
                                                         )
                                                         Text(
                                                             text = buildString {
-                                                                append(stage)
+                                                                append(catalogStageName(stage))
                                                                 if (stage in child.recommendedStages) {
                                                                     append(stringResource(R.string.module_repo_recommended))
                                                                 }
@@ -648,7 +684,7 @@ private fun BuildModuleRepositoryScreenContent(
                         }
                     },
                     confirmButton = {
-                        Button(
+                        AppButton(
                             onClick = {
                                 val selections = children
                                     .filter { it.id in selectedModuleSetChildren }
@@ -686,11 +722,18 @@ private fun BuildModuleRepositoryScreenContent(
                                     selectedStages.any { stage -> stage in child.supportedStages }
                                 }
                         ) {
-                            Text(stringResource(R.string.module_repo_add_selected))
+                            Text(stringResource(if (editing) R.string.save else R.string.module_repo_add_selected))
                         }
                     },
                     dismissButton = {
-                        TextButton(
+                        if (editing) {
+                            AppTextButton(onClick = {
+                                vm.removeModuleSetSelection(module.repoUrl)
+                                pendingCatalogModule = null
+                                pendingModuleSetMetadata = null
+                            }) { Text(stringResource(R.string.build_remove_module)) }
+                        }
+                        AppTextButton(
                             onClick = {
                                 pendingCatalogModule = null
                                 pendingModuleSetMetadata = null
@@ -707,11 +750,10 @@ private fun BuildModuleRepositoryScreenContent(
         }
         val supportedStages = module.buildNormalizedSupportedStages()
         val recommendedStages = module.buildNormalizedRecommendedStages().toSet()
-        val addedStages = module.addedStages(selectedModules).toSet()
         val selectedStages = supportedStages.filter {
-            it in selectedCatalogModuleStages && it !in addedStages
+            it in selectedCatalogModuleStages
         }
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 pendingCatalogModule = null
                 selectedCatalogModuleStages = emptyList()
@@ -737,15 +779,13 @@ private fun BuildModuleRepositoryScreenContent(
                         )
                     }
                     supportedStages.forEach { stage ->
-                        val alreadyAdded = stage in addedStages
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
-                                checked = alreadyAdded || stage in selectedCatalogModuleStages,
-                                enabled = !alreadyAdded,
+                            AppCheckbox(
+                                checked = stage in selectedCatalogModuleStages,
                                 onCheckedChange = { checked ->
                                     selectedCatalogModuleStages = if (checked) {
                                         (selectedCatalogModuleStages + stage).distinct()
@@ -756,9 +796,8 @@ private fun BuildModuleRepositoryScreenContent(
                             )
                             Text(
                                 text = buildString {
-                                    append(stage)
+                                    append(catalogStageName(stage))
                                     if (stage in recommendedStages) append(stringResource(R.string.module_repo_recommended))
-                                    if (alreadyAdded) append(stringResource(R.string.module_repo_added_suffix))
                                 },
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -767,42 +806,34 @@ private fun BuildModuleRepositoryScreenContent(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
-                        if (vm.addCustomExternalModulesFromUrl(module.repoUrl, selectedStages)) {
-                            pendingCatalogModule = null
-                            selectedCatalogModuleStages = emptyList()
-                            Toast.makeText(context, context.getString(R.string.module_repo_added_to_build), Toast.LENGTH_SHORT).show()
+                        if (editing) {
+                            vm.setCustomExternalModuleStages(module.repoUrl, selectedStages, enable = true)
+                        } else if (!vm.addCustomExternalModulesFromUrl(module.repoUrl, selectedStages)) {
+                            return@AppButton
                         }
+                        pendingCatalogModule = null
+                        selectedCatalogModuleStages = emptyList()
                     },
                     enabled = selectedStages.isNotEmpty()
                 ) {
-                    Text(stringResource(R.string.module_repo_add_selected))
+                    Text(stringResource(if (editing) R.string.save else R.string.module_repo_add_selected))
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = {
-                            val remainingStages = supportedStages.filterNot { it in addedStages }
-                            if (vm.addCustomExternalModulesFromUrl(module.repoUrl, remainingStages)) {
-                                pendingCatalogModule = null
-                                selectedCatalogModuleStages = emptyList()
-                                Toast.makeText(context, context.getString(R.string.module_repo_added_to_build), Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        enabled = supportedStages.any { it !in addedStages }
-                    ) {
-                        Text(stringResource(R.string.module_repo_all_stages))
-                    }
-                    TextButton(
-                        onClick = {
+                Row {
+                    if (editing) {
+                        AppTextButton(onClick = {
+                            vm.setCustomExternalModuleStages(module.repoUrl, emptyList())
                             pendingCatalogModule = null
-                            selectedCatalogModuleStages = emptyList()
+                        }) { Text(stringResource(R.string.build_remove_module)) }
+                    } else if (supportedStages.size > 1) {
+                        AppTextButton(onClick = { selectedCatalogModuleStages = supportedStages }) {
+                            Text(stringResource(R.string.module_repo_all_stages))
                         }
-                    ) {
-                        Text(stringResource(R.string.cancel))
                     }
+                    AppTextButton(onClick = { pendingCatalogModule = null }) { Text(stringResource(R.string.cancel)) }
                 }
             }
         )
@@ -820,57 +851,84 @@ private fun BuildModuleRepositoryScreenContent(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
-                    title = buildRepoTitleLabel(context),
+                AppTopBar(
+                    title = if (onReturn == null) buildRepoTitleLabel(context) else stringResource(R.string.catalog_title),
+                    navigationIcon = onReturn?.let { back ->
+                        @Composable {
+                            AppIconButton(onClick = back) {
+                                Icon(Icons.Default.ArrowBack, stringResource(R.string.build_back_to_config))
+                            }
+                        }
+                    },
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled,
                     actions = {
-                        IconButton(onClick = ::openRepositorySettings) {
+                        AppIconButton(onClick = ::openRepositorySettings) {
                             Icon(Icons.Default.Dns, contentDescription = buildRepoManageLabel(context))
                         }
                     }
                 )
             }
         ) { topBarHeight ->
-            BuildModuleRepositoryListContent(
-                topBarHeight = topBarHeight,
-                modules = filteredModules,
-                totalModules = mergedModules.size,
-                computing = listComputing,
-                repositories = state.buildModuleRepositories,
-                refreshing = state.refreshingBuildModuleRepositoryIds.isNotEmpty(),
-                selectedModules = selectedModules,
-                searchQuery = searchQuery,
-                onSearchQueryChange = { searchQuery = it },
-                onOpenRepositorySettings = ::openRepositorySettings,
-                onAddModule = { module ->
-                    if (module.kind == ModuleCatalogItemKind.MODULE_SET) {
-                        coroutineScope.launch {
-                            val metadata = vm.checkCustomExternalModuleMetadata(module.repoUrl)
-                            if (metadata != null) {
-                                pendingCatalogModule = module
-                                pendingModuleSetMetadata = metadata
-                                selectedModuleSetChildren = metadata.children.map { it.id }
-                                moduleSetStageSelections = metadata.children.associate { child ->
-                                    child.id to child.recommendedStages
-                                        .filter { stage -> stage in child.supportedStages }
-                                        .ifEmpty { listOf(child.defaultStage) }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    BuildModuleRepositoryListContent(
+                        topBarHeight = topBarHeight,
+                        modules = visibleModules,
+                        totalModules = mergedModules.size,
+                        computing = listComputing,
+                        repositories = state.buildModuleRepositories,
+                        refreshing = state.refreshingBuildModuleRepositoryIds.isNotEmpty() || state.validatingCustomExternalModule,
+                        selections = selections,
+                        selectedCount = selectedCount,
+                        selectedOnly = selectedOnly,
+                        onFilter = { selectedOnly = it },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        onOpenRepositorySettings = ::openRepositorySettings,
+                        onAddModule = choose@{ module ->
+                            if (state.validatingCustomExternalModule) return@choose
+                            if (module.kind == ModuleCatalogItemKind.MODULE_SET) {
+                                coroutineScope.launch {
+                                    val metadata = vm.checkCustomExternalModuleMetadata(module.repoUrl)
+                                    if (metadata == null || metadata.kind != ModuleCatalogItemKind.MODULE_SET || metadata.children.isEmpty()) {
+                                        if (selections[module.selectionKey()].orEmpty().isNotEmpty()) {
+                                            unavailableSelectedModuleSet = module
+                                        } else {
+                                            val message = vm.uiState.value.customExternalModuleError
+                                                ?: context.getString(R.string.catalog_module_set_unavailable)
+                                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                        }
+                                    } else {
+                                        pendingCatalogModule = module
+                                        pendingModuleSetMetadata = metadata
+                                        val saved = selections[module.selectionKey()].orEmpty().groupBy { it.childId }
+                                        selectedModuleSetChildren = metadata.children.map { it.id }.filter { saved.isEmpty() || it in saved }
+                                        moduleSetStageSelections = metadata.children.associate { child ->
+                                            child.id to (saved[child.id]?.map { it.stage } ?: child.recommendedStages)
+                                                .filter { stage -> stage in child.supportedStages }
+                                                .ifEmpty { listOf(child.defaultStage) }
+                                        }
+                                    }
                                 }
+                            } else {
+                                pendingCatalogModule = module
+                                selectedCatalogModuleStages = selections[module.selectionKey()].orEmpty().map { it.stage }.distinct().ifEmpty { module.buildNormalizedRecommendedStages() }
                             }
-                        }
-                    } else {
-                        pendingCatalogModule = module
-                        selectedCatalogModuleStages = module.initialStageSelection(selectedModules)
-                    }
-                },
-                onOpenModule = { module ->
-                    val url = module.homepage.ifBlank { module.repoUrl }
-                    runCatching { uriHandler.openUri(url) }
-                        .onFailure { Toast.makeText(context, context.getString(R.string.module_repo_open_failed), Toast.LENGTH_SHORT).show() }
-                },
-                scrollBehavior = scrollBehavior,
-                bottomPadding = outerPadding.calculateBottomPadding()
-            )
+                        },
+                        onOpenModule = { module ->
+                            val url = module.homepage.ifBlank { module.repoUrl }
+                            runCatching { uriHandler.openUri(url) }
+                                .onFailure { Toast.makeText(context, context.getString(R.string.module_repo_open_failed), Toast.LENGTH_SHORT).show() }
+                        },
+                        scrollBehavior = scrollBehavior,
+                        bottomPadding = outerPadding.calculateBottomPadding()
+                    )
+                }
+                if (onReturn != null) {
+                    CatalogReturnButton(onReturn)
+                }
+            }
         }
 
         repositoryPageTransition.AnimatedVisibility(
@@ -905,10 +963,10 @@ private fun BuildModuleRepositoryScreenContent(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = buildRepoCentralLabel(context),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.module_repo_back))
                                 }
                             },
@@ -954,7 +1012,7 @@ private fun RuntimeModuleRepositoryListContent(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = topBarHeight + 16.dp, bottom = bottomPadding + 24.dp)
+        contentPadding = PaddingValues(top = topBarHeight + 10.dp, bottom = bottomPadding + 24.dp)
     ) {
         item(key = "search") {
             CompactModuleSearchField(
@@ -1041,7 +1099,7 @@ private fun RuntimeModuleRepositoryEmptyState(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
-        TextButton(onClick = onOpenRepositorySettings) {
+        AppTextButton(onClick = onOpenRepositorySettings) {
             Icon(Icons.Default.Dns, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(runtimeRepoManageLabel(LocalContext.current))
@@ -1297,13 +1355,15 @@ private fun RuntimeModuleRepositorySettingsPage(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        ExpressiveSectionCard(
+        Spacer(Modifier.height(topBarHeight))
+        AppSectionCard(
             title = runtimeRepoCentralLabel(LocalContext.current),
             subtitle = runtimeRepoCentralDescLabel(LocalContext.current),
             icon = Icons.Default.Dns
         ) {
             OutlinedTextField(
+                colors = appFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 value = repositoryUrl,
                 onValueChange = { repositoryUrl = it },
                 label = { Text(runtimeRepoUrlLabel(LocalContext.current)) },
@@ -1312,7 +1372,7 @@ private fun RuntimeModuleRepositorySettingsPage(
                 singleLine = true
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                AppButton(
                     onClick = {
                         onAddRepository(repositoryUrl)
                         repositoryUrl = ""
@@ -1326,7 +1386,7 @@ private fun RuntimeModuleRepositorySettingsPage(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.add))
                 }
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = {
                         refreshAllPresentation.beginRefresh()
                         onRefreshAll()
@@ -1344,7 +1404,7 @@ private fun RuntimeModuleRepositorySettingsPage(
         }
 
         if (repositories.isEmpty()) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = runtimeRepoEmptyTitleLabel(LocalContext.current),
                 subtitle = runtimeRepoEmptyDescLabel(LocalContext.current),
                 icon = Icons.Default.Extension
@@ -1384,7 +1444,7 @@ private fun RuntimeModuleRepositoryCard(
     onDelete: () -> Unit
 ) {
     val refreshPresentation = rememberAbkInteractiveRefreshPresentation(loading = refreshing)
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = repository.name.ifBlank { repository.url },
         subtitle = repository.url,
         icon = Icons.Default.Dns
@@ -1401,13 +1461,13 @@ private fun RuntimeModuleRepositoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ExpressiveStatusChip(
+                        AppStatusChip(
                             label = stringResource(R.string.module_repo_module_count, repository.modules.size),
                             icon = Icons.Default.Extension,
                             color = MaterialTheme.colorScheme.primary
                         )
                         if (repository.skippedCount > 0) {
-                            ExpressiveStatusChip(
+                            AppStatusChip(
                                 label = stringResource(R.string.module_repo_skipped_count, repository.skippedCount),
                                 icon = Icons.Default.Link,
                                 color = MaterialTheme.colorScheme.error
@@ -1430,7 +1490,7 @@ private fun RuntimeModuleRepositoryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = {
                                 refreshPresentation.beginRefresh()
                                 onRefresh()
@@ -1444,7 +1504,7 @@ private fun RuntimeModuleRepositoryCard(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.refresh))
                         }
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onDelete,
                             modifier = Modifier
                                 .weight(1f)
@@ -1468,7 +1528,7 @@ private fun RuntimeRepositoryInstallConfirmDialog(
     onConfirm: () -> Unit
 ) {
     val context = LocalContext.current
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.UploadFile, null) },
         title = { Text(runtimeRepoConfirmInstallTitle(context)) },
@@ -1517,14 +1577,14 @@ private fun RuntimeRepositoryInstallConfirmDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Icon(Icons.Default.UploadFile, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(context.getString(R.string.runtime_install_module))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -1552,11 +1612,11 @@ private fun RuntimeRepositoryInstallDialog(
         terminalScroll.animateScrollTo(terminalScroll.maxValue)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!running) onClose() },
         icon = {
             when {
-                running -> LoadingIndicator(modifier = Modifier.size(24.dp))
+                running -> AppSpinner(modifier = Modifier.size(24.dp))
                 success == true -> Icon(Icons.Default.CheckCircle, null, tint = colorScheme.primary)
                 success == false -> Icon(Icons.Default.Error, null, tint = colorScheme.error)
                 else -> Icon(Icons.Default.UploadFile, null)
@@ -1601,16 +1661,16 @@ private fun RuntimeRepositoryInstallDialog(
         },
         confirmButton = {
             if (running) {
-                TextButton(onClick = {}, enabled = false) {
+                AppTextButton(onClick = {}, enabled = false) {
                     Text(stringResource(R.string.runtime_running))
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onClose) {
+                    AppTextButton(onClick = onClose) {
                         Text(stringResource(R.string.close))
                     }
                     if (success == true) {
-                        Button(
+                        AppButton(
                             onClick = onReboot,
                             colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error)
                         ) {
@@ -1693,17 +1753,20 @@ private fun String.repoName(): String =
         .substringAfterLast('/')
         .ifBlank { trim().trimEnd('/').substringAfterLast('/') }
 
-private data class BuildPageMergedCatalogModule(
+internal data class BuildPageMergedCatalogModule(
     val module: ModuleCatalogItem,
     val sources: List<String>
 )
 
-private fun mergeBuildPageCatalogModules(repositories: List<ModuleCatalogRepository>): List<BuildPageMergedCatalogModule> =
-    repositories
+internal fun mergeBuildPageCatalogModules(
+    repositories: List<ModuleCatalogRepository>,
+    savedEntries: List<CustomExternalModule> = emptyList()
+): List<BuildPageMergedCatalogModule> {
+    val catalogModules = repositories
         .flatMap { repository ->
             repository.modules.map { module -> repository.name.ifBlank { repository.url } to module }
         }
-        .groupBy { (_, module) -> module.repoUrl.trim().lowercase() }
+        .groupBy { (_, module) -> module.selectionKey() }
         .values
         .map { entries ->
             BuildPageMergedCatalogModule(
@@ -1711,7 +1774,48 @@ private fun mergeBuildPageCatalogModules(repositories: List<ModuleCatalogReposit
                 sources = entries.map { it.first }.distinct()
             )
         }
+
+    val catalogKeys = catalogModules.mapTo(mutableSetOf()) { it.module.selectionKey() }
+    val savedModules = catalogSelections(savedEntries).mapNotNull { (key, entries) ->
+        if (key in catalogKeys || entries.isEmpty()) {
+            null
+        } else {
+            val first = entries.first()
+            val stages = entries
+                .map { CustomExternalModuleStage.normalize(it.stage) }
+                .distinct()
+                .ifEmpty { listOf(CustomExternalModuleStage.AFTER_PATCH) }
+            val isModuleSet = key.second
+            val moduleUrl = if (isModuleSet) {
+                first.groupRepoUrl.ifBlank { first.url }.trim()
+            } else {
+                first.url.trim()
+            }
+            val name = if (isModuleSet) first.groupName else moduleUrl
+                .trim()
+                .trimEnd('/')
+                .removeSuffix(".git")
+                .substringAfterLast('/')
+            BuildPageMergedCatalogModule(
+                module = ModuleCatalogItem(
+                    name = name,
+                    description = if (isModuleSet) first.groupDescription else "",
+                    kind = if (isModuleSet) ModuleCatalogItemKind.MODULE_SET else ModuleCatalogItemKind.MODULE,
+                    moduleSetId = if (isModuleSet) first.groupId else "",
+                    repoUrl = moduleUrl,
+                    defaultStage = stages.first(),
+                    supportedStages = stages,
+                    recommendedStages = stages
+                ),
+                sources = emptyList()
+            )
+        }
+    }
+
+    return (catalogModules + savedModules)
+        .distinctBy { it.module.selectionKey() }
         .sortedBy { it.module.buildDisplayName().lowercase() }
+}
 
 private fun BuildPageMergedCatalogModule.matchesQuery(query: String): Boolean {
     val cleanQuery = query.trim()
@@ -1736,7 +1840,10 @@ private fun BuildModuleRepositoryListContent(
     computing: Boolean,
     repositories: List<ModuleCatalogRepository>,
     refreshing: Boolean,
-    selectedModules: Set<Pair<String, String>>,
+    selections: Map<Pair<String, Boolean>, List<CustomExternalModule>>,
+    selectedCount: Int,
+    selectedOnly: Boolean,
+    onFilter: (Boolean) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onOpenRepositorySettings: () -> Unit,
@@ -1753,13 +1860,10 @@ private fun BuildModuleRepositoryListContent(
             .nestedScroll(scrollBehavior.nestedScrollConnection)
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = topBarHeight + 16.dp, bottom = bottomPadding + 24.dp)
+        contentPadding = PaddingValues(top = topBarHeight + 10.dp, bottom = bottomPadding + 24.dp)
     ) {
         item(key = "search") {
-            CompactModuleSearchField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange
-            )
+            CatalogFilters(searchQuery, onSearchQueryChange, selectedCount, selectedOnly, onFilter)
         }
 
         if (refreshing && !showInitialLoading) {
@@ -1792,6 +1896,7 @@ private fun BuildModuleRepositoryListContent(
                     )
                     Text(
                         text = when {
+                            selectedOnly && selectedCount == 0 -> stringResource(R.string.catalog_empty)
                             searchQuery.isNotBlank() -> context.getString(R.string.module_repo_no_matching)
                             repositories.isEmpty() -> buildRepoEmptyTitleLabel(context)
                             totalModules == 0 -> context.getString(R.string.module_repo_refresh_hint)
@@ -1800,7 +1905,7 @@ private fun BuildModuleRepositoryListContent(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    TextButton(onClick = onOpenRepositorySettings) {
+                    AppTextButton(onClick = onOpenRepositorySettings) {
                         Icon(Icons.Default.Dns, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(buildRepoManageLabel(context))
@@ -1811,129 +1916,13 @@ private fun BuildModuleRepositoryListContent(
             items(
                 items = modules,
                 key = { merged ->
-                    merged.module.repoUrl.trim().lowercase()
+                    val (repositoryUrl, isModuleSet) = merged.module.selectionKey()
+                    "$repositoryUrl::${if (isModuleSet) ModuleCatalogItemKind.MODULE_SET else ModuleCatalogItemKind.MODULE}"
                 }
             ) { merged ->
                 val module = merged.module
-                val supportedStages = module.buildNormalizedSupportedStages()
-                val allStagesAdded = supportedStages.all { stage ->
-                    module.repoUrl.trim().lowercase() to stage in selectedModules
-                }
-                val shape = RoundedCornerShape(8.dp)
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .blurredCardBackground(shape),
-                    shape = shape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = blurredCardSurfaceColor(MaterialTheme.colorScheme.surfaceContainer)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = module.buildDisplayName(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val meta = module.buildMetaLine()
-                                if (meta.isNotBlank()) {
-                                    Text(
-                                        text = meta,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                            if (merged.sources.size > 1) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Source,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = merged.sources.size.toString(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        if (module.description.isNotBlank()) {
-                            Text(
-                                text = module.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            ModuleTagChip(label = module.repoUrl.repoName(), maxWidth = 170.dp)
-                            module.buildNormalizedSupportedStages().take(2).forEach { stage ->
-                                ModuleTagChip(label = stage, secondary = true)
-                            }
-                            if (allStagesAdded) {
-                                ModuleTagChip(label = context.getString(R.string.module_repo_joined), secondary = true)
-                            }
-                            if (merged.sources.size > 1) {
-                                ModuleTagChip(
-                                    label = context.getString(R.string.module_repo_source_count, merged.sources.size),
-                                    secondary = true
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CompactModuleActionButton(
-                                icon = Icons.Default.OpenInBrowser,
-                                contentDescription = context.getString(R.string.module_repo_open_repo),
-                                onClick = { onOpenModule(module) }
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            CompactModuleActionButton(
-                                icon = if (allStagesAdded) Icons.Default.CheckCircle else Icons.Default.Add,
-                                contentDescription = if (allStagesAdded) {
-                                    context.getString(R.string.module_repo_joined)
-                                } else {
-                                    context.getString(R.string.module_repo_add_to_build)
-                                },
-                                enabled = !allStagesAdded,
-                                onClick = { onAddModule(module) }
-                            )
-                        }
-                    }
-                }
+                CatalogChoice(module, merged.sources, selections[module.selectionKey()].orEmpty(),
+                    onChoose = { onAddModule(module) }, onOpen = { onOpenModule(module) })
             }
         }
     }
@@ -1961,13 +1950,15 @@ private fun BuildModuleRepositorySettingsPage(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        ExpressiveSectionCard(
+        Spacer(Modifier.height(topBarHeight))
+        AppSectionCard(
             title = buildRepoCentralLabel(context),
             subtitle = buildRepoCentralDescLabel(context),
             icon = Icons.Default.Dns
         ) {
             OutlinedTextField(
+                colors = appFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 value = repositoryUrl,
                 onValueChange = { repositoryUrl = it },
                 label = { Text(buildRepoUrlLabel(context)) },
@@ -1976,7 +1967,7 @@ private fun BuildModuleRepositorySettingsPage(
                 singleLine = true
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                AppButton(
                     onClick = {
                         onAddRepository(repositoryUrl)
                         repositoryUrl = ""
@@ -1988,7 +1979,7 @@ private fun BuildModuleRepositorySettingsPage(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.add))
                 }
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = {
                         refreshAllPresentation.beginRefresh()
                         onRefreshAll()
@@ -2004,7 +1995,7 @@ private fun BuildModuleRepositorySettingsPage(
         }
 
         if (repositories.isEmpty()) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = buildRepoEmptyTitleLabel(context),
                 subtitle = buildRepoEmptyDescLabel(context),
                 icon = Icons.Default.LibraryBooks
@@ -2044,7 +2035,7 @@ private fun BuildModuleCatalogRepositoryCard(
     onDelete: () -> Unit
 ) {
     val refreshPresentation = rememberAbkInteractiveRefreshPresentation(loading = refreshing)
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = repository.name.ifBlank { repository.url },
         subtitle = repository.url,
         icon = Icons.Default.Dns
@@ -2061,13 +2052,13 @@ private fun BuildModuleCatalogRepositoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ExpressiveStatusChip(
+                        AppStatusChip(
                             label = stringResource(R.string.module_repo_module_count, repository.modules.size),
                             icon = Icons.Default.Extension,
                             color = MaterialTheme.colorScheme.primary
                         )
                         if (repository.skippedCount > 0) {
-                            ExpressiveStatusChip(
+                            AppStatusChip(
                                 label = stringResource(R.string.module_repo_skipped_count, repository.skippedCount),
                                 icon = Icons.Default.Link,
                                 color = MaterialTheme.colorScheme.error
@@ -2090,7 +2081,7 @@ private fun BuildModuleCatalogRepositoryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = {
                                 refreshPresentation.beginRefresh()
                                 onRefresh()
@@ -2102,7 +2093,7 @@ private fun BuildModuleCatalogRepositoryCard(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.refresh))
                         }
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onDelete,
                             modifier = Modifier.weight(1f).height(42.dp)
                         ) {
@@ -2120,13 +2111,6 @@ private fun BuildModuleCatalogRepositoryCard(
 private fun ModuleCatalogItem.buildDisplayName(): String =
     name.ifBlank { repoUrl.trim().trimEnd('/').substringAfterLast('/').removeSuffix(".git") }
 
-@Composable
-private fun ModuleCatalogItem.buildMetaLine(): String =
-    listOfNotNull(
-        version.takeIf { it.isNotBlank() }?.let { stringResource(R.string.module_repo_version, it) },
-        author.takeIf { it.isNotBlank() }?.let { stringResource(R.string.runtime_module_author, it) }
-    ).joinToString("\n")
-
 private fun ModuleCatalogItem.buildNormalizedSupportedStages(): List<String> =
     supportedStages
         .map { CustomExternalModuleStage.normalize(it) }
@@ -2143,24 +2127,6 @@ private fun ModuleCatalogItem.buildNormalizedRecommendedStages(): List<String> {
         .distinct()
         .filter { it in supportedStages }
         .ifEmpty { listOf(normalizedDefaultStage) }
-}
-
-private fun ModuleCatalogItem.addedStages(selectedModules: Set<Pair<String, String>>): List<String> {
-    val moduleUrl = repoUrl.trim().lowercase()
-    return buildNormalizedSupportedStages().filter { stage -> moduleUrl to stage in selectedModules }
-}
-
-private fun ModuleCatalogItem.initialStageSelection(selectedModules: Set<Pair<String, String>>): List<String> {
-    val moduleUrl = repoUrl.trim().lowercase()
-    val remainingRecommendedStages = buildNormalizedRecommendedStages().filterNot { stage ->
-        moduleUrl to stage in selectedModules
-    }
-    val remainingSupportedStages = buildNormalizedSupportedStages().filterNot { stage ->
-        moduleUrl to stage in selectedModules
-    }
-    return remainingRecommendedStages
-        .ifEmpty { remainingSupportedStages.take(1) }
-        .ifEmpty { buildNormalizedRecommendedStages() }
 }
 
 private fun buildRepoTitleLabel(context: Context): String =
@@ -2309,3 +2275,89 @@ private fun runtimeRepoConfirmInstallTitle(context: Context): String =
         LocaleHelper.LANG_RU -> "Подтвердить скачивание и установку"
         else -> "Confirm download and install"
     }
+
+internal fun ModuleCatalogItem.selectionKey() =
+    repoUrl.trim().lowercase() to (kind == ModuleCatalogItemKind.MODULE_SET)
+
+internal fun catalogSelections(entries: List<CustomExternalModule>) =
+    entries.map { it.copy(stage = CustomExternalModuleStage.normalize(it.stage)) }.groupBy { entry ->
+        val group = CustomExternalModuleEntryKind.normalize(entry.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD
+        val source = if (group) entry.groupRepoUrl.ifBlank { entry.url } else entry.url
+        source.trim().lowercase() to group
+    }
+
+@Composable
+internal fun CatalogFilters(query: String, onQuery: (String) -> Unit, count: Int, selectedOnly: Boolean,
+    onFilter: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CompactModuleSearchField(query, onQuery)
+        dev.abk.ui.AbkTabs(
+            items = listOf(stringResource(R.string.catalog_all), stringResource(R.string.catalog_selected, count)),
+            selected = if (selectedOnly) 1 else 0,
+            onSelect = { onFilter(it == 1) }
+        )
+    }
+}
+
+@Composable
+internal fun CatalogChoice(module: ModuleCatalogItem, sources: List<String>, saved: List<CustomExternalModule>,
+    onChoose: () -> Unit, onOpen: () -> Unit) {
+    val selected = saved.isNotEmpty()
+    val colors = MaterialTheme.colorScheme
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (selected) colors.primary else colors.onSurfaceVariant, label = "selection")
+    val shape = RoundedCornerShape(20.dp)
+    Card(Modifier.fillMaxWidth().blurredCardBackground(shape),
+        shape = shape, elevation = CardDefaults.cardElevation(0.dp),
+        border = if (selected) BorderStroke(1.dp, tint.copy(alpha = .65f)) else null,
+        colors = CardDefaults.cardColors(containerColor = blurredCardSurfaceColor(colors.surfaceContainer))) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { this.selected = selected }
+            .clickable(onClickLabel = stringResource(R.string.module_repo_select_stage),
+            onClick = onChoose).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(module.buildDisplayName(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Icon(if (selected) Icons.Default.CheckCircle else Icons.Default.Add,
+                    stringResource(if (selected) R.string.module_repo_joined else R.string.module_repo_add_to_build),
+                    Modifier.size(22.dp), tint = tint)
+            }
+            if (module.description.isNotBlank()) {
+                Text(module.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val meta = listOf(module.version, module.author.ifBlank { module.repoUrl.repoName() },
+                        sources.joinToString(" / ")).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (selected) {
+                        Text(stringResource(R.string.catalog_stages) + " · " + saved.map { it.stage }.distinct().map { catalogStageName(it) }.joinToString(" / "),
+                            style = MaterialTheme.typography.labelMedium, color = tint)
+                    }
+                }
+                AppIconButton(onClick = onOpen) {
+                    Icon(Icons.Default.OpenInBrowser, stringResource(R.string.module_repo_open_repo),
+                        Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogReturnButton(onReturn: () -> Unit) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = AbkScreenHorizontalPadding, vertical = 10.dp)) {
+        AppButton(onClick = onReturn, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            Text(stringResource(R.string.catalog_back))
+        }
+    }
+}
+
+@Composable
+internal fun catalogStageName(stage: String): String = when (stage) {
+    CustomExternalModuleStage.AFTER_PATCH -> stringResource(R.string.catalog_patch)
+    CustomExternalModuleStage.BEFORE_BUILD -> stringResource(R.string.catalog_build)
+    else -> stage
+}

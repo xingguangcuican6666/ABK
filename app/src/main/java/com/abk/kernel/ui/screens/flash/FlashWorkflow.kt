@@ -1,37 +1,27 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens.flash
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,77 +35,35 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.InstallMobile
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RunCircle
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -130,92 +78,63 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import coil.compose.AsyncImage
 import com.abk.kernel.R
-import com.abk.kernel.data.model.ActiveDownloadTask
 import com.abk.kernel.data.model.ArtifactCategory
-import com.abk.kernel.data.model.ArtifactType
 import com.abk.kernel.data.model.BuildArtifact
 import com.abk.kernel.data.model.BuildParameterSummary
 import com.abk.kernel.data.model.BuildProgress
-import com.abk.kernel.utils.BuildProgressUtils
-import com.abk.kernel.data.model.BuildQueueItemStatus
-import com.abk.kernel.data.model.BuildStatus
 import com.abk.kernel.data.model.DownloadedArtifact
-import com.abk.kernel.data.model.KernelBuildConfig
-import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.PREBUILT_GKI_RUN_ID
-import com.abk.kernel.data.model.PrebuiltGkiAsset
-import com.abk.kernel.data.model.PrebuiltGkiRelease
 import com.abk.kernel.data.model.WorkflowJob
 import com.abk.kernel.data.model.WorkflowRun
 import com.abk.kernel.data.model.WorkflowStep
 import com.abk.kernel.data.model.isFailedFlashRun
-import com.abk.kernel.utils.FlashFilter
-import com.abk.kernel.utils.FlashFilterKernelKind
-import com.abk.kernel.utils.FlashFilterManagerKind
-import com.abk.kernel.utils.FlashFilterWorkflowState
-import com.abk.kernel.utils.FlashWorkflowFilter
-import com.abk.kernel.utils.WorkflowPrimary
+import com.abk.kernel.ui.blur.blurredCardBackground
+import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
-import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.ArtifactTopBar
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTonalButton
+import com.abk.kernel.ui.components.LIVE_DURATION_MINUTE_HAND_PERIOD_MS
+import com.abk.kernel.ui.components.LiveDurationScheduleIcon
+import com.abk.kernel.ui.components.MinuteHandController
+import com.abk.kernel.ui.components.MinuteHandPhase
+import com.abk.kernel.ui.components.ShimmerLinearProgress
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
 import com.abk.kernel.ui.components.childPageScrimExitTransition
+import com.abk.kernel.ui.components.liveWorkflowShimmerBrush
 import com.abk.kernel.ui.components.rememberChildPageBackController
 import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.utils.FailureLogExtractor
-import com.abk.kernel.ui.components.LIVE_DURATION_MINUTE_HAND_PERIOD_MS
-import com.abk.kernel.ui.components.LiveDurationScheduleIcon
-import com.abk.kernel.ui.components.ShimmerLinearProgress
-import com.abk.kernel.ui.components.liveWorkflowShimmerBrush
 import com.abk.kernel.ui.components.rememberLiveWorkflowShimmerPhase
-import com.abk.kernel.ui.components.MinuteHandController
-import com.abk.kernel.ui.components.MinuteHandControllerHost
-import com.abk.kernel.ui.components.MinuteHandPhase
-import com.abk.kernel.ui.components.ExpressiveEmptyState
-import com.abk.kernel.ui.components.ExpressiveHeroCard
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.blur.blurredCardBackground
-import com.abk.kernel.ui.blur.blurredCardSurfaceColor
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveTopBar
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.utils.DownloadUtils
-import com.abk.kernel.utils.RootUtils
-import com.abk.kernel.viewmodel.MainViewModel
+import com.abk.kernel.utils.FailureLogExtractor
+import com.abk.kernel.utils.FlashWorkflowFilter
 import com.abk.kernel.viewmodel.mergeWorkflowActiveDownloads
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -286,7 +205,7 @@ internal fun WorkflowRunCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (active) {
-                    LoadingIndicator(
+                    AppSpinner(
                         modifier = Modifier.size(22.dp)
                     )
                 } else if (failedGhost) {
@@ -334,18 +253,18 @@ internal fun WorkflowRunCard(
                 // workflows have nothing meaningful to show. While a build is
                 // still running the log isn't ready either, so hide until finished.
                 if (showParameterDetails && !active && !failedGhost) {
-                    IconButton(onClick = onShowParameters) {
+                    AppIconButton(onClick = onShowParameters) {
                         Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.flash_parameter_details))
                     }
                 }
                 if (active) {
-                    IconButton(onClick = onCancel, enabled = !cancelling) {
+                    AppIconButton(onClick = onCancel, enabled = !cancelling) {
                         if (cancelling) {
                             // Red while waiting for GitHub to acknowledge the
                             // cancel — keeps the icon's destructive intent
                             // visible during the limbo period before the run
                             // status flips to "completed".
-                            LoadingIndicator(
+                            AppSpinner(
                                 modifier = Modifier.size(20.dp),
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -358,7 +277,7 @@ internal fun WorkflowRunCard(
                         }
                     }
                 }
-                IconButton(onClick = onDelete) {
+                AppIconButton(onClick = onDelete) {
                     Icon(
                         if (failedGhost) Icons.Default.Close else Icons.Default.Delete,
                         contentDescription = if (failedGhost) {
@@ -377,28 +296,28 @@ internal fun WorkflowRunCard(
                 // Kernel kind chip only renders once we know the variant —
                 // otherwise it would always say "None" for in-progress builds.
                 if (failedGhost) {
-                    ExpressiveStatusChip(
+                    AppStatusChip(
                         label = stringResource(R.string.flash_build_failed_chip),
                         color = colorScheme.error
                     )
                 }
                 if (kernelKind != null) {
-                    ExpressiveStatusChip(
+                    AppStatusChip(
                         label = stringResource(kernelKind.shortLabelRes()),
                         color = MaterialTheme.colorScheme.tertiary
                     )
                 }
                 if (dateLabel.isNotBlank()) {
-                    ExpressiveStatusChip(label = dateLabel, color = MaterialTheme.colorScheme.primary)
+                    AppStatusChip(label = dateLabel, color = MaterialTheme.colorScheme.primary)
                 }
                 if (susfsOn) {
-                    ExpressiveStatusChip(label = stringResource(R.string.flash_chip_susfs), color = MaterialTheme.colorScheme.primary)
+                    AppStatusChip(label = stringResource(R.string.flash_chip_susfs), color = MaterialTheme.colorScheme.primary)
                 }
                 if (!failedGhost) {
-                    ExpressiveStatusChip(label = stringResource(R.string.flash_source_artifacts_count, sourceCount), color = MaterialTheme.colorScheme.primary)
-                    ExpressiveStatusChip(label = stringResource(R.string.flash_downloaded_count, downloadedCount), color = MaterialTheme.colorScheme.secondary)
+                    AppStatusChip(label = stringResource(R.string.flash_source_artifacts_count, sourceCount), color = MaterialTheme.colorScheme.primary)
+                    AppStatusChip(label = stringResource(R.string.flash_downloaded_count, downloadedCount), color = MaterialTheme.colorScheme.secondary)
                     categories.forEach {
-                        ExpressiveStatusChip(label = stringResource(it.labelRes()), color = MaterialTheme.colorScheme.surfaceTint)
+                        AppStatusChip(label = stringResource(it.labelRes()), color = MaterialTheme.colorScheme.surfaceTint)
                     }
                 }
             }
@@ -519,49 +438,43 @@ internal fun FailedWorkflowDetail(
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
         item {
-            ExpressiveSectionCard(
+            ArtifactTopBar(
                 title = stringResource(
                     R.string.flash_workflow_label,
                     if (run.runNumber > 0) "#${run.runNumber}" else "#${run.id}"
                 ),
                 subtitle = run.displayTitle ?: run.name.orEmpty(),
-                icon = Icons.Default.Error
+                onBack = onBack
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = stringResource(R.string.flash_back)
-                        )
-                    }
-                    AssistChip(
-                        onClick = {},
+                AssistChip(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    onClick = {},
+                    enabled = false,
+                    label = { Text(stringResource(R.string.flash_conclusion_failure)) },
+                    colors = AssistChipDefaults.assistChipColors(
+                        disabledContainerColor = colorScheme.errorContainer,
+                        disabledLabelColor = colorScheme.onErrorContainer,
+                    ),
+                    border = AssistChipDefaults.assistChipBorder(
                         enabled = false,
-                        label = { Text(stringResource(R.string.flash_conclusion_failure)) },
-                        colors = AssistChipDefaults.assistChipColors(
-                            disabledContainerColor = colorScheme.errorContainer,
-                            disabledLabelColor = colorScheme.onErrorContainer,
-                        ),
-                        border = AssistChipDefaults.assistChipBorder(
-                            enabled = false,
-                            borderColor = colorScheme.error.copy(alpha = 0.35f),
-                        ),
-                    )
-                    Text(
-                        text = stringResource(R.string.flash_failed_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                        borderColor = colorScheme.error.copy(alpha = 0.35f),
+                    ),
+                )
+                Text(
+                    text = stringResource(R.string.flash_failed_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
         item {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.flash_failed_step_list_title),
                 icon = Icons.Default.RunCircle
             ) {
@@ -574,7 +487,7 @@ internal fun FailedWorkflowDetail(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.error,
                             )
-                            TextButton(onClick = onRetryJobs) {
+                            AppTextButton(onClick = onRetryJobs) {
                                 Text(stringResource(R.string.retry))
                             }
                         }
@@ -602,7 +515,7 @@ internal fun FailedWorkflowDetail(
         }
 
         item {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.flash_build_error),
                 icon = Icons.Default.Terminal
             ) {
@@ -618,7 +531,7 @@ internal fun FailedWorkflowDetail(
         }
 
         item {
-            FilledTonalButton(
+            AppTonalButton(
                 onClick = onOpenGitHub,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -832,37 +745,28 @@ internal fun BuildingWorkflowDetail(
         contentPadding = PaddingValues(bottom = 32.dp)
     ) {
         item {
-            // Header mirrors WorkflowDetailHeader visually (same ExpressiveSectionCard +
-            // back-button row), but without artifact-counts / parameters / delete actions.
-            ExpressiveSectionCard(
+            ArtifactTopBar(
                 title = stringResource(
                     R.string.flash_workflow_label,
                     if (run.runNumber > 0) "#${run.runNumber}" else "#${run.id}"
                 ),
                 subtitle = run.displayTitle ?: run.name.orEmpty(),
-                icon = Icons.Default.FolderSpecial
+                onBack = onBack
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = stringResource(R.string.flash_back)
-                        )
-                    }
-                    Text(
-                        text = if (cancelling) {
-                            stringResource(R.string.flash_cancelling_subtitle)
-                        } else {
-                            stringResource(R.string.flash_building_subtitle)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                Text(
+                    text = if (cancelling) {
+                        stringResource(R.string.flash_cancelling_subtitle)
+                    } else {
+                        stringResource(R.string.flash_building_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -907,7 +811,7 @@ internal fun BuildingWorkflowDetail(
 
         item {
             Spacer(Modifier.height(8.dp))
-            Button(
+            AppButton(
                 onClick = onCancel,
                 enabled = !cancelling,
                 shape = RoundedCornerShape(28.dp),
@@ -920,7 +824,7 @@ internal fun BuildingWorkflowDetail(
                     .height(56.dp)
             ) {
                 if (cancelling) {
-                    LoadingIndicator(Modifier.size(20.dp))
+                    AppSpinner(Modifier.size(20.dp))
                 } else {
                     Icon(Icons.Default.Cancel, null, modifier = Modifier.size(20.dp))
                 }
@@ -1075,7 +979,7 @@ internal fun CategoryProgressCard(progress: BuildProgress?) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LoadingIndicator(Modifier.size(20.dp))
+                AppSpinner(Modifier.size(20.dp))
                 Text(
                     text = if (progress != null && progress.totalSteps > 0) {
                         "${progress.percent}% · ${progress.currentStep}"
@@ -1118,7 +1022,7 @@ internal fun WorkflowDetailHeader(
     onShowParameters: () -> Unit,
     onDelete: () -> Unit
 ) {
-    ExpressiveSectionCard(
+    ArtifactTopBar(
         title = if (group.runId == PREBUILT_GKI_RUN_ID) {
             stringResource(R.string.flash_prebuilt_gki)
         } else {
@@ -1128,28 +1032,19 @@ internal fun WorkflowDetailHeader(
             )
         },
         subtitle = group.runTitle,
-        icon = Icons.Default.FolderSpecial
+        onBack = onBack
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.flash_back))
-            }
-            Text(
-                text = stringResource(R.string.flash_artifact_counts, group.remote.size, group.local.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            if (showParameterDetails) {
-                IconButton(onClick = onShowParameters) {
-                    Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.flash_parameter_details))
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.flash_delete_workflow))
+        if (showParameterDetails) {
+            AppIconButton(onClick = onShowParameters) {
+                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.flash_parameter_details))
             }
         }
+        AppIconButton(onClick = onDelete) {
+            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.flash_delete_workflow))
+        }
     }
+    Text(stringResource(R.string.flash_artifact_counts, group.remote.size, group.local.size), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

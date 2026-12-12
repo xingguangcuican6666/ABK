@@ -95,14 +95,14 @@
     <string name="sync_action">立即同步</string>
     <string name="sync_behind_commits">落后 %1$d 个提交。</string>
     <string name="skip">跳过</string>
-    <string name="oobe_title">开始使用 AnyBase Kernel</string>
-    <string name="oobe_desc">首次启动只展示一次。你可以先跳过，之后需要构建时再登录 GitHub。</string>
+    <string name="oobe_title">欢迎使用 ABK</string>
+    <string name="oobe_desc">登录 GitHub 开始构建内核，或先跳过，稍后再配置。</string>
     <string name="oobe_first_launch">首次启动</string>
-    <string name="oobe_build_title">构建功能需要 GitHub</string>
-    <string name="oobe_build_desc">登录后 ABK 才能检查 fork、触发工作流并同步构建状态。</string>
+    <string name="oobe_build_title">构建自己的内核</string>
+    <string name="oobe_build_desc">登录后可检查 Fork、运行工作流并同步构建进度。</string>
     <string name="oobe_build_detail">如果暂时不构建内核，可以先跳过。切到构建页时再继续登录和 fork 流程。</string>
-    <string name="oobe_flash_title">刷写页可直接浏览预编译 GKI</string>
-    <string name="oobe_flash_desc">未登录时，刷写页只保留 Release 里的预编译 GKI 下载。</string>
+    <string name="oobe_flash_title">下载预编译 GKI</string>
+    <string name="oobe_flash_desc">无需登录即可浏览和下载 Release 中的预编译版本。</string>
     <string name="oobe_flash_detail">工作流构建产物、fork 仓库和 Actions 记录会在登录并完成 fork 检查后恢复可用。</string>
     <string name="oobe_continue_setup">继续配置 GitHub</string>
     <string name="oobe_skip_for_now">暂时跳过</string>
@@ -633,6 +633,15 @@
     <string name="status_cancel_workflow">取消工作流</string>
 
     <!-- Settings -->
+    <string name="settings_section_general">常用设置</string>
+    <string name="settings_section_workflow">构建与下载</string>
+    <string name="settings_section_management">管理与扩展</string>
+    <string name="settings_section_support">关于与支持</string>
+    <string name="settings_build_options">构建偏好</string>
+    <string name="settings_download_options">下载与存储</string>
+    <string name="settings_build_summary">构建环境、工作流刷新</string>
+    <string name="settings_download_summary">自动下载、目录、镜像与清理</string>
+    <string name="settings_security_summary">签名校验、密钥与访问令牌</string>
     <string name="settings_title">设置</string>
     <string name="settings_download_threads">下载线程数</string>
     <string name="settings_download_threads_desc">当前 %1$d；1 表示单连接</string>
@@ -1511,4 +1520,29 @@
     <string name="settings_kernel_runner_saved">已保存到 GitHub</string>
     <string name="settings_kernel_runner_saving">正在保存…</string>
     <string name="settings_kernel_runner_request_failed">未能完成 GitHub 仓库变量请求，请刷新后重试。</string>
+    <string name="wizard_target">选择构建目标</string>
+    <string name="wizard_version">配置内核版本</string>
+    <string name="wizard_features">选择内核功能</string>
+    <string name="wizard_extras">检查与定制</string>
+    <string name="wizard_back">上一步</string>
+    <string name="wizard_next">下一步</string>
+    <string name="wizard_review">检查配置</string>
+    <string name="wizard_gki">适用于通用内核设备</string>
+    <string name="wizard_source">从指定仓库和分支编译</string>
+    <string name="wizard_oneplus">按一加或 Oplus 机型编译</string>
+    <string name="wizard_root">选择 Root 方案</string>
+    <string name="wizard_more">更多功能</string>
+    <string name="wizard_stamp">版本与时间</string>
+    <string name="wizard_defaults">跟随默认设置</string>
+    <string name="catalog_title">选择外部模块</string>
+    <string name="catalog_all">全部模块</string>
+    <string name="catalog_selected">已选 %1$d</string>
+    <string name="catalog_empty">还没有选择仓库模块</string>
+    <string name="catalog_manage">管理已选与手动添加</string>
+    <string name="catalog_disabled">已停用 · 保留 %1$d 项</string>
+    <string name="catalog_back">返回构建</string>
+    <string name="catalog_stages">已选阶段</string>
+    <string name="catalog_patch">应用补丁后</string>
+    <string name="catalog_build">编译前</string>
+    <string name="catalog_module_set_unavailable">无法读取模块集信息，请检查仓库或移除已选项。</string>
 </resources>

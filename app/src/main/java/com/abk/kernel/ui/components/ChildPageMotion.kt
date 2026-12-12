@@ -3,7 +3,6 @@ package com.abk.kernel.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -145,7 +144,6 @@ suspend fun Animatable<Float, *>.animateChildPageBackDismiss(
 
 private const val BOTTOM_NAV_PROGRESS_EPSILON = 0.02f
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 suspend fun Animatable<Float, *>.animateBottomNavHide(motionScheme: MotionScheme) {
     val spec = motionScheme.fastSpatialSpec<Float>()
     val current = value.coerceIn(0f, 1f)
@@ -161,7 +159,6 @@ suspend fun Animatable<Float, *>.animateBottomNavHide(motionScheme: MotionScheme
     animateTo(0f, spec)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 suspend fun Animatable<Float, *>.animateBottomNavShow(motionScheme: MotionScheme) {
     val spec = motionScheme.defaultSpatialSpec<Float>()
     val current = value.coerceIn(0f, 1f)
@@ -169,7 +166,6 @@ suspend fun Animatable<Float, *>.animateBottomNavShow(motionScheme: MotionScheme
     animateTo(1f, spec)
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 suspend fun Animatable<Float, *>.animateBottomNavForChildPage(
     childPageVisible: Boolean,
     motionScheme: MotionScheme,

@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "app/**"
+      - "abk-ui/**"
       - "app_dev/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
@@ -16,6 +17,7 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "abk-ui/**"
       - "app_dev/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"

@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens
 
 import android.content.ClipData
@@ -7,11 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.selection.selectable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,15 +18,18 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -41,9 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,34 +52,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abk.kernel.R
+import com.abk.kernel.data.model.BUILD_TARGET_CUSTOM_SOURCE
+import com.abk.kernel.data.model.BUILD_TARGET_GKI
+import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
 import com.abk.kernel.data.model.BuildPlan
+import com.abk.kernel.data.model.BuildProgress
 import com.abk.kernel.data.model.BuildQueueItem
 import com.abk.kernel.data.model.BuildQueueItemStatus
-import com.abk.kernel.data.model.BuildProgress
-import com.abk.kernel.data.model.BuildStepProgress
 import com.abk.kernel.data.model.BuildStatus
-import com.abk.kernel.data.model.BUILD_TARGET_GKI
-import com.abk.kernel.data.model.BUILD_TARGET_CUSTOM_SOURCE
-import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
-import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
-import com.abk.kernel.data.model.SOURCE_ACCESS_PUBLIC
 import com.abk.kernel.data.model.CustomExternalModule
 import com.abk.kernel.data.model.CustomExternalModuleEntryKind
 import com.abk.kernel.data.model.CustomExternalModuleStage
 import com.abk.kernel.data.model.CustomKernelOption
 import com.abk.kernel.data.model.CustomKernelOptionMode
 import com.abk.kernel.data.model.ExternalModuleMetadata
-import com.abk.kernel.data.model.KernelSupport
-import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KSU_BRANCH_CUSTOM
 import com.abk.kernel.data.model.KSU_BRANCH_LATEST
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
-import com.abk.kernel.data.model.KSU_VARIANT_NONE
 import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
+import com.abk.kernel.data.model.KSU_VARIANT_NONE
 import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
+import com.abk.kernel.data.model.KernelBuildConfig
+import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.ModuleCatalogItem
 import com.abk.kernel.data.model.ModuleCatalogItemKind
 import com.abk.kernel.data.model.ModuleCatalogRepository
+import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
+import com.abk.kernel.data.model.SOURCE_ACCESS_PUBLIC
 import com.abk.kernel.data.model.WorkflowRun
 import com.abk.kernel.data.model.isKernelBuild
 import com.abk.kernel.data.model.isManagerBuild
@@ -88,22 +87,29 @@ import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.blur.blurredCardBackground
 import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
-import com.abk.kernel.ui.components.AbkSegmentedButtonOption
-import com.abk.kernel.ui.components.AbkSingleChoiceSegmentedButtonRow
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppCheckbox
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppHeroCard
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppListItem
+import com.abk.kernel.ui.components.AppOutlinedButton
 import com.abk.kernel.ui.components.AppPageBackground
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppSwitchItem
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTonalButton
+import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.ShimmerLinearProgress
+import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
 import com.abk.kernel.ui.components.childPageScrimExitTransition
 import com.abk.kernel.ui.components.rememberChildPageBackController
 import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.ui.components.ExpressiveHeroCard
-import com.abk.kernel.ui.components.ShimmerLinearProgress
-import com.abk.kernel.ui.components.ExpressiveListItem
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveSwitchItem
-import com.abk.kernel.ui.components.ExpressiveTopBar
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.viewmodel.BuildPlanImportPreview
@@ -113,7 +119,6 @@ import com.abk.kernel.viewmodel.CustomKernelOptionsImportResult
 import com.abk.kernel.viewmodel.MainViewModel
 import com.abk.kernel.viewmodel.summarizeCustomKernelOptions
 import com.abk.kernel.viewmodel.toWorkflowLine
-import coil.compose.AsyncImage
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -123,7 +128,7 @@ import kotlinx.coroutines.launch
 
 private const val CATALOG_MODULE_REMOVE_DELAY_MS = 260L
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuildScreen(
     vm: MainViewModel,
@@ -142,29 +147,6 @@ fun BuildScreen(
     val motionScheme = MaterialTheme.motionScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val suggestedPlanName = remember(config) { vm.suggestedBuildPlanName(config) }
-    val ksuVariantOptions = remember(config.buildTarget) {
-        if (config.buildTarget == BUILD_TARGET_ONEPLUS) {
-            KernelSupport.onePlusKsuVariantOptions()
-        } else {
-            KernelSupport.ksuVariantOptions()
-        }
-    }
-    val ksuBranchOptions = remember { KernelSupport.ksuBranchOptions() }
-    val virtualizationSupportOptions = remember(config.kernelVersion) {
-        KernelSupport.virtualizationSupportOptions(config.kernelVersion)
-    }
-    val subLevelOptions = remember(config.androidVersion, config.kernelVersion) {
-        KernelSupport.subLevelOptions(config.androidVersion, config.kernelVersion)
-    }
-    val osPatchOptions = remember(config.androidVersion, config.kernelVersion, config.subLevel) {
-        KernelSupport.patchLevelOptions(config.androidVersion, config.kernelVersion, config.subLevel)
-    }
-    val versionPreview = remember(context, config.version, config.kernelVersion, config.subLevel) {
-        buildVersionPreview(context, config)
-    }
-    val buildTimePreview = remember(context, config.buildTime) {
-        buildTimePreview(context, config.buildTime)
-    }
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showDeviceTokenRiskDialog by remember { mutableStateOf(false) }
     var customSourcePat by remember { mutableStateOf("") }
@@ -175,6 +157,8 @@ fun BuildScreen(
     var showImportPlanDialog by remember { mutableStateOf(false) }
     var showPlanLibraryPage by rememberSaveable { mutableStateOf(false) }
     var showBuildQueuePage by rememberSaveable { mutableStateOf(false) }
+    var showCatalog by rememberSaveable { mutableStateOf(false) }
+    var catalogExiting by remember { mutableStateOf(false) }
     var showKernelOptionsPage by rememberSaveable { mutableStateOf(false) }
     var showDefconfigEditorPage by rememberSaveable { mutableStateOf(false) }
     var planToolsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -255,7 +239,7 @@ fun BuildScreen(
     val canToggleKernelOptionClearAll = kernelOptionSearchQuery.isNotBlank() &&
         filteredKernelOptions.size != config.customKernelOptions.size
     val clearAllKernelOptionsTarget = !canToggleKernelOptionClearAll || clearAllKernelOptions
-    val childPageVisible = showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
+    val childPageVisible = showCatalog || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = childPageVisible,
         label = "build-child-page"
@@ -281,6 +265,8 @@ fun BuildScreen(
     }
 
     fun closeChildPage() {
+        catalogExiting = showCatalog
+        showCatalog = false
         showPlanLibraryPage = false
         showBuildQueuePage = false
         showKernelOptionsPage = false
@@ -340,7 +326,7 @@ fun BuildScreen(
     ObserveChildPageVisibility(
         transition = childPageTransition,
         onVisibleChange = onPlanPageVisibleChange,
-        onAfterExitAnimation = { childPageBack.resetProgress() }
+        onAfterExitAnimation = { catalogExiting = false; childPageBack.resetProgress() }
     )
 
     DisposableEffect(Unit) {
@@ -387,8 +373,13 @@ fun BuildScreen(
         }.trim()
         if (repoUrl.isBlank()) return
         coroutineScope.launch {
-            val metadata = vm.checkCustomExternalModuleMetadata(repoUrl) ?: return@launch
-            if (metadata.kind != ModuleCatalogItemKind.MODULE_SET) return@launch
+            val metadata = vm.checkCustomExternalModuleMetadata(repoUrl)
+            if (metadata == null || metadata.kind != ModuleCatalogItemKind.MODULE_SET || metadata.children.isEmpty()) {
+                val message = vm.uiState.value.customExternalModuleError
+                    ?: context.getString(R.string.catalog_module_set_unavailable)
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val currentGroupModules = config.customExternalModules.filter {
                 CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
                     (
@@ -402,7 +393,7 @@ fun BuildScreen(
 
 
     if (showBuildSubmittedDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {},
             icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
             title = {
@@ -413,7 +404,7 @@ fun BuildScreen(
             },
             text = { Text(stringResource(R.string.build_submitted_desc)) },
             confirmButton = {
-                FilledTonalButton(onClick = {
+                AppTonalButton(onClick = {
                     showBuildSubmittedDialog = false
                     onNavigateToStatus()
                 }) {
@@ -421,7 +412,7 @@ fun BuildScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBuildSubmittedDialog = false }) {
+                AppTextButton(onClick = { showBuildSubmittedDialog = false }) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -429,7 +420,7 @@ fun BuildScreen(
     }
 
     if (showConfirmDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showConfirmDialog = false },
             icon = { Icon(Icons.Default.Build, null) },
             title = { Text(stringResource(R.string.build_confirm_submit)) },
@@ -463,6 +454,8 @@ fun BuildScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 value = customSourcePat,
                                 onValueChange = { customSourcePat = it; useDeviceFlowSourceToken = false },
                                 label = { Text(stringResource(R.string.build_source_pat)) },
@@ -471,7 +464,7 @@ fun BuildScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            TextButton(onClick = { sourceCredentialAdvanced = !sourceCredentialAdvanced }) {
+                            AppTextButton(onClick = { sourceCredentialAdvanced = !sourceCredentialAdvanced }) {
                                 Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.build_source_credential_advanced))
@@ -558,7 +551,10 @@ fun BuildScreen(
                             stringResource(
                                 R.string.build_external_modules_line,
                                 if (config.useCustomExternalModules) {
-                                    stringResource(R.string.build_external_modules_count, config.customExternalModules.size)
+                                    stringResource(
+                                        R.string.build_external_modules_count,
+                                        catalogSelections(config.customExternalModules).size
+                                    )
                                 } else {
                                     disabledLabel
                                 }
@@ -584,7 +580,7 @@ fun BuildScreen(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         if (isCustomSourceBuild &&
                             config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE &&
@@ -606,19 +602,19 @@ fun BuildScreen(
                 ) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmDialog = false }) { Text(stringResource(R.string.cancel)) }
+                AppTextButton(onClick = { showConfirmDialog = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
 
     if (showDeviceTokenRiskDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDeviceTokenRiskDialog = false },
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(stringResource(R.string.build_source_device_token_confirm_title)) },
             text = { Text(stringResource(R.string.build_source_device_token_confirm_desc)) },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         showDeviceTokenRiskDialog = false
                         showConfirmDialog = false
@@ -629,7 +625,7 @@ fun BuildScreen(
                 ) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeviceTokenRiskDialog = false }) {
+                AppTextButton(onClick = { showDeviceTokenRiskDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -781,13 +777,13 @@ fun BuildScreen(
     }
 
     pendingPrivatePlanShare?.let { (plan, scope) ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { pendingPrivatePlanShare = null },
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(stringResource(R.string.build_source_private_plan_share_title)) },
             text = { Text(stringResource(R.string.build_source_private_plan_share_desc, plan.config.sourceUrl)) },
             confirmButton = {
-                TextButton(onClick = {
+                AppTextButton(onClick = {
                     copyTextToClipboard(
                         context = context,
                         label = context.getString(R.string.build_plan_clipboard_label),
@@ -798,7 +794,7 @@ fun BuildScreen(
                 }) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPrivatePlanShare = null }) {
+                AppTextButton(onClick = { pendingPrivatePlanShare = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -833,7 +829,7 @@ fun BuildScreen(
     pendingCustomModuleMetadata?.let { metadata ->
         val selectedStages = metadata.supportedStages.filter { it in selectedCustomModuleStages }
         val recommendedStages = metadata.recommendedStages.toSet()
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 pendingCustomModuleMetadata = null
                 pendingCustomModuleUrl = ""
@@ -865,7 +861,7 @@ fun BuildScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
+                            AppCheckbox(
                                 checked = stage in selectedCustomModuleStages,
                                 onCheckedChange = { checked ->
                                     selectedCustomModuleStages = if (checked) {
@@ -877,9 +873,9 @@ fun BuildScreen(
                             )
                             Text(
                                 text = if (stage in recommendedStages) {
-                                    "$stage${stringResource(R.string.build_recommended_suffix)}"
+                                    "${catalogStageName(stage)}${stringResource(R.string.build_recommended_suffix)}"
                                 } else {
-                                    stage
+                                    catalogStageName(stage)
                                 },
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -888,7 +884,7 @@ fun BuildScreen(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         if (vm.addCustomExternalModulesFromUrl(pendingCustomModuleUrl, selectedStages)) {
                             customModuleUrl = ""
@@ -904,7 +900,7 @@ fun BuildScreen(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                    AppTextButton(
                         onClick = {
                             if (vm.addCustomExternalModulesFromUrl(pendingCustomModuleUrl, metadata.supportedStages)) {
                                 customModuleUrl = ""
@@ -916,7 +912,7 @@ fun BuildScreen(
                     ) {
                         Text(stringResource(R.string.module_repo_all_stages))
                     }
-                    TextButton(
+                    AppTextButton(
                         onClick = {
                             pendingCustomModuleMetadata = null
                             pendingCustomModuleUrl = ""
@@ -931,7 +927,7 @@ fun BuildScreen(
     }
 
     editingCustomModuleGroup?.let { group ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 editingCustomModuleGroup = null
                 editingCustomModuleStages = emptyList()
@@ -958,7 +954,7 @@ fun BuildScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
+                            AppCheckbox(
                                 checked = stage in editingCustomModuleStages,
                                 onCheckedChange = { checked ->
                                     editingCustomModuleStages = if (checked) {
@@ -968,13 +964,13 @@ fun BuildScreen(
                                     }
                                 }
                             )
-                            Text(stage, style = MaterialTheme.typography.bodyMedium)
+                            Text(catalogStageName(stage), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         vm.setCustomExternalModuleStages(group.url, editingCustomModuleStages)
                         editingCustomModuleGroup = null
@@ -991,7 +987,7 @@ fun BuildScreen(
                 }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         editingCustomModuleGroup = null
                         editingCustomModuleStages = emptyList()
@@ -1006,7 +1002,7 @@ fun BuildScreen(
     val moduleSetGroup = editingModuleSetGroup
     val moduleSetMetadata = editingModuleSetMetadata
     if (moduleSetGroup != null && moduleSetMetadata != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = ::clearModuleSetEditor,
             icon = { Icon(Icons.Default.Edit, null) },
             title = { Text(stringResource(R.string.build_edit_injection_stage)) },
@@ -1046,7 +1042,7 @@ fun BuildScreen(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Checkbox(
+                            AppCheckbox(
                                 checked = child.id in editingModuleSetChildIds,
                                 onCheckedChange = { checked ->
                                     editingModuleSetChildIds = if (checked) {
@@ -1082,7 +1078,7 @@ fun BuildScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Checkbox(
+                                                AppCheckbox(
                                                     checked = stage in selectedStages,
                                                     onCheckedChange = { checked ->
                                                         val updatedStages = if (checked) {
@@ -1096,7 +1092,7 @@ fun BuildScreen(
                                                 )
                                                 Text(
                                                     text = buildString {
-                                                        append(stage)
+                                                        append(catalogStageName(stage))
                                                         if (stage in child.recommendedStages) {
                                                             append(stringResource(R.string.module_repo_recommended))
                                                         }
@@ -1113,7 +1109,7 @@ fun BuildScreen(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         val repoUrl = moduleSetGroup.groupRepoUrl.ifBlank {
                             moduleSetGroup.catalogModule?.module?.repoUrl ?: moduleSetGroup.url
@@ -1158,7 +1154,7 @@ fun BuildScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = ::clearModuleSetEditor) {
+                AppTextButton(onClick = ::clearModuleSetEditor) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -1166,7 +1162,7 @@ fun BuildScreen(
     }
 
     state.workflowEnablementPrompt?.let { prompt ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { vm.dismissWorkflowEnablementPrompt() },
             icon = { Icon(Icons.Default.OpenInBrowser, null) },
             title = { Text(stringResource(R.string.build_workflow_required)) },
@@ -1183,7 +1179,7 @@ fun BuildScreen(
                 }
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         runCatching { uriHandler.openUri(prompt.actionUrl) }
                         vm.dismissWorkflowEnablementPrompt()
@@ -1195,7 +1191,7 @@ fun BuildScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { vm.dismissWorkflowEnablementPrompt() }) {
+                AppTextButton(onClick = { vm.dismissWorkflowEnablementPrompt() }) {
                     Text(stringResource(R.string.build_handle_later))
                 }
             }
@@ -1208,7 +1204,7 @@ fun BuildScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.build_title),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled
@@ -1219,11 +1215,12 @@ fun BuildScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = AbkScreenHorizontalPadding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Spacer(Modifier.height(topBarHeight + 16.dp))
-                ExpressiveHeroCard(
+                Spacer(Modifier.height(topBarHeight))
+                AppHeroCard(
                     title = stringResource(
                         if (needsLogin) {
                             R.string.build_login_required_title
@@ -1240,7 +1237,7 @@ fun BuildScreen(
                     ),
                     icon = if (needsLogin) Icons.Default.Code else Icons.Default.ForkRight,
                     badge = {
-                        ExpressiveStatusChip(
+                        AppStatusChip(
                             label = stringResource(
                                 if (needsLogin) {
                                     R.string.github_auth_required
@@ -1253,7 +1250,7 @@ fun BuildScreen(
                         )
                     }
                 )
-                Button(
+                AppButton(
                     onClick = vm::openBuildOobe,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1290,909 +1287,511 @@ fun BuildScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.build_title),
-                    scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled
                 )
             }
         ) { topBarHeight ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = AbkScreenHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Spacer(Modifier.height(topBarHeight + 16.dp))
-                BuildPlanHero(
-                    config,
-                    recommended,
-                    state.buildStatus
-                )
-
-            BuildPlanToolsCard(
-                plansCount = state.buildPlans.size,
-                pendingQueueCount = pendingQueueCount,
-                activeQueueCount = activeQueueCount,
-                expanded = planToolsExpanded,
-                currentSummary = buildPlanSummary(config),
-                onExpandedChange = { planToolsExpanded = it },
-                onSave = {
-                    savePlanName = suggestedPlanName
-                    showSavePlanDialog = true
-                },
-                onLibrary = ::openPlanLibraryPage,
-                onQueue = ::openBuildQueuePage,
-                onShare = {
-                    sharePlanTarget = BuildPlan(name = suggestedPlanName, config = config)
-                },
-                onImport = {
-                    importPlanCode = ""
-                    importPlanPreview = null
-                    importPlanError = null
-                    showImportPlanDialog = true
-                }
-            )
-
-            BuildTargetSelector(
-                selected = config.buildTarget,
-                onSelect = { target ->
-                    val next = if (target == BUILD_TARGET_ONEPLUS) {
-                        config.copy(
-                            buildTarget = BUILD_TARGET_ONEPLUS,
-                            androidVersion = "android14",
-                            kernelVersion = "6.1",
-                            kernelsuVariant = KSU_VARIANT_SUKISU,
-                            cancelSusfs = true,
-                            useKpm = false,
-                            useBbg = true,
-                            onePlusCpu = "sm8650",
-                            onePlusDeviceManifest = "oneplus_12_b",
-                            onePlusUseLz4kd = false,
-                            onePlusUseBbr = false,
-                            onePlusUseProxyOptimization = true,
-                            onePlusUseUnicodeBypass = false
-                        )
-                    } else if (target == BUILD_TARGET_CUSTOM_SOURCE) {
-                        config.copy(
-                            buildTarget = BUILD_TARGET_CUSTOM_SOURCE,
-                            kernelsuVariant = KSU_VARIANT_NONE,
-                            kernelsuBranch = KSU_BRANCH_STABLE,
-                            sourceUrl = config.sourceUrl,
-                            sourceRef = config.sourceRef,
-                            sourceAccessMode = SOURCE_ACCESS_PUBLIC,
-                            sourceDefconfigs = config.sourceDefconfigs.ifEmpty { listOf("gki_defconfig") },
-                            sourceDeviceLabel = config.sourceDeviceLabel,
-                            useZram = false,
-                            useBbg = false,
-                            useDdk = false,
-                            useNtsync = false,
-                            useNetworking = false,
-                            useKpm = false,
-                            useRekernel = false,
-                            cancelSusfs = true,
-                            virtualizationSupport = "off",
-                            useCustomExternalModules = false,
-                            customExternalModules = emptyList(),
-                            customKernelOptions = emptyList()
-                        )
-                    } else {
-                        config.copy(
-                            buildTarget = BUILD_TARGET_GKI,
-                            kernelsuVariant = KSU_VARIANT_BAKASU
-                        )
-                    }
-                    vm.updateBuildConfig(KernelSupport.normalize(next))
-                }
-            )
-
-            AnimatedVisibility(
-                visible = state.buildStatus != BuildStatus.IDLE,
-                enter = fadeIn() + slideInVertically { -it / 3 } + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                val kernelActiveRuns = remember(state.activeBuildRuns) {
-                    state.activeBuildRuns.filter { it.isKernelBuild() }
-                }
-                val managerActiveRuns = remember(state.activeBuildRuns) {
-                    state.activeBuildRuns.filter { it.isManagerBuild() }
-                }
-                val kernelRunningChips = remember(kernelActiveRuns, state.buildQueue) {
-                    buildRunChipsForStatus(kernelActiveRuns, state.buildQueue, running = true)
-                }
-                val kernelQueuedChips = remember(kernelActiveRuns, state.buildQueue) {
-                    buildRunChipsForStatus(kernelActiveRuns, state.buildQueue, running = false)
-                }
-                val managerRunningChips = remember(managerActiveRuns, state.buildQueue) {
-                    buildRunChipsForStatus(managerActiveRuns, state.buildQueue, running = true)
-                }
-                val managerQueuedChips = remember(managerActiveRuns, state.buildQueue) {
-                    buildRunChipsForStatus(managerActiveRuns, state.buildQueue, running = false)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    BuildKindProgressBlock(
-                        title = stringResource(R.string.status_build),
-                        status = state.kernelBuildStatus,
-                        progress = state.kernelBuildProgress,
-                        currentRun = state.kernelCurrentRun,
-                        activeRunCount = state.kernelActiveBuildRuns.size,
-                        cancellingRunIds = state.cancellingWorkflowRunIds,
-                        runningChips = kernelRunningChips,
-                        queuedChips = kernelQueuedChips,
-                        onCancel = vm::cancelWorkflowRun,
-                    )
-                    if (state.managerBuildStatus != BuildStatus.IDLE || state.managerCurrentRun != null) {
-                        BuildKindProgressBlock(
-                            title = stringResource(R.string.status_manager_build),
-                            status = state.managerBuildStatus,
-                            progress = state.managerBuildProgress,
-                            currentRun = state.managerCurrentRun,
-                            activeRunCount = state.managerActiveBuildRuns.size,
-                            cancellingRunIds = state.cancellingWorkflowRunIds,
-                            runningChips = managerRunningChips,
-                            queuedChips = managerQueuedChips,
-                            onCancel = vm::cancelWorkflowRun,
-                        )
-                    }
-                }
-            }
-
-            SectionCard(section = BuildSection.KernelVersion) {
-                if (isCustomSourceBuild) {
-                    OutlinedTextField(
-                        value = config.sourceUrl,
-                        onValueChange = { vm.updateBuildConfig(config.copy(sourceUrl = it)) },
-                        label = { Text(stringResource(R.string.build_source_repo_url)) },
-                        placeholder = { Text("https://github.com/LineageOS/android_kernel_xxx.git") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    var sourceRefFocused by remember { mutableStateOf(false) }
-                    OutlinedTextField(
-                        value = config.sourceRef,
-                        onValueChange = { vm.updateBuildConfig(config.copy(sourceRef = it)) },
-                        label = { Text(stringResource(R.string.build_source_ref)) },
-                        placeholder = { Text("lineage-23.2 或 40 位 commit SHA") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { focusState ->
-                                val wasFocused = sourceRefFocused
-                                sourceRefFocused = focusState.isFocused
-                                // 失焦时自动从源码 Makefile 检测内核版本
-                                if (wasFocused && !focusState.isFocused) {
-                                    vm.detectCustomSourceVersion()
-                                }
-                            },
-                        singleLine = true
-                    )
-                    val publicSourceLabel = stringResource(R.string.build_source_public)
-                    val privateSourceLabel = stringResource(R.string.build_source_private)
-                    DropdownField(
-                        label = stringResource(R.string.build_source_access),
-                        value = config.sourceAccessMode,
-                        options = listOf(SOURCE_ACCESS_PUBLIC, SOURCE_ACCESS_GITHUB_PRIVATE),
-                        optionLabel = { mode ->
-                            if (mode == SOURCE_ACCESS_GITHUB_PRIVATE) {
-                                privateSourceLabel
+            BuildWizard(
+                modifier = Modifier.fillMaxSize().padding(top = topBarHeight, bottom = childPageBottomInset),
+                onePlus = isOnePlusBuild,
+                canGoBack = !childPageVisible,
+                busy = state.customSourceSecretOperationInFlight,
+                validate = { KernelSupport.validateCustomSource(config) },
+                review = { showConfirmDialog = true }
+            ) { step ->
+                if (step == 0) {
+                    BuildTargetSelector(
+                        selected = config.buildTarget,
+                        onSelect = { target ->
+                            val next = if (target == BUILD_TARGET_ONEPLUS) {
+                                config.copy(
+                                    buildTarget = BUILD_TARGET_ONEPLUS,
+                                    androidVersion = "android14",
+                                    kernelVersion = "6.1",
+                                    kernelsuVariant = KSU_VARIANT_SUKISU,
+                                    cancelSusfs = true,
+                                    useKpm = false,
+                                    useBbg = true,
+                                    onePlusCpu = "sm8650",
+                                    onePlusDeviceManifest = "oneplus_12_b",
+                                    onePlusUseLz4kd = false,
+                                    onePlusUseBbr = false,
+                                    onePlusUseProxyOptimization = true,
+                                    onePlusUseUnicodeBypass = false
+                                )
+                            } else if (target == BUILD_TARGET_CUSTOM_SOURCE) {
+                                config.copy(
+                                    buildTarget = BUILD_TARGET_CUSTOM_SOURCE,
+                                    kernelsuVariant = KSU_VARIANT_NONE,
+                                    kernelsuBranch = KSU_BRANCH_STABLE,
+                                    sourceUrl = config.sourceUrl,
+                                    sourceRef = config.sourceRef,
+                                    sourceAccessMode = SOURCE_ACCESS_PUBLIC,
+                                    sourceDefconfigs = config.sourceDefconfigs.ifEmpty { listOf("gki_defconfig") },
+                                    sourceDeviceLabel = config.sourceDeviceLabel,
+                                    useZram = false,
+                                    useBbg = false,
+                                    useDdk = false,
+                                    useNtsync = false,
+                                    useNetworking = false,
+                                    useKpm = false,
+                                    useRekernel = false,
+                                    cancelSusfs = true,
+                                    virtualizationSupport = "off",
+                                    useCustomExternalModules = false,
+                                    customExternalModules = emptyList(),
+                                    customKernelOptions = emptyList()
+                                )
                             } else {
-                                publicSourceLabel
-                            }
-                        },
-                        onSelect = { vm.updateBuildConfig(config.copy(sourceAccessMode = it)) }
-                    )
-                    OutlinedTextField(
-                        value = config.sourceKernelVersionOverride,
-                        onValueChange = {
-                            vm.updateBuildConfig(config.copy(sourceKernelVersionOverride = it))
-                        },
-                        label = { Text(stringResource(R.string.build_source_kernel_version)) },
-                        placeholder = { Text("5.10.177") },
-                        supportingText = {
-                            when {
-                                state.customSourceDetecting ->
-                                    Text(stringResource(R.string.build_source_detecting))
-                                state.customSourceDetectError != null ->
-                                    Text(
-                                        state.customSourceDetectError!!,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                else ->
-                                    Text(stringResource(R.string.build_source_kernel_version_hint))
-                            }
-                        },
-                        trailingIcon = if (state.customSourceDetecting) {
-                            {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp
+                                config.copy(
+                                    buildTarget = BUILD_TARGET_GKI,
+                                    kernelsuVariant = KSU_VARIANT_BAKASU
                                 )
                             }
-                        } else {
-                            null
+                            vm.updateBuildConfig(KernelSupport.normalize(next))
+                        }
+                    )
+
+                    BuildPlanToolsCard(
+                        plansCount = state.buildPlans.size,
+                        pendingQueueCount = pendingQueueCount,
+                        activeQueueCount = activeQueueCount,
+                        expanded = planToolsExpanded,
+                        currentSummary = buildPlanSummary(config),
+                        onExpandedChange = { planToolsExpanded = it },
+                        onSave = {
+                            savePlanName = suggestedPlanName
+                            showSavePlanDialog = true
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        onLibrary = ::openPlanLibraryPage,
+                        onQueue = ::openBuildQueuePage,
+                        onShare = {
+                            sharePlanTarget = BuildPlan(name = suggestedPlanName, config = config)
+                        },
+                        onImport = {
+                            importPlanCode = ""
+                            importPlanPreview = null
+                            importPlanError = null
+                            showImportPlanDialog = true
+                        }
                     )
-                    OutlinedTextField(
-                        value = config.osPatchLevel,
-                        onValueChange = { vm.updateBuildConfig(config.copy(osPatchLevel = it)) },
-                        label = { Text(stringResource(R.string.build_source_patch_month)) },
-                        placeholder = { Text(stringResource(R.string.build_source_patch_month_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = config.sourceDeviceLabel,
-                        onValueChange = { vm.updateBuildConfig(config.copy(sourceDeviceLabel = it)) },
-                        label = { Text(stringResource(R.string.build_source_device_label)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    ExpressiveListItem(
-                        title = stringResource(R.string.build_source_defconfigs),
-                        subtitle = config.sourceDefconfigs.joinToString(" -> ")
-                            .ifBlank { stringResource(R.string.build_source_defconfig_base_hint) },
-                        leadingIcon = Icons.Default.Tune,
-                        trailingContent = {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    AnimatedVisibility(
+                        visible = state.buildStatus != BuildStatus.IDLE,
+                        enter = fadeIn() + slideInVertically { -it / 3 } + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        val kernelActiveRuns = remember(state.activeBuildRuns) {
+                            state.activeBuildRuns.filter { it.isKernelBuild() }
+                        }
+                        val managerActiveRuns = remember(state.activeBuildRuns) {
+                            state.activeBuildRuns.filter { it.isManagerBuild() }
+                        }
+                        val kernelRunningChips = remember(kernelActiveRuns, state.buildQueue) {
+                            buildRunChipsForStatus(kernelActiveRuns, state.buildQueue, running = true)
+                        }
+                        val kernelQueuedChips = remember(kernelActiveRuns, state.buildQueue) {
+                            buildRunChipsForStatus(kernelActiveRuns, state.buildQueue, running = false)
+                        }
+                        val managerRunningChips = remember(managerActiveRuns, state.buildQueue) {
+                            buildRunChipsForStatus(managerActiveRuns, state.buildQueue, running = true)
+                        }
+                        val managerQueuedChips = remember(managerActiveRuns, state.buildQueue) {
+                            buildRunChipsForStatus(managerActiveRuns, state.buildQueue, running = false)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            BuildKindProgressBlock(
+                                title = stringResource(R.string.status_build),
+                                status = state.kernelBuildStatus,
+                                progress = state.kernelBuildProgress,
+                                currentRun = state.kernelCurrentRun,
+                                activeRunCount = state.kernelActiveBuildRuns.size,
+                                cancellingRunIds = state.cancellingWorkflowRunIds,
+                                runningChips = kernelRunningChips,
+                                queuedChips = kernelQueuedChips,
+                                onCancel = vm::cancelWorkflowRun,
                             )
-                        },
-                        onClick = ::openDefconfigEditorPage
-                    )
-                    if (config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE) {
-                        Text(
-                            text = stringResource(
-                                if (state.customSourceSecretConfigured) {
-                                    R.string.build_source_secret_exists
+                            if (state.managerBuildStatus != BuildStatus.IDLE || state.managerCurrentRun != null) {
+                                BuildKindProgressBlock(
+                                    title = stringResource(R.string.status_manager_build),
+                                    status = state.managerBuildStatus,
+                                    progress = state.managerBuildProgress,
+                                    currentRun = state.managerCurrentRun,
+                                    activeRunCount = state.managerActiveBuildRuns.size,
+                                    cancellingRunIds = state.cancellingWorkflowRunIds,
+                                    runningChips = managerRunningChips,
+                                    queuedChips = managerQueuedChips,
+                                    onCancel = vm::cancelWorkflowRun,
+                                )
+                            }
+                        }
+                    }
+                } else if (step == 1) {
+                    WizardPanel {
+                        if (isCustomSourceBuild) {
+                            OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                value = config.sourceUrl,
+                                onValueChange = { vm.updateBuildConfig(config.copy(sourceUrl = it)) },
+                                label = { Text(stringResource(R.string.build_source_repo_url)) },
+                                placeholder = { Text("https://github.com/LineageOS/android_kernel_xxx.git") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            var sourceRefFocused by remember { mutableStateOf(false) }
+                            OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                value = config.sourceRef,
+                                onValueChange = { vm.updateBuildConfig(config.copy(sourceRef = it)) },
+                                label = { Text(stringResource(R.string.build_source_ref)) },
+                                placeholder = { Text("lineage-23.2 或 40 位 commit SHA") },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { focusState ->
+                                        val wasFocused = sourceRefFocused
+                                        sourceRefFocused = focusState.isFocused
+                                        // 失焦时自动从源码 Makefile 检测内核版本
+                                        if (wasFocused && !focusState.isFocused) {
+                                            vm.detectCustomSourceVersion()
+                                        }
+                                    },
+                                singleLine = true
+                            )
+                            val publicSourceLabel = stringResource(R.string.build_source_public)
+                            val privateSourceLabel = stringResource(R.string.build_source_private)
+                            WizardPicker(
+                                label = stringResource(R.string.build_source_access),
+                                value = config.sourceAccessMode,
+                                options = listOf(SOURCE_ACCESS_PUBLIC, SOURCE_ACCESS_GITHUB_PRIVATE),
+                                optionLabel = { mode ->
+                                    if (mode == SOURCE_ACCESS_GITHUB_PRIVATE) {
+                                        privateSourceLabel
+                                    } else {
+                                        publicSourceLabel
+                                    }
+                                },
+                                onSelect = { vm.updateBuildConfig(config.copy(sourceAccessMode = it)) }
+                            )
+                            OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                value = config.sourceKernelVersionOverride,
+                                onValueChange = {
+                                    vm.updateBuildConfig(config.copy(sourceKernelVersionOverride = it))
+                                },
+                                label = { Text(stringResource(R.string.build_source_kernel_version)) },
+                                placeholder = { Text("5.10.177") },
+                                supportingText = {
+                                    when {
+                                        state.customSourceDetecting ->
+                                            Text(stringResource(R.string.build_source_detecting))
+                                        state.customSourceDetectError != null ->
+                                            Text(
+                                                state.customSourceDetectError!!,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        else ->
+                                            Text(stringResource(R.string.build_source_kernel_version_hint))
+                                    }
+                                },
+                                trailingIcon = if (state.customSourceDetecting) {
+                                    {
+                                        AppSpinner(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    }
                                 } else {
-                                    R.string.build_source_secret_missing
-                                }
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                } else if (isOnePlusBuild) {
-                    DropdownField(
-                        label = stringResource(R.string.build_oneplus_device_manifest),
-                        value = config.onePlusDeviceManifest,
-                        options = KernelSupport.onePlusDeviceManifestOptions,
-                        optionLabel = KernelSupport::onePlusDeviceLabel,
-                        onSelect = { manifest ->
-                            val profile = KernelSupport.onePlusDeviceProfile(manifest)
-                            vm.updateBuildConfig(
-                                KernelSupport.normalize(
-                                    config.copy(
-                                        onePlusDeviceManifest = manifest,
-                                        onePlusCpu = profile?.cpu ?: config.onePlusCpu,
-                                        androidVersion = profile?.androidVersion ?: config.androidVersion,
-                                        kernelVersion = profile?.kernelVersion ?: config.kernelVersion
-                                    )
-                                )
+                                    null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
                             )
-                        }
-                    )
-                    Text(
-                        text = stringResource(R.string.build_oneplus_profile_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ReadOnlyField(
-                        label = stringResource(R.string.build_oneplus_cpu),
-                        value = config.onePlusCpu
-                    )
-                    ReadOnlyField(
-                        label = stringResource(R.string.build_android_version),
-                        value = config.androidVersion
-                    )
-                    ReadOnlyField(
-                        label = stringResource(R.string.build_kernel_version),
-                        value = config.kernelVersion
-                    )
-                } else {
-                    DropdownField(
-                        label = stringResource(R.string.build_android_version),
-                        value = config.androidVersion,
-                        options = KernelSupport.androidVersions(),
-                        recommendedValue = recommended?.androidVersion,
-                        onSelect = {
-                            vm.updateBuildConfig(
-                                KernelSupport.normalize(
-                                    config.copy(
-                                        androidVersion = it,
-                                        kernelVersion = KernelSupport.kernelForAndroid(it)
-                                    )
-                                )
+                            OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                value = config.osPatchLevel,
+                                onValueChange = { vm.updateBuildConfig(config.copy(osPatchLevel = it)) },
+                                label = { Text(stringResource(R.string.build_source_patch_month)) },
+                                placeholder = { Text(stringResource(R.string.build_source_patch_month_placeholder)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
                             )
-                        }
-                    )
-                    DropdownField(
-                        label = stringResource(R.string.build_kernel_version),
-                        value = config.kernelVersion,
-                        options = KernelSupport.kernelVersions(),
-                        recommendedValue = recommended?.kernelVersion,
-                        onSelect = {
-                            vm.updateBuildConfig(
-                                KernelSupport.normalize(
-                                    config.copy(
-                                        androidVersion = KernelSupport.androidForKernel(it),
-                                        kernelVersion = it
-                                    )
-                                )
+                            OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                value = config.sourceDeviceLabel,
+                                onValueChange = { vm.updateBuildConfig(config.copy(sourceDeviceLabel = it)) },
+                                label = { Text(stringResource(R.string.build_source_device_label)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
                             )
-                        }
-                    )
-                    DropdownField(
-                        label = stringResource(R.string.build_sub_level),
-                        value = config.subLevel,
-                        options = subLevelOptions,
-                        recommendedValue = recommended
-                            ?.takeIf {
-                                it.androidVersion == config.androidVersion && it.kernelVersion == config.kernelVersion
-                            }
-                            ?.subLevel,
-                        onSelect = {
-                            vm.updateBuildConfig(KernelSupport.normalize(config.copy(subLevel = it)))
-                        }
-                    )
-                    DropdownField(
-                        label = stringResource(R.string.build_security_patch_level),
-                        value = config.osPatchLevel,
-                        options = osPatchOptions,
-                        recommendedValue = recommended
-                            ?.takeIf {
-                                it.androidVersion == config.androidVersion &&
-                                    it.kernelVersion == config.kernelVersion &&
-                                    it.subLevel == config.subLevel
-                            }
-                            ?.osPatchLevel,
-                        onSelect = {
-                            vm.updateBuildConfig(config.copy(osPatchLevel = it))
-                        }
-                    )
-                    if (config.kernelVersion == "5.10") {
-                        OutlinedTextField(
-                            value = config.revision,
-                            onValueChange = { vm.updateBuildConfig(config.copy(revision = it)) },
-                            label = {
+                            AppListItem(
+                                title = stringResource(R.string.build_source_defconfigs),
+                                subtitle = config.sourceDefconfigs.joinToString(" -> ")
+                                    .ifBlank { stringResource(R.string.build_source_defconfig_base_hint) },
+                                leadingIcon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = ::openDefconfigEditorPage
+                            )
+                            if (config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE) {
                                 Text(
-                                    recommended?.revision?.let {
-                                        stringResource(R.string.build_revision_recommended, it)
-                                    } ?: stringResource(R.string.build_revision_510)
+                                    text = stringResource(
+                                        if (state.customSourceSecretConfigured) {
+                                            R.string.build_source_secret_exists
+                                        } else {
+                                            R.string.build_source_secret_missing
+                                        }
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
-                            },
-                            placeholder = { Text(stringResource(R.string.build_revision_placeholder)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
-                }
-            }
-
-            SectionCard(section = BuildSection.KernelSu) {
-                val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
-                val deprecatedVariantAlias = KernelSupport.isDeprecatedKsuVariantAlias(rawConfig.kernelsuVariant)
-                DropdownField(
-                    label = stringResource(R.string.build_kernelsu_variant),
-                    value = config.kernelsuVariant,
-                    options = ksuVariantOptions,
-                    onSelect = {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(kernelsuVariant = it)))
-                    }
-                )
-                if (deprecatedVariantAlias) {
-                    Text(
-                        text = stringResource(R.string.build_ksu_variant_deprecated),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (noRootScheme) {
-                    Text(
-                        text = if (isOnePlusBuild) {
-                            stringResource(R.string.build_oneplus_no_root_scheme_desc)
+                            }
+                        } else if (isOnePlusBuild) {
+                            WizardPicker(
+                                label = stringResource(R.string.build_oneplus_device_manifest),
+                                value = config.onePlusDeviceManifest,
+                                options = KernelSupport.onePlusDeviceManifestOptions,
+                                optionLabel = KernelSupport::onePlusDeviceLabel,
+                                onSelect = { manifest ->
+                                    val profile = KernelSupport.onePlusDeviceProfile(manifest)
+                                    vm.updateBuildConfig(
+                                        KernelSupport.normalize(
+                                            config.copy(
+                                                onePlusDeviceManifest = manifest,
+                                                onePlusCpu = profile?.cpu ?: config.onePlusCpu,
+                                                androidVersion = profile?.androidVersion ?: config.androidVersion,
+                                                kernelVersion = profile?.kernelVersion ?: config.kernelVersion
+                                            )
+                                        )
+                                    )
+                                }
+                            )
+                            Text(
+                                text = stringResource(R.string.build_oneplus_profile_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            ReadOnlyField(
+                                label = stringResource(R.string.build_oneplus_cpu),
+                                value = config.onePlusCpu
+                            )
+                            ReadOnlyField(
+                                label = stringResource(R.string.build_android_version),
+                                value = config.androidVersion
+                            )
+                            ReadOnlyField(
+                                label = stringResource(R.string.build_kernel_version),
+                                value = config.kernelVersion
+                            )
                         } else {
-                            stringResource(R.string.build_no_root_scheme_desc)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (!isOnePlusBuild) {
-                    DropdownField(
-                        label = stringResource(R.string.build_ksu_branch),
-                        value = KernelSupport.normalizeKsuBranch(config.kernelsuBranch),
-                        options = ksuBranchOptions,
-                        onSelect = {
-                            vm.updateBuildConfig(
-                                KernelSupport.normalize(config.copy(kernelsuBranch = it))
-                            )
+                            GkiVersionFields(config, recommended, vm::updateBuildConfig)
+                        }
+                    }
+                } else if (step == 2) {
+                    WizardRoot(config, rawConfig.kernelsuVariant, vm::updateBuildConfig)
+                } else if (step == 3) {
+                    WizardFeatures(config, vm::updateBuildConfig)
+                } else {
+                    WizardSummary(config)
+                    WizardDisclosure(stringResource(R.string.build_kernel_options_title),
+                        buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
+                    BuildModuleEntry(
+                        names = customModuleGroups.map { it.displayName(stringResource(R.string.build_external_module_default)) },
+                        enabled = config.useCustomExternalModules,
+                        onBrowse = {
+                            childPageBack.resetProgress()
+                            showCatalog = true
                         }
                     )
-                    AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_LATEST) {
-                        Text(
-                            text = stringResource(R.string.build_ksu_branch_latest_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_CUSTOM) {
-                        OutlinedTextField(
-                            value = config.customRef,
-                            onValueChange = { vm.updateBuildConfig(config.copy(customRef = it)) },
-                            label = { Text(stringResource(R.string.build_custom_ksu_ref)) },
-                            placeholder = { Text(stringResource(R.string.build_custom_ksu_ref_placeholder)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.build_oneplus_ksu_branch_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            SectionCard(section = BuildSection.Features) {
-                val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
-                val kpmSupported = KernelSupport.isKpmSupported(
-                    config.buildTarget,
-                    config.kernelsuVariant,
-                    config.kernelsuBranch
-                )
-                if (isOnePlusBuild) {
-                    val proxyAllowed = !config.onePlusCpu.startsWith("mt")
-                    val onePlusSusfsSupported = KernelSupport.onePlusSusfsSupported(config.androidVersion, config.kernelVersion)
-                    val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
-                    val onePlusLz4kdSupported = KernelSupport.onePlusLz4kdSupported(config.kernelVersion)
-                    SwitchRow(
-                        stringResource(R.string.build_enable_susfs),
-                        !config.cancelSusfs && onePlusSusfsSupported,
-                        enabled = !noRootScheme && onePlusSusfsSupported && susfsSelectable
-                    ) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
-                    }
-                    if (!onePlusSusfsSupported) {
-                        Text(
-                            text = stringResource(R.string.build_oneplus_susfs_unsupported),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(useKpm = it)))
-                    }
-                    SwitchRow(
-                        stringResource(R.string.build_oneplus_lz4kd),
-                        config.onePlusUseLz4kd && onePlusLz4kdSupported,
-                        enabled = onePlusLz4kdSupported
-                    ) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(onePlusUseLz4kd = it)))
-                    }
-                    if (!onePlusLz4kdSupported) {
-                        Text(
-                            text = stringResource(R.string.build_oneplus_lz4kd_unsupported),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg) {
-                        vm.updateBuildConfig(config.copy(useBbg = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_oneplus_bbr), config.onePlusUseBbr) {
-                        vm.updateBuildConfig(config.copy(onePlusUseBbr = it))
-                    }
-                    SwitchRow(
-                        stringResource(R.string.build_oneplus_proxy_optimization),
-                        config.onePlusUseProxyOptimization,
-                        enabled = proxyAllowed
-                    ) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(onePlusUseProxyOptimization = it)))
-                    }
-                    if (!proxyAllowed) {
-                        Text(
-                            text = stringResource(R.string.build_oneplus_proxy_mtk_disabled),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    SwitchRow(stringResource(R.string.build_oneplus_unicode_bypass), config.onePlusUseUnicodeBypass) {
-                        vm.updateBuildConfig(config.copy(onePlusUseUnicodeBypass = it))
-                    }
-                } else {
-                    val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
-                    val bbgSupported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
-                    val suppOpSupported = KernelSupport.suppOpSupported(config.androidVersion, config.kernelVersion)
-                    SwitchRow(
-                        stringResource(R.string.build_enable_susfs),
-                        !config.cancelSusfs,
-                        enabled = !noRootScheme && susfsSelectable
-                    ) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
-                        vm.updateBuildConfig(config.copy(useZram = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg && bbgSupported, enabled = bbgSupported) {
-                        vm.updateBuildConfig(config.copy(useBbg = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_ddk), config.useDdk) {
-                        vm.updateBuildConfig(config.copy(useDdk = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_ntsync), config.useNtsync) {
-                        vm.updateBuildConfig(config.copy(useNtsync = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_networking), config.useNetworking) {
-                        vm.updateBuildConfig(config.copy(useNetworking = it))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
-                        vm.updateBuildConfig(KernelSupport.normalize(config.copy(useKpm = it)))
-                    }
-                    SwitchRow(stringResource(R.string.build_enable_rekernel), config.useRekernel) {
-                        vm.updateBuildConfig(config.copy(useRekernel = it))
-                    }
-                    DropdownField(
-                        label = stringResource(R.string.build_virtualization_support),
-                        value = config.virtualizationSupport,
-                        options = virtualizationSupportOptions,
-                        onSelect = { vm.updateBuildConfig(config.copy(virtualizationSupport = it)) }
-                    )
-                    SwitchRow(stringResource(R.string.build_enable_oneplus_8e), config.suppOp && suppOpSupported, enabled = suppOpSupported) {
-                        vm.updateBuildConfig(config.copy(suppOp = it))
-                    }
-                }
-            }
-
-            if (!isOnePlusBuild) {
-                SectionCard(
-                    section = BuildSection.CustomKernelOptions,
-                    modifier = Modifier.clickable(onClick = ::openKernelOptionsPage),
-                    subtitle = buildCustomKernelOptionSummaryText(kernelOptionSummary),
-                    trailingContent = {
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                ) {
-                    Text(
-                        text = stringResource(R.string.build_section_kernel_options_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            AnimatedVisibility(!isOnePlusBuild && config.useZram) {
-                SectionCard(section = BuildSection.ZramOptions) {
-                    SwitchRow(stringResource(R.string.build_zram_full_algo), config.zramFullAlgo) {
-                        vm.updateBuildConfig(config.copy(zramFullAlgo = it))
-                    }
-                    if (!config.zramFullAlgo) {
-                        OutlinedTextField(
-                            value = config.zramExtraAlgos,
-                            onValueChange = { vm.updateBuildConfig(config.copy(zramExtraAlgos = it)) },
-                            label = { Text(stringResource(R.string.build_zram_custom_algo)) },
-                            placeholder = { Text(stringResource(R.string.build_zram_algo_placeholder)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(!isOnePlusBuild && config.useKpm) {
-                SectionCard(section = BuildSection.KpmOptions) {
-                    OutlinedTextField(
-                        value = config.kpmPassword,
-                        onValueChange = { vm.updateBuildConfig(config.copy(kpmPassword = it)) },
-                        label = { Text(stringResource(R.string.build_kpm_password)) },
-                        placeholder = { Text(stringResource(R.string.build_kpm_password_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            }
-
-            if (!isOnePlusBuild) {
-            SectionCard(section = BuildSection.CustomModules) {
-                SwitchRow(stringResource(R.string.build_enable_custom_modules), config.useCustomExternalModules) {
-                    vm.updateBuildConfig(config.copy(useCustomExternalModules = it))
-                }
-                AnimatedVisibility(config.useCustomExternalModules) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val catalogGroups = customModuleGroups.filter { it.catalogModule != null }
-                        val manualGroups = customModuleGroups.filter { it.catalogModule == null }
-                        if (catalogGroups.isNotEmpty()) {
-                            Text(
-                                text = stringResource(R.string.build_add_from_module_repo),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            catalogGroups.forEach { group ->
-                                key(group.key) {
-                                    AnimatedVisibility(
-                                        visible = group.key !in removingCustomModuleKeys,
-                                        enter = fadeIn() + expandVertically(),
-                                        exit = fadeOut() + shrinkVertically()
-                                    ) {
-                                        ExpressiveListItem(
-                                            title = group.displayName(stringResource(R.string.build_external_module_default)),
-                                            subtitle = group.subtitle(
-                                                noStageLabel = stringResource(R.string.build_stage_none),
-                                                sourcePrefix = stringResource(R.string.build_source_list, "%s")
-                                            ),
-                                            leadingIcon = Icons.Default.CheckCircle,
-                                            trailingContent = {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (group.entryKind == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
-                                                                openModuleSetEditor(group)
-                                                            } else {
-                                                                editingCustomModuleGroup = group
-                                                                editingCustomModuleStages = group.stages
-                                                            }
-                                                        }
-                                                    ) {
-                                                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.build_edit_injection_stage))
-                                                    }
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (group.key in removingCustomModuleKeys) return@IconButton
-                                                            removingCustomModuleKeys =
-                                                                (removingCustomModuleKeys + group.key).distinct()
-                                                            coroutineScope.launch {
-                                                                delay(CATALOG_MODULE_REMOVE_DELAY_MS)
+                    WizardDisclosure(stringResource(R.string.catalog_manage)) {
+                        SwitchRow(stringResource(R.string.build_enable_custom_modules), config.useCustomExternalModules) {
+                            vm.updateBuildConfig(config.copy(useCustomExternalModules = it))
+                        }
+                        AnimatedVisibility(config.useCustomExternalModules) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                customModuleGroups.forEach { group ->
+                                    key(group.key) {
+                                        AnimatedVisibility(
+                                            visible = group.key !in removingCustomModuleKeys,
+                                            enter = fadeIn() + expandVertically(),
+                                            exit = fadeOut() + shrinkVertically()
+                                        ) {
+                                            AppListItem(
+                                                title = group.displayName(stringResource(R.string.build_external_module_default)),
+                                                subtitle = group.subtitle(
+                                                    noStageLabel = stringResource(R.string.build_stage_none),
+                                                    sourcePrefix = stringResource(R.string.build_source_list, "%s"),
+                                                    afterPatchLabel = stringResource(R.string.catalog_patch),
+                                                    beforeBuildLabel = stringResource(R.string.catalog_build)
+                                                ),
+                                                leadingIcon = Icons.Default.CheckCircle,
+                                                trailingContent = {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        AppIconButton(
+                                                            onClick = {
                                                                 if (group.entryKind == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
-                                                                    vm.removeModuleSetSelection(group.groupRepoUrl.ifBlank { group.url })
+                                                                    openModuleSetEditor(group)
                                                                 } else {
-                                                                    vm.setCustomExternalModuleStages(group.url, emptyList())
+                                                                    editingCustomModuleGroup = group
+                                                                    editingCustomModuleStages = group.stages
                                                                 }
-                                                                removingCustomModuleKeys =
-                                                                    removingCustomModuleKeys - group.key
                                                             }
-                                                        },
-                                                        enabled = group.key !in removingCustomModuleKeys
-                                                    ) {
-                                                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.build_remove_module))
+                                                        ) {
+                                                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.build_edit_injection_stage))
+                                                        }
+                                                        AppIconButton(
+                                                            onClick = {
+                                                                if (group.key in removingCustomModuleKeys) return@AppIconButton
+                                                                removingCustomModuleKeys =
+                                                                    (removingCustomModuleKeys + group.key).distinct()
+                                                                coroutineScope.launch {
+                                                                    delay(CATALOG_MODULE_REMOVE_DELAY_MS)
+                                                                    if (group.entryKind == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
+                                                                        vm.removeModuleSetSelection(group.groupRepoUrl.ifBlank { group.url })
+                                                                    } else {
+                                                                        vm.setCustomExternalModuleStages(group.url, emptyList())
+                                                                    }
+                                                                    removingCustomModuleKeys =
+                                                                        removingCustomModuleKeys - group.key
+                                                                }
+                                                            },
+                                                            enabled = group.key !in removingCustomModuleKeys
+                                                        ) {
+                                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.build_remove_module))
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (customModuleGroups.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+
+                                OutlinedTextField(
+                                    colors = appFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                    value = customModuleUrl,
+                                    onValueChange = { customModuleUrl = it },
+                                    label = { Text(stringResource(R.string.build_repo_url)) },
+                                    placeholder = { Text("https://github.com/user/module") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                AppButton(
+                                    onClick = {
+                                        val cleanUrl = customModuleUrl.trim()
+                                        if (cleanUrl.isNotEmpty()) {
+                                            coroutineScope.launch {
+                                                vm.checkCustomExternalModuleMetadata(cleanUrl)?.let { metadata ->
+                                                    if (metadata.kind == ModuleCatalogItemKind.MODULE_SET) {
+                                                        val group = BuildCustomModuleGroup(
+                                                            url = cleanUrl,
+                                                            stages = emptyList(),
+                                                            catalogModule = null,
+                                                            entryKind = CustomExternalModuleEntryKind.MODULE_SET_CHILD,
+                                                            groupRepoUrl = cleanUrl,
+                                                            groupName = metadata.name
+                                                        )
+                                                        val currentGroupModules = config.customExternalModules.filter {
+                                                            CustomExternalModuleEntryKind.normalize(it.entryKind) ==
+                                                                CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
+                                                                (
+                                                                    it.groupRepoUrl.equals(cleanUrl, ignoreCase = true) ||
+                                                                        (it.groupRepoUrl.isBlank() && it.url.equals(cleanUrl, ignoreCase = true))
+                                                                    )
+                                                        }
+                                                        pendingCustomModuleUrl = cleanUrl
+                                                        pendingCustomModuleMetadata = null
+                                                        selectedCustomModuleStages = emptyList()
+                                                        configureModuleSetEditor(group, metadata, currentGroupModules)
+                                                    } else {
+                                                        pendingCustomModuleUrl = cleanUrl
+                                                        pendingCustomModuleMetadata = metadata
+                                                        selectedCustomModuleStages = metadata.recommendedStages
+                                                            .filter { it in metadata.supportedStages }
+                                                            .ifEmpty { listOf(metadata.defaultStage) }
                                                     }
                                                 }
                                             }
-                                        )
-                                    }
+                                        }
+                                    },
+                                    enabled = customModuleUrl.isNotBlank() && !state.validatingCustomExternalModule,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.validatingCustomExternalModule) {
+                                            Icons.Default.Refresh
+                                        } else {
+                                            Icons.Default.Add
+                                        },
+                                        contentDescription = null
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (state.validatingCustomExternalModule) {
+                                            stringResource(R.string.build_checking)
+                                        } else {
+                                            stringResource(R.string.build_check_module)
+                                        }
+                                    )
                                 }
-                            }
-                        }
 
-                        if (manualGroups.isNotEmpty()) {
-                            Text(
-                                text = stringResource(R.string.build_manual_add),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            manualGroups.forEach { group ->
-                                key(group.key) {
-                                    AnimatedVisibility(
-                                        visible = group.key !in removingCustomModuleKeys,
-                                        enter = fadeIn() + expandVertically(),
-                                        exit = fadeOut() + shrinkVertically()
+                                state.customExternalModuleError?.let { err ->
+                                    val shape = MaterialTheme.shapes.medium
+                                    Card(
+                                        modifier = Modifier.blurredCardBackground(shape),
+                                        shape = shape,
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = blurredCardSurfaceColor(MaterialTheme.colorScheme.errorContainer)
+                                        )
                                     ) {
-                                        ExpressiveListItem(
-                                            title = group.displayName(stringResource(R.string.build_external_module_default)),
-                                            subtitle = group.subtitle(
-                                                noStageLabel = stringResource(R.string.build_stage_none),
-                                                sourcePrefix = stringResource(R.string.build_source_list, "%s")
-                                            ),
-                                            leadingIcon = Icons.Default.Extension,
-                                            trailingContent = {
-                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (group.entryKind == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
-                                                                openModuleSetEditor(group)
-                                                            } else {
-                                                                editingCustomModuleGroup = group
-                                                                editingCustomModuleStages = group.stages
-                                                            }
-                                                        }
-                                                    ) {
-                                                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.build_edit_injection_stage))
-                                                    }
-                                                    IconButton(
-                                                        onClick = {
-                                                            if (group.key in removingCustomModuleKeys) return@IconButton
-                                                            removingCustomModuleKeys =
-                                                                (removingCustomModuleKeys + group.key).distinct()
-                                                            coroutineScope.launch {
-                                                                delay(CATALOG_MODULE_REMOVE_DELAY_MS)
-                                                                if (group.entryKind == CustomExternalModuleEntryKind.MODULE_SET_CHILD) {
-                                                                    vm.removeModuleSetSelection(group.groupRepoUrl.ifBlank { group.url })
-                                                                } else {
-                                                                    vm.setCustomExternalModuleStages(group.url, emptyList())
-                                                                }
-                                                                removingCustomModuleKeys =
-                                                                    removingCustomModuleKeys - group.key
-                                                            }
-                                                        },
-                                                        enabled = group.key !in removingCustomModuleKeys
-                                                    ) {
-                                                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.build_remove_module))
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (customModuleGroups.isNotEmpty()) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-
-                        OutlinedTextField(
-                            value = customModuleUrl,
-                            onValueChange = { customModuleUrl = it },
-                            label = { Text(stringResource(R.string.build_repo_url)) },
-                            placeholder = { Text("https://github.com/user/module") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        Button(
-                            onClick = {
-                                val cleanUrl = customModuleUrl.trim()
-                                if (cleanUrl.isNotEmpty()) {
-                                    coroutineScope.launch {
-                                        vm.checkCustomExternalModuleMetadata(cleanUrl)?.let { metadata ->
-                                            if (metadata.kind == ModuleCatalogItemKind.MODULE_SET) {
-                                                val group = BuildCustomModuleGroup(
-                                                    url = cleanUrl,
-                                                    stages = emptyList(),
-                                                    catalogModule = null,
-                                                    entryKind = CustomExternalModuleEntryKind.MODULE_SET_CHILD,
-                                                    groupRepoUrl = cleanUrl,
-                                                    groupName = metadata.name
+                                        Row(
+                                            Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Error,
+                                                null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                err,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            AppIconButton(onClick = { vm.clearCustomExternalModuleError() }) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.close_error),
+                                                    tint = MaterialTheme.colorScheme.error
                                                 )
-                                                val currentGroupModules = config.customExternalModules.filter {
-                                                    CustomExternalModuleEntryKind.normalize(it.entryKind) ==
-                                                        CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
-                                                        (
-                                                            it.groupRepoUrl.equals(cleanUrl, ignoreCase = true) ||
-                                                                (it.groupRepoUrl.isBlank() && it.url.equals(cleanUrl, ignoreCase = true))
-                                                            )
-                                                }
-                                                pendingCustomModuleUrl = cleanUrl
-                                                pendingCustomModuleMetadata = null
-                                                selectedCustomModuleStages = emptyList()
-                                                configureModuleSetEditor(group, metadata, currentGroupModules)
-                                            } else {
-                                                pendingCustomModuleUrl = cleanUrl
-                                                pendingCustomModuleMetadata = metadata
-                                                selectedCustomModuleStages = metadata.recommendedStages
-                                                    .filter { it in metadata.supportedStages }
-                                                    .ifEmpty { listOf(metadata.defaultStage) }
                                             }
                                         }
                                     }
                                 }
-                            },
-                            enabled = customModuleUrl.isNotBlank() && !state.validatingCustomExternalModule,
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (state.validatingCustomExternalModule) {
-                                    Icons.Default.Refresh
-                                } else {
-                                    Icons.Default.Add
-                                },
-                                contentDescription = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (state.validatingCustomExternalModule) {
-                                    stringResource(R.string.build_checking)
-                                } else {
-                                    stringResource(R.string.build_check_module)
-                                }
-                            )
-                        }
 
-                        state.customExternalModuleError?.let { err ->
-                            val shape = MaterialTheme.shapes.medium
-                            Card(
-                                modifier = Modifier.blurredCardBackground(shape),
-                                shape = shape,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = blurredCardSurfaceColor(MaterialTheme.colorScheme.errorContainer)
-                                )
-                            ) {
-                                Row(
-                                    Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.Error,
-                                        null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        err,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(onClick = { vm.clearCustomExternalModuleError() }) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = stringResource(R.string.close_error),
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
                             }
                         }
-
                     }
+
+                    WizardStamp(config, vm::updateBuildConfig)
                 }
-            }
-
-            SectionCard(section = BuildSection.OptionalConfig) {
-                OutlinedTextField(
-                    value = config.version,
-                    onValueChange = { vm.updateBuildConfig(config.copy(version = it)) },
-                    label = { Text(stringResource(R.string.build_custom_version_optional)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                ConfigPreviewText(versionPreview)
-                OutlinedTextField(
-                    value = config.buildTime,
-                    onValueChange = { vm.updateBuildConfig(config.copy(buildTime = it)) },
-                    label = { Text(stringResource(R.string.build_custom_time_optional)) },
-                    placeholder = { Text(stringResource(R.string.build_time_placeholder)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                ConfigPreviewText(buildTimePreview)
-            }
-            }
-
-            // Submit button
-            Button(
-                onClick = {
-                    val validationError = KernelSupport.validateCustomSource(config)
-                    if (validationError != null) {
-                        Toast.makeText(context, validationError, Toast.LENGTH_LONG).show()
-                    } else {
-                        showConfirmDialog = true
-                    }
-                },
-                enabled = !state.customSourceSecretOperationInFlight,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Icon(Icons.Default.RocketLaunch, null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (activeBuild || activeQueueCount > 0 || state.buildQueueProcessing) {
-                        stringResource(R.string.build_add_queue)
-                    } else {
-                        stringResource(R.string.build_submit)
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(80.dp + outerPadding.calculateBottomPadding()))
             }
         }
 
@@ -2224,11 +1823,18 @@ fun BuildScreen(
                     backgroundUri = state.customBackgroundUri,
                     backgroundImageEnabled = state.backgroundImageEnabled
                 )
-                BlurScreenScaffold(
+                if (showCatalog || catalogExiting) {
+                    BuildModuleRepositoryScreenContent(
+                        vm = vm,
+                        outerPadding = PaddingValues(0.dp),
+                        onRepositoryPageVisibleChange = {},
+                        onReturn = childPageBack::requestDismiss
+                    )
+                } else BlurScreenScaffold(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = when {
                                 showBuildQueuePage -> stringResource(R.string.build_queue_title)
                                 showKernelOptionsPage -> stringResource(R.string.build_kernel_options_title)
@@ -2236,7 +1842,7 @@ fun BuildScreen(
                                 else -> stringResource(R.string.build_plan_library)
                             },
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.build_back_to_config))
                                 }
                             },
@@ -2244,13 +1850,15 @@ fun BuildScreen(
                             actions = {
                                 if (showKernelOptionsPage) {
                                     Box {
-                                        IconButton(onClick = { showKernelOptionActionMenu = true }) {
+                                        AppIconButton(onClick = { showKernelOptionActionMenu = true }) {
                                             Icon(
                                                 Icons.Default.Add,
                                                 contentDescription = stringResource(R.string.build_kernel_option_menu)
                                             )
                                         }
                                         DropdownMenu(
+                                            shape = MaterialTheme.shapes.medium,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                             expanded = showKernelOptionActionMenu,
                                             onDismissRequest = { showKernelOptionActionMenu = false }
                                         ) {
@@ -2276,7 +1884,7 @@ fun BuildScreen(
                                             )
                                         }
                                     }
-                                    IconButton(
+                                    AppIconButton(
                                         onClick = {
                                             clearAllKernelOptions = false
                                             showClearKernelOptionsDialog = true
@@ -2368,7 +1976,7 @@ private fun BuildPlanPageBackground(
 }
 
 @Composable
-private fun BuildPlanToolsCard(
+internal fun BuildPlanToolsCard(
     plansCount: Int,
     pendingQueueCount: Int,
     activeQueueCount: Int,
@@ -2381,47 +1989,26 @@ private fun BuildPlanToolsCard(
     onShare: () -> Unit,
     onImport: () -> Unit
 ) {
-    ExpressiveSectionCard(
-        title = stringResource(R.string.build_plan_tools_title),
-        subtitle = stringResource(R.string.build_plan_tools_desc),
-        icon = Icons.Default.FolderOpen
-    ) {
-        Column(
-            modifier = Modifier.animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = currentSummary,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) 3 else 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                IconButton(onClick = { onExpandedChange(!expanded) }) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) {
-                            stringResource(R.string.build_collapse_plan_tools)
-                        } else {
-                            stringResource(R.string.build_expand_plan_tools)
-                        }
-                    )
-                }
-            }
+    Column {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onExpandedChange(!expanded) }
+            .padding(horizontal = 6.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.FolderOpen, null, Modifier.size(20.dp))
+            Text(stringResource(R.string.build_plan_tools_title), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall)
+            Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                stringResource(if (expanded) R.string.build_collapse_plan_tools else R.string.build_expand_plan_tools))
+        }
+        Column {
             AnimatedVisibility(
                 visible = expanded,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(currentSummary, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onSave,
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
@@ -2429,7 +2016,7 @@ private fun BuildPlanToolsCard(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.build_save))
                         }
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onLibrary,
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
@@ -2439,7 +2026,7 @@ private fun BuildPlanToolsCard(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onQueue,
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
@@ -2447,7 +2034,7 @@ private fun BuildPlanToolsCard(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.build_queue_short))
                         }
-                        Button(
+                        AppButton(
                             onClick = onShare,
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
@@ -2457,7 +2044,7 @@ private fun BuildPlanToolsCard(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                        AppOutlinedButton(
                             onClick = onImport,
                             modifier = Modifier.fillMaxWidth().height(44.dp)
                         ) {
@@ -2500,12 +2087,14 @@ private fun SaveBuildPlanDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Add, null) },
         title = { Text(stringResource(R.string.build_save_plan)) },
         text = {
             OutlinedTextField(
+                colors = appFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 value = name,
                 onValueChange = onNameChange,
                 label = { Text(stringResource(R.string.build_plan_name)) },
@@ -2514,12 +2103,12 @@ private fun SaveBuildPlanDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Text(stringResource(R.string.build_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -2537,13 +2126,15 @@ private fun ImportBuildPlanDialog(
     onSave: (BuildPlanImportPreview) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Download, null) },
         title = { Text(stringResource(R.string.build_import_plan)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = code,
                     onValueChange = onCodeChange,
                     label = { Text(stringResource(R.string.build_abkp2_code)) },
@@ -2560,7 +2151,7 @@ private fun ImportBuildPlanDialog(
                     )
                 }
                 preview?.let {
-                    ExpressiveListItem(
+                    AppListItem(
                         title = it.plan.name,
                         subtitle = "${buildPlanScopeLabel(it.scope)}\n${buildPlanSummary(it.plan.config)}",
                         leadingIcon = Icons.Default.CheckCircle,
@@ -2571,7 +2162,7 @@ private fun ImportBuildPlanDialog(
         },
         confirmButton = {
             if (preview == null) {
-                Button(
+                AppButton(
                     onClick = onParse,
                     enabled = code.isNotBlank()
                 ) {
@@ -2579,17 +2170,17 @@ private fun ImportBuildPlanDialog(
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onSave(preview) }) {
+                    AppTextButton(onClick = { onSave(preview) }) {
                         Text(stringResource(R.string.build_save))
                     }
-                    Button(onClick = { onApply(preview) }) {
+                    AppButton(onClick = { onApply(preview) }) {
                         Text(stringResource(R.string.build_apply))
                     }
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -2602,13 +2193,13 @@ private fun ShareBuildPlanScopeDialog(
     onDismiss: () -> Unit,
     onShare: (BuildPlanShareScope) -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Share, null) },
         title = { Text(stringResource(R.string.build_share_plan)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExpressiveListItem(
+                AppListItem(
                     title = plan.name.ifBlank { stringResource(R.string.build_current_plan) },
                     subtitle = buildPlanSummary(plan.config),
                     leadingIcon = Icons.Default.FolderOpen
@@ -2621,12 +2212,12 @@ private fun ShareBuildPlanScopeDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onShare(BuildPlanShareScope.FULL) }) {
+            AppButton(onClick = { onShare(BuildPlanShareScope.FULL) }) {
                 Text(stringResource(R.string.build_full_plan))
             }
         },
         dismissButton = {
-            TextButton(onClick = { onShare(BuildPlanShareScope.FEATURES_ONLY) }) {
+            AppTextButton(onClick = { onShare(BuildPlanShareScope.FEATURES_ONLY) }) {
                 Text(stringResource(R.string.build_features_only))
             }
         }
@@ -2649,9 +2240,9 @@ private fun BuildPlanLibraryPage(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         if (plans.isEmpty()) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.build_no_plans),
                 subtitle = stringResource(R.string.build_no_plans_desc),
                 icon = Icons.Default.FolderOpen
@@ -2685,13 +2276,13 @@ private fun BuildPlanLibraryItem(
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = plan.name,
         subtitle = buildPlanSummary(plan.config),
         icon = Icons.Default.FolderOpen
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            AppButton(
                 onClick = onApply,
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
@@ -2699,7 +2290,7 @@ private fun BuildPlanLibraryItem(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.build_apply_edit))
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onShare,
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
@@ -2709,7 +2300,7 @@ private fun BuildPlanLibraryItem(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onRename,
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
@@ -2717,7 +2308,7 @@ private fun BuildPlanLibraryItem(
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.build_rename))
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onDelete,
                 modifier = Modifier.weight(1f).height(42.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -2749,8 +2340,8 @@ private fun BuildQueuePage(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        ExpressiveSectionCard(
+        Spacer(Modifier.height(topBarHeight))
+        AppSectionCard(
             title = stringResource(R.string.build_queue_status),
             subtitle = if (queue.isEmpty()) {
                 stringResource(R.string.build_queue_status_desc)
@@ -2760,7 +2351,7 @@ private fun BuildQueuePage(
             icon = Icons.Default.Queue
         ) {
             if (terminalItems.isNotEmpty()) {
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = onClearCompleted,
                     modifier = Modifier.fillMaxWidth().height(42.dp)
                 ) {
@@ -2782,7 +2373,7 @@ private fun BuildQueuePage(
         }
 
         if (queue.isEmpty()) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.build_no_queue_items),
                 subtitle = stringResource(R.string.build_no_queue_items_desc),
                 icon = Icons.Default.Inbox
@@ -2820,7 +2411,7 @@ private fun BuildQueueItemCard(
     onRetry: () -> Unit,
     onCancelRun: () -> Unit
 ) {
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = "${index + 1}. ${item.name.ifBlank { stringResource(R.string.build_queue_item) }}",
         subtitle = buildPlanSummary(item.config),
         icon = when (item.status) {
@@ -2836,12 +2427,12 @@ private fun BuildQueueItemCard(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            ExpressiveStatusChip(label = item.status.queueStatusLabel(), color = item.status.queueStatusColor())
+            AppStatusChip(label = item.status.queueStatusLabel(), color = item.status.queueStatusColor())
             if (item.runNumber > 0) {
-                ExpressiveStatusChip(label = "#${item.runNumber}", color = MaterialTheme.colorScheme.secondary)
+                AppStatusChip(label = "#${item.runNumber}", color = MaterialTheme.colorScheme.secondary)
             }
             if (item.runId > 0L) {
-                ExpressiveStatusChip(
+                AppStatusChip(
                     label = stringResource(R.string.build_status_run_id, item.runId),
                     color = MaterialTheme.colorScheme.outline,
                 )
@@ -2855,7 +2446,7 @@ private fun BuildQueueItemCard(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onApply,
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
@@ -2864,7 +2455,7 @@ private fun BuildQueueItemCard(
                 Text(stringResource(R.string.build_apply))
             }
             when (item.status) {
-                BuildQueueItemStatus.PENDING -> OutlinedButton(
+                BuildQueueItemStatus.PENDING -> AppOutlinedButton(
                     onClick = onRemove,
                     modifier = Modifier.weight(1f).height(42.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -2874,14 +2465,14 @@ private fun BuildQueueItemCard(
                     Text(stringResource(R.string.build_remove))
                 }
                 BuildQueueItemStatus.DISPATCHING,
-                BuildQueueItemStatus.RUNNING -> Button(
+                BuildQueueItemStatus.RUNNING -> AppButton(
                     onClick = onCancelRun,
                     enabled = item.runId > 0L && !cancelling,
                     modifier = Modifier.weight(1f).height(42.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     if (cancelling) {
-                        LoadingIndicator(Modifier.size(17.dp))
+                        AppSpinner(Modifier.size(17.dp))
                     } else {
                         Icon(Icons.Default.Cancel, null, modifier = Modifier.size(17.dp))
                     }
@@ -2895,7 +2486,7 @@ private fun BuildQueueItemCard(
                     )
                 }
                 BuildQueueItemStatus.FAILED,
-                BuildQueueItemStatus.CANCELLED -> Button(
+                BuildQueueItemStatus.CANCELLED -> AppButton(
                     onClick = onRetry,
                     modifier = Modifier.weight(1f).height(42.dp)
                 ) {
@@ -2903,7 +2494,7 @@ private fun BuildQueueItemCard(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.retry))
                 }
-                BuildQueueItemStatus.DONE -> OutlinedButton(
+                BuildQueueItemStatus.DONE -> AppOutlinedButton(
                     onClick = onRemove,
                     modifier = Modifier.weight(1f).height(42.dp)
                 ) {
@@ -2949,7 +2540,7 @@ private fun ImportCustomKernelOptionsDialog(
     onImport: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Tune, null) },
         title = { Text(stringResource(R.string.build_kernel_option_import_title)) },
@@ -2961,6 +2552,8 @@ private fun ImportCustomKernelOptionsDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = text,
                     onValueChange = onTextChange,
                     label = { Text(stringResource(R.string.build_kernel_option_import_text)) },
@@ -2968,7 +2561,7 @@ private fun ImportCustomKernelOptionsDialog(
                     minLines = 4,
                     maxLines = 8
                 )
-                OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) {
+                AppOutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.build_kernel_option_pick_file))
@@ -2990,12 +2583,12 @@ private fun ImportCustomKernelOptionsDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onImport, enabled = text.isNotBlank()) {
+            AppButton(onClick = onImport, enabled = text.isNotBlank()) {
                 Text(stringResource(R.string.build_import))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3017,7 +2610,7 @@ private fun EditCustomKernelOptionDialog(
         CustomKernelOptionMode.IGNORE to stringResource(R.string.build_kernel_option_mode_ignore),
         CustomKernelOptionMode.RAW to stringResource(R.string.build_kernel_option_mode_raw)
     )
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Tune, null) },
         title = {
@@ -3032,6 +2625,8 @@ private fun EditCustomKernelOptionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = option.symbol,
                     onValueChange = { onOptionChange(option.copy(symbol = it)) },
                     label = { Text(stringResource(R.string.build_kernel_option_symbol)) },
@@ -3048,6 +2643,8 @@ private fun EditCustomKernelOptionDialog(
                 )
                 if (CustomKernelOptionMode.normalize(option.mode) == CustomKernelOptionMode.RAW) {
                     OutlinedTextField(
+                        colors = appFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                         value = option.rawValue,
                         onValueChange = { onOptionChange(option.copy(rawValue = it)) },
                         label = { Text(stringResource(R.string.build_kernel_option_raw_value)) },
@@ -3059,12 +2656,12 @@ private fun EditCustomKernelOptionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Text(stringResource(R.string.build_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3095,7 +2692,7 @@ private fun BuildKernelOptionsPage(
             .fillMaxSize()
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = topBarHeight + 16.dp, bottom = bottomPadding + 24.dp)
+        contentPadding = PaddingValues(top = topBarHeight + 10.dp, bottom = bottomPadding + 24.dp)
     ) {
         item(key = "search") {
             BuildKernelOptionSearchField(
@@ -3121,12 +2718,12 @@ private fun BuildKernelOptionsPage(
                 items = options,
                 key = { indexed -> "${indexed.index}:${indexed.value.symbol}" }
             ) { indexed ->
-                ExpressiveListItem(
+                AppListItem(
                     title = indexed.value.symbol,
                     subtitle = buildCustomKernelOptionSubtitle(indexed.value),
                     leadingIcon = Icons.Default.Tune,
                     trailingContent = {
-                        IconButton(onClick = { onDeleteOption(indexed.index) }) {
+                        AppIconButton(onClick = { onDeleteOption(indexed.index) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
                     },
@@ -3142,15 +2739,8 @@ private fun BuildKernelOptionSearchField(
     value: String,
     onValueChange: (String) -> Unit
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        placeholder = { Text(stringResource(R.string.build_kernel_option_search)) },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp)
-    )
+    dev.abk.ui.AbkSearch(value, onValueChange, placeholder = stringResource(R.string.build_kernel_option_search),
+        clearLabel = stringResource(R.string.clear))
 }
 
 @Composable
@@ -3197,7 +2787,7 @@ private fun ClearCustomKernelOptionsDialog(
         filteredCount > 0 -> stringResource(R.string.build_kernel_option_clear_filtered_confirm, filteredCount)
         else -> stringResource(R.string.build_kernel_option_clear_no_matching, totalCount)
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.DeleteSweep, null) },
         title = { Text(stringResource(R.string.build_kernel_option_clear_title)) },
@@ -3212,7 +2802,7 @@ private fun ClearCustomKernelOptionsDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Checkbox(
+                        AppCheckbox(
                             checked = clearAll,
                             onCheckedChange = onClearAllChange
                         )
@@ -3226,7 +2816,7 @@ private fun ClearCustomKernelOptionsDialog(
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onConfirm,
                 enabled = confirmEnabled,
                 colors = ButtonDefaults.buttonColors(
@@ -3246,7 +2836,7 @@ private fun ClearCustomKernelOptionsDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3318,12 +2908,14 @@ private fun RenameBuildPlanDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Edit, null) },
         title = { Text(stringResource(R.string.build_rename_plan)) },
         text = {
             OutlinedTextField(
+                colors = appFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 value = name,
                 onValueChange = onNameChange,
                 label = { Text(stringResource(R.string.build_plan_name)) },
@@ -3332,12 +2924,12 @@ private fun RenameBuildPlanDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Text(stringResource(R.string.build_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3350,13 +2942,13 @@ private fun DeleteBuildPlanDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Delete, null) },
         title = { Text(stringResource(R.string.build_delete_plan)) },
         text = { Text(stringResource(R.string.build_delete_plan_confirm, plan.name)) },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
@@ -3367,7 +2959,7 @@ private fun DeleteBuildPlanDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3376,7 +2968,7 @@ private fun DeleteBuildPlanDialog(
 
 @Composable
 private fun ConfigPreviewText(preview: String) {
-    ExpressiveListItem(
+    AppListItem(
         title = stringResource(R.string.build_config_preview),
         subtitle = preview,
         leadingIcon = Icons.Default.Visibility,
@@ -3385,35 +2977,106 @@ private fun ConfigPreviewText(preview: String) {
 }
 
 @Composable
-private fun BuildTargetSelector(
-    selected: String,
-    onSelect: (String) -> Unit
+internal fun BuildWizard(
+    modifier: Modifier,
+    onePlus: Boolean,
+    canGoBack: Boolean,
+    busy: Boolean,
+    validate: () -> String?,
+    review: () -> Unit,
+    content: @Composable ColumnScope.(Int) -> Unit
 ) {
-    val options = listOf(
-        AbkSegmentedButtonOption(
-            value = BUILD_TARGET_GKI,
-            label = buildTargetLabel(BUILD_TARGET_GKI)
-        ),
-        AbkSegmentedButtonOption(
-            value = BUILD_TARGET_CUSTOM_SOURCE,
-            label = buildTargetLabel(BUILD_TARGET_CUSTOM_SOURCE)
-        ),
-        AbkSegmentedButtonOption(
-            value = BUILD_TARGET_ONEPLUS,
-            label = buildTargetLabel(BUILD_TARGET_ONEPLUS)
-        )
-    )
-    ExpressiveSectionCard(
-        title = stringResource(R.string.build_target_title),
-        subtitle = stringResource(R.string.build_target_desc),
-        icon = Icons.Default.AccountTree
-    ) {
-        AbkSingleChoiceSegmentedButtonRow(
-            options = options,
-            selectedValue = selected,
-            onSelect = onSelect,
-            modifier = Modifier.fillMaxWidth()
-        )
+    val titles = listOf(R.string.wizard_target, R.string.wizard_version, R.string.wizard_root,
+        R.string.wizard_features,
+        R.string.wizard_extras).take(if (onePlus) 4 else 5)
+    var position by rememberSaveable { mutableIntStateOf(0) }
+    val step = position.coerceAtMost(titles.lastIndex)
+    val last = step == titles.lastIndex
+    val context = LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun move(to: Int) {
+        focus.clearFocus()
+        position = to
+    }
+    androidx.activity.compose.BackHandler(enabled = canGoBack && step > 0) { move(step - 1) }
+    Column(modifier.padding(horizontal = AbkScreenHorizontalPadding)) {
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            titles.indices.forEach { index ->
+                val color by androidx.compose.animation.animateColorAsState(
+                    if (index <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    label = "progress")
+                Box(Modifier.weight(1f).height(3.dp).background(color, RoundedCornerShape(2.dp)))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+            Text(stringResource(titles[step]), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold)
+            Text("${step + 1} / ${titles.size}", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        key(step) {
+            val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(200)) }
+            Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                alpha = reveal.value
+                translationY = (1f - reveal.value) * 10.dp.toPx()
+            }.verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) { content(step) }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (step > 0) {
+                AppOutlinedButton({ move(step - 1) }, Modifier.weight(1f).height(50.dp)) {
+                    Text(stringResource(R.string.wizard_back))
+                }
+            }
+            AppButton(onClick = {
+                val error = if (step == 1 || last) validate() else null
+                when {
+                    error != null -> {
+                        move(1)
+                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    }
+                    last -> review()
+                    else -> move(step + 1)
+                }
+            }, enabled = !busy, modifier = Modifier.weight(1.4f).height(50.dp)) {
+                Text(stringResource(if (last) R.string.wizard_review else R.string.wizard_next))
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BuildTargetSelector(selected: String, onSelect: (String) -> Unit) {
+    listOf(BUILD_TARGET_GKI to R.string.wizard_gki, BUILD_TARGET_CUSTOM_SOURCE to R.string.wizard_source,
+        BUILD_TARGET_ONEPLUS to R.string.wizard_oneplus).forEach { (target, hint) ->
+        val active = selected == target
+        val icon = when (target) {
+            BUILD_TARGET_GKI -> Icons.Default.Memory
+            BUILD_TARGET_ONEPLUS -> Icons.Default.PhoneAndroid
+            else -> Icons.Default.Code
+        }
+        val tint by androidx.compose.animation.animateColorAsState(
+            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "target")
+        val shape = RoundedCornerShape(20.dp)
+        Row(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(tint.copy(alpha = if (active) .06f else 0f))
+            .border(1.dp, if (active) tint else Color.Transparent, shape)
+            .selectable(active, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                if (!active) onSelect(target)
+            }.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(icon, null, Modifier.size(24.dp), tint = tint)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(buildTargetLabel(target), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (active) Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = tint)
+        }
     }
 }
 
@@ -3429,7 +3092,7 @@ private fun BuildDefconfigEditorPage(
     LazyColumn(
         modifier = modifier.padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = topBarHeight + 16.dp, bottom = bottomPadding + 24.dp)
+        contentPadding = PaddingValues(top = topBarHeight + 10.dp, bottom = bottomPadding + 24.dp)
     ) {
         item(key = "hint") {
             Text(
@@ -3458,13 +3121,13 @@ private fun BuildDefconfigEditorPage(
                 items = values,
                 key = { index, value -> "$index:$value" }
             ) { index, value ->
-                ExpressiveListItem(
+                AppListItem(
                     title = "${index + 1}. $value",
                     subtitle = stringResource(R.string.build_source_defconfig_base_hint),
                     leadingIcon = Icons.Default.Tune,
                     trailingContent = {
                         Row {
-                            IconButton(
+                            AppIconButton(
                                 onClick = {
                                     if (index > 0) {
                                         val next = values.toMutableList()
@@ -3474,7 +3137,7 @@ private fun BuildDefconfigEditorPage(
                                 },
                                 enabled = index > 0
                             ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.build_source_move_up)) }
-                            IconButton(
+                            AppIconButton(
                                 onClick = {
                                     if (index < values.lastIndex) {
                                         val next = values.toMutableList()
@@ -3484,7 +3147,7 @@ private fun BuildDefconfigEditorPage(
                                 },
                                 enabled = index < values.lastIndex
                             ) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.build_source_move_down)) }
-                            IconButton(
+                            AppIconButton(
                                 onClick = { onValuesChange(values.filterIndexed { itemIndex, _ -> itemIndex != index }) },
                                 enabled = values.size > 1
                             ) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete)) }
@@ -3500,13 +3163,15 @@ private fun BuildDefconfigEditorPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = draft,
                     onValueChange = { draft = it },
                     label = { Text(stringResource(R.string.build_source_add_defconfig)) },
                     modifier = Modifier.weight(1f),
                     singleLine = true
                 )
-                IconButton(
+                AppIconButton(
                     onClick = {
                         val item = draft.trim()
                         if (item.isNotBlank()) {
@@ -3534,7 +3199,7 @@ private fun copyTextToClipboard(context: Context, label: String, text: String) {
 }
 
 @Composable
-private fun buildPlanSummary(config: KernelBuildConfig): String {
+internal fun buildPlanSummary(config: KernelBuildConfig): String {
     if (config.buildTarget == BUILD_TARGET_CUSTOM_SOURCE) {
         val sourceName = config.sourceUrl.substringAfterLast('/').removeSuffix(".git").ifBlank {
             stringResource(R.string.build_target_custom_source)
@@ -3556,20 +3221,12 @@ private fun buildPlanSummary(config: KernelBuildConfig): String {
             "${config.kernelVersion} · ${config.androidVersion} · ${ksuVariantDisplayName(config.kernelsuVariant)} · $featureSummary"
     }
     val android = config.androidVersion.removePrefix("android").ifBlank { config.androidVersion }
-    val enabled = mutableListOf<String>()
-    if (!config.cancelSusfs) enabled += "SUSFS"
-    if (config.useZram) enabled += "ZRAM"
-    if (config.useBbg) enabled += "BBG"
-    if (config.useDdk) enabled += "DDK"
-    if (config.useNtsync) enabled += "NTsync"
-    if (config.useNetworking) enabled += stringResource(R.string.build_feature_networking)
-    if (config.useKpm) enabled += "KPM"
-    if (config.useRekernel) enabled += "Re-Kernel"
-    if (config.virtualizationSupport != "off") {
-        enabled += stringResource(R.string.build_feature_virtualization, virtualizationSupportLabel(config.virtualizationSupport))
+    val featureSummary = wizardFeatureSummary(config)
+    val externalModuleCount = if (config.useCustomExternalModules) {
+        catalogSelections(config.customExternalModules).size
+    } else {
+        0
     }
-    val featureSummary = enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString("、")
-    val externalModuleCount = if (config.useCustomExternalModules) config.customExternalModules.size else 0
     val kernelOptionCount = config.customKernelOptions.size
     val ksuSummary = when {
         config.kernelsuVariant == KSU_VARIANT_NONE -> ksuVariantDisplayName(config.kernelsuVariant)
@@ -3585,135 +3242,6 @@ private fun buildPlanSummary(config: KernelBuildConfig): String {
 private fun buildPlanScopeLabel(scope: BuildPlanShareScope): String = when (scope) {
     BuildPlanShareScope.FULL -> stringResource(R.string.build_full_plan)
     BuildPlanShareScope.FEATURES_ONLY -> stringResource(R.string.build_features_only)
-}
-
-@Composable
-private fun BuildPlanHero(
-    config: KernelBuildConfig,
-    recommended: KernelBuildConfig?,
-    status: BuildStatus
-) {
-    if (config.buildTarget == BUILD_TARGET_CUSTOM_SOURCE) {
-        ExpressiveHeroCard(
-            title = config.sourceDeviceLabel.ifBlank {
-                config.sourceUrl.substringAfterLast('/').removeSuffix(".git").ifBlank {
-                    stringResource(R.string.build_target_custom_source)
-                }
-            },
-            subtitle = stringResource(R.string.build_source_hero_desc),
-            icon = Icons.Default.Source,
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-            badge = {
-                ExpressiveStatusChip(
-                    label = config.sourceRef.ifBlank { stringResource(R.string.build_source_ref) },
-                    icon = Icons.Default.Commit,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-                ExpressiveStatusChip(
-                    label = config.osPatchLevel,
-                    icon = Icons.Default.CalendarMonth,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                ExpressiveStatusChip(
-                    label = buildStatusLabel(status),
-                    icon = Icons.Default.RunCircle,
-                    color = buildStatusColor(status)
-                )
-            }
-        )
-        return
-    }
-    if (config.buildTarget == BUILD_TARGET_ONEPLUS) {
-        ExpressiveHeroCard(
-            title = KernelSupport.onePlusDeviceLabel(config.onePlusDeviceManifest),
-            subtitle = stringResource(R.string.build_oneplus_hero_desc),
-            icon = Icons.Default.PhoneAndroid,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            badge = {
-                ExpressiveStatusChip(
-                    label = ksuVariantDisplayName(config.kernelsuVariant),
-                    icon = Icons.Default.Shield,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                ExpressiveStatusChip(
-                    label = "${config.kernelVersion} · ${config.androidVersion}",
-                    icon = Icons.Default.Memory,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                ExpressiveStatusChip(
-                    label = if (!config.cancelSusfs) stringResource(R.string.build_susfs_on) else stringResource(R.string.build_susfs_off),
-                    icon = Icons.Default.Extension,
-                    color = if (!config.cancelSusfs) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
-                )
-                if (config.onePlusUseLz4kd) {
-                    ExpressiveStatusChip(
-                        label = "lz4kd",
-                        icon = Icons.Default.Compress,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-                ExpressiveStatusChip(
-                    label = buildStatusLabel(status),
-                    icon = Icons.Default.RunCircle,
-                    color = buildStatusColor(status)
-                )
-            }
-        )
-        return
-    }
-    val isRecommended = recommended != null &&
-        config.androidVersion == recommended.androidVersion &&
-        config.kernelVersion == recommended.kernelVersion &&
-        config.subLevel == recommended.subLevel &&
-        config.osPatchLevel == recommended.osPatchLevel
-
-    ExpressiveHeroCard(
-        title = "${config.kernelVersion}.${config.subLevel} · ${config.androidVersion.removePrefix("android").let { "Android $it" }}",
-        subtitle = stringResource(R.string.build_hero_desc),
-        icon = Icons.Default.RocketLaunch,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        badge = {
-            ExpressiveStatusChip(
-                label = ksuVariantDisplayName(config.kernelsuVariant),
-                icon = Icons.Default.Shield,
-                color = MaterialTheme.colorScheme.primary
-            )
-            ExpressiveStatusChip(
-                label = if (!config.cancelSusfs) stringResource(R.string.build_susfs_on) else stringResource(R.string.build_susfs_off),
-                icon = Icons.Default.Extension,
-                color = if (!config.cancelSusfs) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
-            )
-            if (config.virtualizationSupport != "off") {
-                ExpressiveStatusChip(
-                    label = stringResource(R.string.build_virtualization_chip, virtualizationSupportLabel(config.virtualizationSupport)),
-                    icon = Icons.Default.Extension,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            if (config.useNtsync) {
-                ExpressiveStatusChip(
-                    label = "NTsync",
-                    icon = Icons.Default.Sync,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            if (config.useNetworking) {
-                ExpressiveStatusChip(
-                    label = stringResource(R.string.build_feature_networking),
-                    icon = Icons.Default.Language,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            ExpressiveStatusChip(
-                label = if (isRecommended) stringResource(R.string.build_device_recommended) else buildStatusLabel(status),
-                icon = if (isRecommended) Icons.Default.AutoAwesome else Icons.Default.RunCircle,
-                color = if (isRecommended) MaterialTheme.colorScheme.tertiary else buildStatusColor(status)
-            )
-        }
-    )
 }
 
 @Composable
@@ -3839,7 +3367,7 @@ private fun BuildStatusBanner(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (status == BuildStatus.IN_PROGRESS) {
-                LoadingIndicator(Modifier.size(24.dp))
+                AppSpinner(Modifier.size(24.dp))
             } else {
                 Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
             }
@@ -3860,13 +3388,13 @@ private fun BuildStatusBanner(
                 }
             }
             if (status in listOf(BuildStatus.QUEUED, BuildStatus.IN_PROGRESS) && runId > 0L && activeRunCount <= 1) {
-                TextButton(
+                AppTextButton(
                     onClick = { onCancel(runId) },
                     enabled = !cancelling,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     if (cancelling) {
-                        LoadingIndicator(Modifier.size(18.dp))
+                        AppSpinner(Modifier.size(18.dp))
                     } else {
                         Icon(Icons.Default.Cancel, null, modifier = Modifier.size(17.dp))
                     }
@@ -4151,8 +3679,19 @@ private fun BuildCustomModuleGroup.displayName(defaultName: String): String =
             ?: url.trim().trimEnd('/').removeSuffix(".git").substringAfterLast('/').ifBlank { defaultName }
     }
 
-private fun BuildCustomModuleGroup.subtitle(noStageLabel: String, sourcePrefix: String): String {
-    val stageLabel = stages.joinToString(" + ").ifBlank { noStageLabel }
+private fun BuildCustomModuleGroup.subtitle(
+    noStageLabel: String,
+    sourcePrefix: String,
+    afterPatchLabel: String,
+    beforeBuildLabel: String
+): String {
+    val stageLabel = stages.map { stage ->
+        when (stage) {
+            CustomExternalModuleStage.AFTER_PATCH -> afterPatchLabel
+            CustomExternalModuleStage.BEFORE_BUILD -> beforeBuildLabel
+            else -> stage
+        }
+    }.joinToString(" + ").ifBlank { noStageLabel }
     val catalog = catalogModule
     return if (catalog != null) {
         buildString {
@@ -4180,80 +3719,368 @@ private fun BuildCustomModuleGroup.subtitle(noStageLabel: String, sourcePrefix: 
     }
 }
 
-private enum class BuildSection {
-    KernelVersion,
-    KernelSu,
-    Features,
-    CustomKernelOptions,
-    ZramOptions,
-    KpmOptions,
-    CustomModules,
-    OptionalConfig
-}
-
 @Composable
-private fun SectionCard(
-    section: BuildSection,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    trailingContent: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit = {}
-) {
-    ExpressiveSectionCard(
-        modifier = modifier,
-        title = when (section) {
-            BuildSection.KernelVersion -> stringResource(R.string.build_kernel_version_config)
-            BuildSection.KernelSu -> stringResource(R.string.build_kernelsu_config)
-            BuildSection.Features -> stringResource(R.string.build_features)
-            BuildSection.CustomKernelOptions -> stringResource(R.string.build_kernel_options_title)
-            BuildSection.ZramOptions -> stringResource(R.string.build_zram_options)
-            BuildSection.KpmOptions -> stringResource(R.string.build_kpm_options)
-            BuildSection.CustomModules -> stringResource(R.string.build_custom_modules)
-            BuildSection.OptionalConfig -> stringResource(R.string.build_optional_config)
-        },
-        subtitle = subtitle ?: when (section) {
-            BuildSection.KernelVersion -> stringResource(R.string.build_section_kernel_desc)
-            BuildSection.KernelSu -> stringResource(R.string.build_section_ksu_desc)
-            BuildSection.Features -> stringResource(R.string.build_section_features_desc)
-            BuildSection.CustomKernelOptions -> stringResource(R.string.build_section_kernel_options_desc)
-            BuildSection.ZramOptions -> stringResource(R.string.build_section_zram_desc)
-            BuildSection.KpmOptions -> stringResource(R.string.build_section_kpm_desc)
-            BuildSection.CustomModules -> stringResource(R.string.build_section_custom_modules_desc)
-            BuildSection.OptionalConfig -> stringResource(R.string.build_section_default_desc)
-        },
-        icon = when (section) {
-            BuildSection.KernelVersion -> Icons.Default.Memory
-            BuildSection.KernelSu -> Icons.Default.Shield
-            BuildSection.Features -> Icons.Default.Tune
-            BuildSection.CustomKernelOptions -> Icons.Default.SettingsSuggest
-            BuildSection.ZramOptions -> Icons.Default.Compress
-            BuildSection.KpmOptions -> Icons.Default.Key
-            BuildSection.CustomModules -> Icons.Default.Extension
-            else -> Icons.Default.Edit
-        },
-        trailingContent = trailingContent,
-        content = content
+internal fun GkiVersionFields(config: KernelBuildConfig, recommended: KernelBuildConfig?, update: (KernelBuildConfig) -> Unit) {
+    val subLevelOptions = remember(config.androidVersion, config.kernelVersion) {
+        KernelSupport.subLevelOptions(config.androidVersion, config.kernelVersion)
+    }
+    val osPatchOptions = remember(config.androidVersion, config.kernelVersion, config.subLevel) {
+        KernelSupport.patchLevelOptions(config.androidVersion, config.kernelVersion, config.subLevel)
+    }
+    WizardPicker(
+        label = stringResource(R.string.build_android_version),
+        value = config.androidVersion,
+        optionLabel = { it.removePrefix("android") },
+        options = KernelSupport.androidVersions(),
+        recommendedValue = recommended?.androidVersion,
+        onSelect = {
+            update(
+                KernelSupport.normalize(
+                    config.copy(
+                        androidVersion = it,
+                        kernelVersion = KernelSupport.kernelForAndroid(it)
+                    )
+                )
+            )
+        }
     )
+    WizardPicker(
+        label = stringResource(R.string.build_kernel_version),
+        value = config.kernelVersion,
+        options = KernelSupport.kernelVersions(),
+        recommendedValue = recommended?.kernelVersion,
+        onSelect = {
+            update(
+                KernelSupport.normalize(
+                    config.copy(
+                        androidVersion = KernelSupport.androidForKernel(it),
+                        kernelVersion = it
+                    )
+                )
+            )
+        }
+    )
+    WizardPicker(
+        label = stringResource(R.string.build_sub_level),
+        value = config.subLevel,
+        options = subLevelOptions,
+        recommendedValue = recommended
+            ?.takeIf {
+                it.androidVersion == config.androidVersion && it.kernelVersion == config.kernelVersion
+            }
+            ?.subLevel,
+        onSelect = {
+            update(KernelSupport.normalize(config.copy(subLevel = it)))
+        }
+    )
+    WizardPicker(
+        label = stringResource(R.string.build_security_patch_level),
+        value = config.osPatchLevel,
+        options = osPatchOptions,
+        recommendedValue = recommended
+            ?.takeIf {
+                it.androidVersion == config.androidVersion &&
+                    it.kernelVersion == config.kernelVersion &&
+                    it.subLevel == config.subLevel
+            }
+            ?.osPatchLevel,
+        onSelect = {
+            update(config.copy(osPatchLevel = it))
+        }
+    )
+    if (config.kernelVersion == "5.10") {
+        OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            value = config.revision,
+            onValueChange = { update(config.copy(revision = it)) },
+            label = {
+                Text(
+                    recommended?.revision?.let {
+                        stringResource(R.string.build_revision_recommended, it)
+                    } ?: stringResource(R.string.build_revision_510)
+                )
+            },
+            placeholder = { Text(stringResource(R.string.build_revision_placeholder)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+    }
 }
 
 @Composable
-private fun buildStatusColor(status: BuildStatus) = when (status) {
-    BuildStatus.IDLE -> MaterialTheme.colorScheme.outline
-    BuildStatus.QUEUED -> MaterialTheme.colorScheme.tertiary
-    BuildStatus.IN_PROGRESS -> MaterialTheme.colorScheme.secondary
-    BuildStatus.SUCCESS -> MaterialTheme.colorScheme.primary
-    BuildStatus.FAILURE -> MaterialTheme.colorScheme.error
-    BuildStatus.CANCELLED -> MaterialTheme.colorScheme.outline
+internal fun WizardRoot(config: KernelBuildConfig, rawVariant: String, update: (KernelBuildConfig) -> Unit) {
+    val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
+    val ksuVariantOptions = remember(config.buildTarget) {
+        if (config.buildTarget == BUILD_TARGET_ONEPLUS) {
+            KernelSupport.onePlusKsuVariantOptions()
+        } else {
+            KernelSupport.ksuVariantOptions()
+        }
+    }
+    val ksuBranchOptions = remember { KernelSupport.ksuBranchOptions() }
+    val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
+    val deprecatedVariantAlias = KernelSupport.isDeprecatedKsuVariantAlias(rawVariant)
+    WizardPanel {
+        ksuVariantOptions.forEach { variant ->
+            val selected = variant == config.kernelsuVariant
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected,
+                role = androidx.compose.ui.semantics.Role.RadioButton) {
+                if (!selected) update(KernelSupport.normalize(config.copy(kernelsuVariant = variant)))
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Text(ksuVariantDisplayName(variant), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    if (deprecatedVariantAlias) {
+        Text(
+            text = stringResource(R.string.build_ksu_variant_deprecated),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    if (noRootScheme) {
+        Text(
+            text = if (isOnePlusBuild) {
+                stringResource(R.string.build_oneplus_no_root_scheme_desc)
+            } else {
+                stringResource(R.string.build_no_root_scheme_desc)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else if (!isOnePlusBuild) {
+        WizardPanel {
+            WizardPicker(
+                label = stringResource(R.string.build_ksu_branch),
+                value = KernelSupport.normalizeKsuBranch(config.kernelsuBranch),
+                options = ksuBranchOptions,
+                onSelect = {
+                    update(
+                        KernelSupport.normalize(config.copy(kernelsuBranch = it))
+                    )
+                }
+            )
+            AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_LATEST) {
+                Text(
+                    text = stringResource(R.string.build_ksu_branch_latest_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AnimatedVisibility(config.kernelsuBranch == KSU_BRANCH_CUSTOM) {
+                OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    value = config.customRef,
+                    onValueChange = { update(config.copy(customRef = it)) },
+                    label = { Text(stringResource(R.string.build_custom_ksu_ref)) },
+                    placeholder = { Text(stringResource(R.string.build_custom_ksu_ref_placeholder)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        }
+    } else {
+        Text(
+            text = stringResource(R.string.build_oneplus_ksu_branch_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable
-private fun buildStatusLabel(status: BuildStatus): String = when (status) {
-    BuildStatus.IDLE -> stringResource(R.string.build_status_ready)
-    BuildStatus.QUEUED -> stringResource(R.string.build_queued)
-    BuildStatus.IN_PROGRESS -> stringResource(R.string.build_running)
-    BuildStatus.SUCCESS -> stringResource(R.string.build_success)
-    BuildStatus.FAILURE -> stringResource(R.string.build_failed)
-    BuildStatus.CANCELLED -> stringResource(R.string.build_cancelled)
+internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
+    val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
+    val virtualizationSupportOptions = remember(config.kernelVersion) {
+        KernelSupport.virtualizationSupportOptions(config.kernelVersion)
+    }
+    WizardPanel {
+        val noRootScheme = config.kernelsuVariant == KSU_VARIANT_NONE
+        val kpmSupported = KernelSupport.isKpmSupported(
+            config.buildTarget,
+            config.kernelsuVariant,
+            config.kernelsuBranch
+        )
+        if (isOnePlusBuild) {
+            val proxyAllowed = !config.onePlusCpu.startsWith("mt")
+            val onePlusSusfsSupported = KernelSupport.onePlusSusfsSupported(config.androidVersion, config.kernelVersion)
+            val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
+            val onePlusLz4kdSupported = KernelSupport.onePlusLz4kdSupported(config.kernelVersion)
+            SwitchRow(
+                stringResource(R.string.build_enable_susfs),
+                !config.cancelSusfs && onePlusSusfsSupported,
+                enabled = !noRootScheme && onePlusSusfsSupported && susfsSelectable
+            ) {
+                update(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
+            }
+            if (!onePlusSusfsSupported) {
+                Text(
+                    text = stringResource(R.string.build_oneplus_susfs_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
+                update(KernelSupport.normalize(config.copy(useKpm = it)))
+            }
+            SwitchRow(
+                stringResource(R.string.build_oneplus_lz4kd),
+                config.onePlusUseLz4kd && onePlusLz4kdSupported,
+                enabled = onePlusLz4kdSupported
+            ) {
+                update(KernelSupport.normalize(config.copy(onePlusUseLz4kd = it)))
+            }
+            if (!onePlusLz4kdSupported) {
+                Text(
+                    text = stringResource(R.string.build_oneplus_lz4kd_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg) {
+                update(config.copy(useBbg = it))
+            }
+            SwitchRow(stringResource(R.string.build_oneplus_bbr), config.onePlusUseBbr) {
+                update(config.copy(onePlusUseBbr = it))
+            }
+            SwitchRow(
+                stringResource(R.string.build_oneplus_proxy_optimization),
+                config.onePlusUseProxyOptimization,
+                enabled = proxyAllowed
+            ) {
+                update(KernelSupport.normalize(config.copy(onePlusUseProxyOptimization = it)))
+            }
+            if (!proxyAllowed) {
+                Text(
+                    text = stringResource(R.string.build_oneplus_proxy_mtk_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            SwitchRow(stringResource(R.string.build_oneplus_unicode_bypass), config.onePlusUseUnicodeBypass) {
+                update(config.copy(onePlusUseUnicodeBypass = it))
+            }
+        } else {
+            val susfsSelectable = KernelSupport.isSusfsSelectable(config.kernelsuVariant)
+            val bbgSupported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
+            val suppOpSupported = KernelSupport.suppOpSupported(config.androidVersion, config.kernelVersion)
+            SwitchRow(
+                stringResource(R.string.build_enable_susfs),
+                !config.cancelSusfs,
+                enabled = !noRootScheme && susfsSelectable
+            ) {
+                update(KernelSupport.normalize(config.copy(cancelSusfs = !it)))
+            }
+            SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
+                update(config.copy(useZram = it))
+            }
+            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg && bbgSupported, enabled = bbgSupported) {
+                update(config.copy(useBbg = it))
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+            WizardDisclosure(stringResource(R.string.wizard_more)) {
+                SwitchRow(stringResource(R.string.build_enable_ddk), config.useDdk) {
+                    update(config.copy(useDdk = it))
+                }
+                SwitchRow(stringResource(R.string.build_enable_ntsync), config.useNtsync) {
+                    update(config.copy(useNtsync = it))
+                }
+                SwitchRow(stringResource(R.string.build_enable_networking), config.useNetworking) {
+                    update(config.copy(useNetworking = it))
+                }
+                SwitchRow(stringResource(R.string.build_enable_kpm), config.useKpm, enabled = kpmSupported && !noRootScheme) {
+                    update(KernelSupport.normalize(config.copy(useKpm = it)))
+                }
+                SwitchRow(stringResource(R.string.build_enable_rekernel), config.useRekernel) {
+                    update(config.copy(useRekernel = it))
+                }
+                WizardPicker(
+                    label = stringResource(R.string.build_virtualization_support),
+                    value = config.virtualizationSupport,
+                    options = virtualizationSupportOptions,
+                    onSelect = { update(config.copy(virtualizationSupport = it)) }
+                )
+                SwitchRow(stringResource(R.string.build_enable_oneplus_8e), config.suppOp && suppOpSupported, enabled = suppOpSupported) {
+                    update(config.copy(suppOp = it))
+                }
+            }
+        }
+    }
+
+    AnimatedVisibility(!isOnePlusBuild && config.useZram) {
+        WizardDisclosure(stringResource(R.string.build_zram_options)) {
+            SwitchRow(stringResource(R.string.build_zram_full_algo), config.zramFullAlgo) {
+                update(config.copy(zramFullAlgo = it))
+            }
+            if (!config.zramFullAlgo) {
+                OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    value = config.zramExtraAlgos,
+                    onValueChange = { update(config.copy(zramExtraAlgos = it)) },
+                    label = { Text(stringResource(R.string.build_zram_custom_algo)) },
+                    placeholder = { Text(stringResource(R.string.build_zram_algo_placeholder)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        }
+    }
+
+    AnimatedVisibility(!isOnePlusBuild && config.useKpm) {
+        WizardDisclosure(stringResource(R.string.build_kpm_options)) {
+            OutlinedTextField(
+                colors = appFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                value = config.kpmPassword,
+                onValueChange = { update(config.copy(kpmPassword = it)) },
+                label = { Text(stringResource(R.string.build_kpm_password)) },
+                placeholder = { Text(stringResource(R.string.build_kpm_password_placeholder)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WizardStamp(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
+    val context = LocalContext.current
+    val versionPreview = remember(context, config.version, config.kernelVersion, config.subLevel) {
+        buildVersionPreview(context, config)
+    }
+    val buildTimePreview = remember(context, config.buildTime) {
+        buildTimePreview(context, config.buildTime)
+    }
+    WizardDisclosure(stringResource(R.string.wizard_stamp),
+        listOf(config.version, config.buildTime).filter { it.isNotBlank() }.joinToString(" · ")
+            .ifBlank { stringResource(R.string.wizard_defaults) }) {
+        OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            value = config.version,
+            onValueChange = { update(config.copy(version = it)) },
+            label = { Text(stringResource(R.string.build_custom_version_optional)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        ConfigPreviewText(versionPreview)
+        OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            value = config.buildTime,
+            onValueChange = { update(config.copy(buildTime = it)) },
+            label = { Text(stringResource(R.string.build_custom_time_optional)) },
+            placeholder = { Text(stringResource(R.string.build_time_placeholder)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        ConfigPreviewText(buildTimePreview)
+    }
 }
 
 @Composable
@@ -4263,7 +4090,7 @@ fun SwitchRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    ExpressiveSwitchItem(
+    AppSwitchItem(
         title = label,
         checked = checked,
         enabled = enabled,
@@ -4280,17 +4107,14 @@ private fun ksuVariantDisplayName(variant: String): String =
     }
 
 @Composable
-fun ReadOnlyField(
-    label: String,
-    value: String
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = {},
-        readOnly = true,
-        label = { Text(label) },
-        modifier = Modifier.fillMaxWidth()
-    )
+private fun ReadOnlyField(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1.6f), style = MaterialTheme.typography.titleSmall,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -4306,6 +4130,8 @@ fun DropdownField(
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             value = optionLabel(value),
             onValueChange = {},
             readOnly = true,
@@ -4331,4 +4157,135 @@ fun DropdownField(
             }
         }
     }
+}
+
+@Composable
+internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}
+
+@Composable
+internal fun WizardSummary(config: KernelBuildConfig) {
+    WizardPanel {
+        if (config.buildTarget == BUILD_TARGET_CUSTOM_SOURCE) {
+            ReadOnlyField(stringResource(R.string.build_target_title),
+                config.sourceUrl.substringAfterLast('/').removeSuffix(".git"))
+            ReadOnlyField("Ref", config.sourceRef)
+        } else {
+            ReadOnlyField(stringResource(R.string.build_kernel_version),
+                "GKI ${config.kernelVersion}.${config.subLevel}")
+            ReadOnlyField("Android", config.androidVersion.removePrefix("android") + " · " + config.osPatchLevel)
+        }
+        ReadOnlyField(stringResource(R.string.build_kernelsu_variant), ksuVariantDisplayName(config.kernelsuVariant))
+        if (config.kernelsuVariant != KSU_VARIANT_NONE) {
+            ReadOnlyField(stringResource(R.string.build_ksu_branch),
+                if (config.kernelsuBranch == KSU_BRANCH_CUSTOM) config.customRef else config.kernelsuBranch)
+        }
+        ReadOnlyField(stringResource(R.string.build_features), wizardFeatureSummary(config))
+    }
+}
+
+@Composable
+private fun wizardFeatureSummary(config: KernelBuildConfig): String {
+    val enabled = mutableListOf<String>()
+    if (!config.cancelSusfs) enabled += "SUSFS"
+    if (config.useZram) enabled += "ZRAM"
+    if (config.useBbg) enabled += "BBG"
+    if (config.useDdk) enabled += "DDK"
+    if (config.useNtsync) enabled += "NTsync"
+    if (config.useNetworking) enabled += stringResource(R.string.build_feature_networking)
+    if (config.useKpm) enabled += "KPM"
+    if (config.useRekernel) enabled += "Re-Kernel"
+    if (config.virtualizationSupport != "off") {
+        enabled += stringResource(R.string.build_feature_virtualization, virtualizationSupportLabel(config.virtualizationSupport))
+    }
+    if (config.suppOp) enabled += stringResource(R.string.build_enable_oneplus_8e)
+    return enabled.ifEmpty { listOf(stringResource(R.string.build_base_config)) }.joinToString("、")
+}
+
+@Composable
+internal fun WizardDisclosure(title: String, summary: String? = null, open: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit = {}) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().clickable { if (open != null) open() else expanded = !expanded }
+            .heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(when {
+                open != null -> Icons.Default.ChevronRight
+                expanded -> Icons.Default.KeyboardArrowUp
+                else -> Icons.Default.KeyboardArrowDown
+            }, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WizardPicker(label: String, value: String, options: List<String>,
+    recommendedValue: String? = null, optionLabel: (String) -> String = { it }, onSelect: (String) -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { visible = true }
+        .heightIn(min = 62.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(optionLabel(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Icon(Icons.Default.UnfoldMore, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (!visible) return
+    ModalBottomSheet(onDismissRequest = { visible = false }, containerColor = MaterialTheme.colorScheme.surface) {
+        var query by remember { mutableStateOf("") }
+        val choices = options.filter { optionLabel(it).contains(query.trim(), ignoreCase = true) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).imePadding()) {
+            Text(label, style = MaterialTheme.typography.titleLarge)
+            if (options.size > 10) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    singleLine = true, leadingIcon = { Icon(Icons.Default.Search, label) },
+                    shape = RoundedCornerShape(16.dp), colors = appFieldColors())
+            }
+            if (choices.isEmpty()) {
+                Text(stringResource(R.string.flash_filter_empty), Modifier.padding(vertical = 20.dp))
+            }
+            key(query) {
+                LazyColumn(Modifier.heightIn(max = 410.dp),
+                    state = rememberLazyListState(choices.indexOf(value).coerceAtLeast(0)),
+                    contentPadding = PaddingValues(vertical = 12.dp)) {
+                    items(choices) { item ->
+                        Row(Modifier.fillMaxWidth().selectable(item == value,
+                            role = androidx.compose.ui.semantics.Role.RadioButton) {
+                            visible = false
+                            onSelect(item)
+                        }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(optionLabel(item) + if (item == recommendedValue)
+                                stringResource(R.string.build_recommended_suffix) else "", Modifier.weight(1f))
+                            if (item == value) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BuildModuleEntry(names: List<String>, enabled: Boolean, onBrowse: () -> Unit) {
+    val summary = when {
+        names.isEmpty() -> stringResource(R.string.build_add_from_module_repo)
+        !enabled -> stringResource(R.string.catalog_disabled, names.size)
+        else -> stringResource(R.string.catalog_selected, names.size) + " · " + names.joinToString("、")
+    }
+    WizardDisclosure(stringResource(R.string.build_custom_modules), summary, onBrowse)
 }

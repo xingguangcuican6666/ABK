@@ -1,10 +1,7 @@
 package com.abk.kernel
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
-import com.abk.kernel.utils.LocaleHelper
-import com.abk.kernel.utils.findActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -28,10 +25,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,50 +45,34 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.abk.kernel.ui.components.AppBackgroundHost
-import com.abk.kernel.ui.components.AbkSnackbarHost
-import com.abk.kernel.ui.components.animateBottomNavForChildPage
-import com.abk.kernel.ui.components.showAbkSnackbar
 import com.abk.kernel.extensions.AbkExtensionBootstrapActivity
 import com.abk.kernel.ui.blur.LocalBlurBackgroundAnchor
 import com.abk.kernel.ui.blur.LocalBlurState
@@ -99,6 +83,13 @@ import com.abk.kernel.ui.blur.blurSourceBody
 import com.abk.kernel.ui.blur.isBlurActive
 import com.abk.kernel.ui.blur.rememberBlurBackdrop
 import com.abk.kernel.ui.blur.rememberBlurBackgroundPainter
+import com.abk.kernel.ui.components.AbkSnackbarHost
+import com.abk.kernel.ui.components.AppBackgroundHost
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.animateBottomNavForChildPage
+import com.abk.kernel.ui.components.showAbkSnackbar
 import com.abk.kernel.ui.screens.BuildScreen
 import com.abk.kernel.ui.screens.FlashScreen
 import com.abk.kernel.ui.screens.InstalledModulesScreen
@@ -112,7 +103,10 @@ import com.abk.kernel.ui.theme.AbkTheme
 import com.abk.kernel.ui.theme.LocalUiSurfaceAlpha
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
+import com.abk.kernel.utils.LocaleHelper
+import com.abk.kernel.utils.findActivity
 import com.abk.kernel.viewmodel.MainViewModel
+import dev.abk.ui.AbkBottomBar
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -153,8 +147,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(state.termsAccepted, state.showOobe, extensionBootstrapIssued) {
-                if (state.termsAccepted && !state.showOobe && !extensionBootstrapIssued) {
+            LaunchedEffect(state.termsAccepted, state.oobeCompleted, state.showOobe, extensionBootstrapIssued) {
+                if (state.termsAccepted && state.oobeCompleted && !state.showOobe && !extensionBootstrapIssued) {
                     extensionBootstrapIssued = true
                     startActivity(
                         Intent(this@MainActivity, AbkExtensionBootstrapActivity::class.java).apply {
@@ -248,12 +242,12 @@ class MainActivity : ComponentActivity() {
 private fun PreferencesResetDialog(
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.preferences_reset_title)) },
         text = { Text(stringResource(R.string.preferences_reset_message)) },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            AppButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.ok))
             }
         }
@@ -266,12 +260,12 @@ private fun RootGrantRecoveryDialog(
     message: String,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            AppButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.ok))
             }
         }
@@ -284,7 +278,7 @@ private fun SyncPromptDialog(
     onSync: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.sync_title)) },
         text = {
@@ -294,12 +288,12 @@ private fun SyncPromptDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onSync) {
+            AppButton(onClick = onSync) {
                 Text(stringResource(R.string.sync_action))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.skip))
             }
         }
@@ -316,7 +310,7 @@ private fun TermsAgreementDialog(
         derivedStateOf { scrollState.maxValue == 0 || scrollState.value >= scrollState.maxValue }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = {},
         title = {
             Text(
@@ -374,12 +368,12 @@ private fun TermsAgreementDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDecline) {
+            AppTextButton(onClick = onDecline) {
                 Text(stringResource(R.string.terms_decline))
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onAccept,
                 enabled = canAccept
             ) {
@@ -417,7 +411,7 @@ private fun TermsText(text: String) {
     )
 }
 
-private enum class AbkTab(@StringRes val labelRes: Int) {
+internal enum class AbkTab(@StringRes val labelRes: Int) {
     Status(R.string.nav_status),
     Build(R.string.nav_build),
     Modules(R.string.nav_modules),
@@ -430,7 +424,6 @@ private enum class AbkTab(@StringRes val labelRes: Int) {
 
 private val AbkTabletRailWidth = 92.dp
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AbkMainScaffold(
     vm: MainViewModel,
@@ -643,117 +636,29 @@ private fun AbkMainScaffold(
             .fillMaxSize()
             .background(appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)))
     ) {
-        if (isTabletLayout) {
-            val railHideDistancePx = with(density) { AbkTabletRailWidth.toPx() }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(AbkTabletRailWidth)
-                    .fillMaxHeight()
-                    .zIndex(if (childPageVisible) 0f else 2f)
-                    .graphicsLayer {
-                        val hidden = 1f - navProgress
-                        translationX = -hidden * railHideDistancePx
-                        alpha = 1f - (hidden * 0.15f)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                NavigationRail(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (blurActive) Modifier.blurEffect() else Modifier),
-                    containerColor = if (blurActive) {
-                        Color.Transparent
-                    } else {
-                        uiSurfaceColor(MaterialTheme.colorScheme.surfaceContainer)
-                    }
-                ) {
-                    visibleTabs.forEach { tab ->
-                        NavigationRailItem(
-                            selected = activeTab == tab,
-                            onClick = { selectedTab = tab },
-                            enabled = !childPageVisible,
-                            alwaysShowLabel = false,
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon(rootGranted = state.rootGranted),
-                                    contentDescription = tab.displayLabel(state.rootGranted)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tab.displayLabel(state.rootGranted),
-                                    maxLines = 2,
-                                    softWrap = true,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        )
-                    }
-                }
-            }
+        val railWidthPx = with(density) { AbkTabletRailWidth.toPx() }
+        val placement = if (isTabletLayout) {
+            Modifier.align(Alignment.CenterStart).width(AbkTabletRailWidth).fillMaxHeight()
+                .statusBarsPadding().navigationBarsPadding().padding(6.dp)
         } else {
-            NavigationBar(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { bottomBarHeightPx = it.height }
-                    .zIndex(if (childPageVisible) 0f else 2f)
-                    .graphicsLayer {
-                        val hidden = 1f - navProgress
-                        translationY = hidden * bottomBarHeightPx
-                        alpha = 1f - (hidden * 0.15f)
-                    }
-                    .then(if (blurActive) Modifier.blurEffect() else Modifier),
-                containerColor = if (blurActive) {
-                    Color.Transparent
-                } else {
-                    uiSurfaceColor(MaterialTheme.colorScheme.surfaceContainer)
-                },
-                tonalElevation = 0.dp
-            ) {
-                visibleTabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { selectedTab = tab },
-                        enabled = !childPageVisible,
-                        alwaysShowLabel = false,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon(rootGranted = state.rootGranted),
-                                contentDescription = tab.displayLabel(state.rootGranted)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tab.displayLabel(state.rootGranted),
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    )
-                }
-            }
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .onSizeChanged { bottomBarHeightPx = it.height }
+                .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
         }
+        val c = MaterialTheme.colorScheme
+        AppNavigation(visibleTabs, activeTab, state.rootGranted, isTabletLayout, !childPageVisible,
+            onSelect = { selectedTab = it },
+            modifier = placement.zIndex(if (childPageVisible) 0f else 2f)
+                .graphicsLayer {
+                    val hidden = 1f - navProgress
+                    if (isTabletLayout) translationX = -hidden * railWidthPx
+                    else translationY = hidden * bottomBarHeightPx
+                    alpha = 1f - hidden * .15f
+                }
+                .clip(MaterialTheme.shapes.large)
+                .then(if (blurActive) Modifier.blurEffect()
+                    else Modifier.background(uiSurfaceColor(c.surfaceContainer)))
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -768,17 +673,17 @@ private fun AbkMainScaffold(
                 AnimatedContent(
                     targetState = activeTab,
                     transitionSpec = {
-                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        val direction = if (visibleTabs.indexOf(targetState) > visibleTabs.indexOf(initialState)) 1 else -1
                         (
                             fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) +
                                 slideInHorizontally(
                                     animationSpec = motionScheme.defaultSpatialSpec()
-                                ) { width -> direction * width / 4 }
+                                ) { width -> direction * width / 10 }
                             ) togetherWith (
                             fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
                                 slideOutHorizontally(
                                     animationSpec = motionScheme.fastSpatialSpec()
-                                ) { width -> -direction * width / 6 }
+                                ) { width -> -direction * width / 14 }
                             )
                     },
                     label = "abk-tab"
@@ -857,6 +762,23 @@ private fun AbkMainScaffold(
         )
     }
 }
+}
+
+@Composable
+internal fun AppNavigation(
+    tabs: List<AbkTab>, active: AbkTab, rootGranted: Boolean, rail: Boolean, enabled: Boolean,
+    onSelect: (AbkTab) -> Unit, modifier: Modifier = Modifier
+) {
+    val c = MaterialTheme.colorScheme
+    AbkBottomBar(
+        items = tabs.map { it.displayLabel(rootGranted) },
+        selected = tabs.indexOf(active),
+        onSelect = { onSelect(tabs[it]) },
+        rail = rail, enabled = enabled, modifier = modifier
+    ) { index, selected ->
+        Icon(tabs[index].icon(rootGranted), null, Modifier.size(22.dp),
+            tint = if (selected) c.primary else c.onSurfaceVariant)
+    }
 }
 
 @Composable

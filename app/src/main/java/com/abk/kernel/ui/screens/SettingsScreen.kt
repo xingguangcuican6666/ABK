@@ -1,8 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens
 
-import android.app.Activity
+import com.abk.kernel.utils.findActivity
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.abk.kernel.ui.blur.blurredCardBackground
+import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -10,7 +13,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -24,12 +26,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -44,9 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,46 +55,54 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import coil.compose.AsyncImage
 import com.abk.kernel.BuildConfig
 import com.abk.kernel.R
-import com.abk.kernel.extensions.AbkExtensionManagerScreen
-import com.abk.kernel.utils.DownloadDirectoryUtils
-import com.abk.kernel.utils.DownloadUtils
-import com.abk.kernel.utils.LocaleHelper
-import com.abk.kernel.ui.blur.BlurScreenScaffold
-import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
-import com.abk.kernel.ui.components.AbkSegmentedButtonOption
-import com.abk.kernel.ui.components.AbkSingleChoiceSegmentedButtonRow
-import com.abk.kernel.ui.components.AbkInlineLoadingPill
-import com.abk.kernel.ui.components.AppPageBackground
-import com.abk.kernel.ui.components.ObserveChildPageVisibility
-import com.abk.kernel.ui.components.childPageOverlayEnterTransition
-import com.abk.kernel.ui.components.childPageOverlayExitTransition
-import com.abk.kernel.ui.components.childPageScrimExitTransition
-import com.abk.kernel.ui.components.rememberChildPageBackController
-import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.ui.components.ExpressiveHeroCard
-import com.abk.kernel.ui.components.ExpressiveListItem
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveSwitchItem
-import com.abk.kernel.ui.components.ExpressiveTopBar
-import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
-import com.abk.kernel.ui.theme.appPageBackgroundColor
-import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.data.model.APP_UPDATE_LINE_DEV
 import com.abk.kernel.data.model.APP_UPDATE_LINE_NORMAL
 import com.abk.kernel.data.model.APP_UPDATE_STABILITY_STABLE
 import com.abk.kernel.data.model.APP_UPDATE_STABILITY_UNSTABLE
 import com.abk.kernel.data.model.AppUpdateCheckResult
-import com.abk.kernel.data.repository.PreferencesRepository
-import com.abk.kernel.data.repository.Result
 import com.abk.kernel.data.model.ManagerSettingItem
 import com.abk.kernel.data.model.ManagerSettingKind
 import com.abk.kernel.data.model.normalizeAppUpdateLine
 import com.abk.kernel.data.model.normalizeAppUpdateStability
+import com.abk.kernel.data.repository.PreferencesRepository
+import com.abk.kernel.data.repository.Result
+import com.abk.kernel.extensions.AbkExtensionManagerScreen
+import com.abk.kernel.ui.blur.BlurScreenScaffold
+import com.abk.kernel.ui.components.AbkInlineLoadingPill
+import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
+import com.abk.kernel.ui.components.AbkSegmentedButtonOption
+import com.abk.kernel.ui.components.AbkSingleChoiceSegmentedButtonRow
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppHeroCard
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppListItem
+import com.abk.kernel.ui.components.AppOutlinedButton
+import com.abk.kernel.ui.components.AppPageBackground
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppSwitchItem
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTopBar
+import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.appFieldColors
+import com.abk.kernel.ui.components.childPageOverlayEnterTransition
+import com.abk.kernel.ui.components.childPageOverlayExitTransition
+import com.abk.kernel.ui.components.childPageScrimExitTransition
+import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
+import com.abk.kernel.ui.components.rememberChildPageBackController
+import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
+import com.abk.kernel.ui.theme.appPageBackgroundColor
+import com.abk.kernel.ui.theme.uiSurfaceColor
+import com.abk.kernel.utils.DownloadDirectoryUtils
+import com.abk.kernel.utils.DownloadUtils
+import com.abk.kernel.utils.LocaleHelper
 import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 import com.abk.kernel.viewmodel.exportDiagnosticBundle
@@ -103,7 +111,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: MainViewModel,
@@ -117,6 +126,10 @@ fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showKernelRunnerSettings by remember { mutableStateOf(false) }
     var exportingDiagnostics by remember { mutableStateOf(false) }
+    // Retain the selected panel while the shared back transition finishes.
+    var selectedPanel by rememberSaveable { mutableStateOf(SettingsPanel.Build) }
+    var showPanel by rememberSaveable { mutableStateOf(false) }
+    var showLanguage by rememberSaveable { mutableStateOf(false) }
     var showThemeSettings by rememberSaveable { mutableStateOf(false) }
     var showAppProfileTemplates by rememberSaveable { mutableStateOf(false) }
     var showManagerTools by rememberSaveable { mutableStateOf(false) }
@@ -126,7 +139,7 @@ fun SettingsScreen(
     var showOpenSourceLicenses by rememberSaveable { mutableStateOf(false) }
     var showExtensionManagerPage by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    val showChildPage = showThemeSettings || showAppProfileTemplates || showManagerTools || showKernelCapabilities ||
+    val showChildPage = showPanel || showThemeSettings || showAppProfileTemplates || showManagerTools || showKernelCapabilities ||
         showSusfsControl || showAboutPage || showOpenSourceLicenses || showExtensionManagerPage
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = showChildPage,
@@ -153,6 +166,7 @@ fun SettingsScreen(
     }
 
     fun closeChildPage() {
+        showPanel = false
         showThemeSettings = false
         showAppProfileTemplates = false
         showManagerTools = false
@@ -306,20 +320,42 @@ fun SettingsScreen(
         }
     }
 
+    if (showLanguage) {
+        AppDialog(
+            onDismissRequest = { showLanguage = false },
+            title = { Text(stringResource(R.string.settings_language)) },
+            text = {
+                Column {
+                    LanguageSettingsItem(LocaleHelper.getLanguage(context)) { lang ->
+                        showLanguage = false
+                        if (lang != LocaleHelper.getLanguage(context)) {
+                            LocaleHelper.setLanguage(context, lang)
+                            vm.onUiLanguageChanged()
+                            context.findActivity()?.recreate()
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                AppTextButton(onClick = { showLanguage = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+
     if (showLogoutDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showLogoutDialog = false },
             icon = { Icon(Icons.Default.Logout, null) },
             title = { Text(stringResource(R.string.settings_logout_title)) },
             text = { Text(stringResource(R.string.settings_logout_message)) },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = { showLogoutDialog = false; vm.logout() },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) { Text(stringResource(R.string.cancel)) }
+                AppTextButton(onClick = { showLogoutDialog = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -344,33 +380,43 @@ fun SettingsScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.settings_title),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled
                 )
             }
         ) { topBarHeight ->
-            SettingsMainContent(
-                topBarHeight = topBarHeight,
-                outerPadding = outerPadding,
+            SettingsIndex(
                 state = state,
-                vm = vm,
-                scrollBehavior = scrollBehavior,
-                onLogout = { showLogoutDialog = true },
-                onOpenKernelRunnerSettings = { showKernelRunnerSettings = true },
-                onOpenThemeSettings = ::openThemeSettings,
-                onOpenAppProfileTemplates = ::openAppProfileTemplates,
-                onOpenManagerTools = ::openManagerTools,
-                onOpenKernelCapabilities = ::openKernelCapabilities,
-                onOpenSusfsControl = ::openSusfsControl,
-                onOpenInstalledModules = onOpenInstalledModules,
-                onAbout = ::openAboutPage,
-                onOpenSourceLicenses = ::openOpenSourceLicenses,
-                onOpenExtensionManager = ::openExtensionManagerPage,
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                topPadding = topBarHeight,
+                bottomPadding = outerPadding.calculateBottomPadding(),
                 exportingDiagnostics = exportingDiagnostics,
-                onExportDiagnostics = ::exportDiagnostics
-            )
+                onOpenPanel = { panel ->
+                    childPageBack.resetProgress()
+                    selectedPanel = panel
+                    showPanel = true
+                },
+                onLogin = vm::openLoginOobe,
+                onLogout = { showLogoutDialog = true },
+                onTheme = ::openThemeSettings,
+                onLanguage = { showLanguage = true },
+                onNotify = vm::setNotifyBuild,
+                onExtensions = ::openExtensionManagerPage,
+                onAbout = ::openAboutPage,
+                onLicenses = ::openOpenSourceLicenses,
+                onExport = ::exportDiagnostics
+            ) {
+                ManagerInjectedSettingsGroup(
+                    state = state, vm = vm,
+                    onOpenAppProfileTemplates = ::openAppProfileTemplates,
+                    onOpenManagerTools = ::openManagerTools,
+                    onOpenKernelCapabilities = ::openKernelCapabilities,
+                    onOpenSusfsControl = ::openSusfsControl,
+                    onOpenInstalledModules = onOpenInstalledModules
+                )
+            }
         }
 
         childPageTransition.AnimatedVisibility(
@@ -384,6 +430,48 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = childPageBack.scrimAlpha))
             )
+        }
+
+        childPageTransition.AnimatedVisibility(
+            visible = { it && showPanel },
+            enter = childPageOverlayEnterTransition(state.predictiveBackEnabled, motionScheme),
+            exit = childPageOverlayExitTransition(state.predictiveBackEnabled, motionScheme),
+            modifier = childPageModifier
+        ) {
+            Box(Modifier.fillMaxSize().then(childPageBack.backTransformModifier())) {
+                SettingsPageBackground(state.customBackgroundUri, state.backgroundImageEnabled)
+                BlurScreenScaffold(
+                    blurConfig = state.blurConfig,
+                    containerColor = Color.Transparent,
+                    topBar = {
+                        AppTopBar(
+                            title = stringResource(selectedPanel.title),
+                            enableBlur = state.blurEnabled,
+                            navigationIcon = {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
+                                    Icon(Icons.Default.ArrowBack, stringResource(R.string.settings_back))
+                                }
+                            }
+                        )
+                    }
+                ) { height ->
+                    key(selectedPanel) {
+                        Column(
+                            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+                                .padding(horizontal = AbkScreenHorizontalPadding)
+                                .padding(top = height + 10.dp, bottom = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            when (selectedPanel) {
+                                SettingsPanel.Build -> BuildPreferences(state, vm) { showKernelRunnerSettings = true }
+                                SettingsPanel.Downloads -> DownloadPreferences(state, vm)
+                                SettingsPanel.Security -> SecuritySettingsGroup(state, vm)
+                                SettingsPanel.Updates -> UpdatePreferences(state, vm)
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         childPageTransition.AnimatedVisibility(
@@ -405,10 +493,10 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_theme),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
@@ -468,16 +556,16 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_app_profile_templates),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                IconButton(onClick = {
+                                AppIconButton(onClick = {
                                     refreshPresentation.beginRefresh()
                                     vm.refreshAppProfileTemplates()
                                 }) {
@@ -552,16 +640,16 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_tools),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                IconButton(onClick = {
+                                AppIconButton(onClick = {
                                     refreshPresentation.beginRefresh()
                                     vm.refreshManagerTools(force = true)
                                 }) {
@@ -603,16 +691,16 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_kernel_capabilities),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                IconButton(onClick = {
+                                AppIconButton(onClick = {
                                     refreshPresentation.beginRefresh()
                                     vm.refreshKernelCapabilities(force = true)
                                 }) {
@@ -656,16 +744,16 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.susfs_title),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                IconButton(onClick = {
+                                AppIconButton(onClick = {
                                     refreshPresentation.beginRefresh()
                                     vm.refreshSusfsState(force = true)
                                 }) {
@@ -709,10 +797,10 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_about_title),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
@@ -748,10 +836,10 @@ fun SettingsScreen(
                     blurConfig = state.blurConfig,
                     containerColor = Color.Transparent,
                     topBar = {
-                        ExpressiveTopBar(
+                        AppTopBar(
                             title = stringResource(R.string.settings_open_source_licenses),
                             navigationIcon = {
-                                IconButton(onClick = childPageBack::requestDismiss) {
+                                AppIconButton(onClick = childPageBack::requestDismiss) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                                 }
                             },
@@ -780,40 +868,86 @@ private fun SettingsPageBackground(
     )
 }
 
+internal enum class SettingsPanel(val title: Int) {
+    Build(R.string.settings_build_options),
+    Downloads(R.string.settings_download_options),
+    Security(R.string.settings_security),
+    Updates(R.string.settings_app_update)
+}
+
 @Composable
-private fun SettingsMainContent(
-    topBarHeight: Dp,
-    outerPadding: PaddingValues,
-    state: MainUiState,
-    vm: MainViewModel,
-    scrollBehavior: TopAppBarScrollBehavior,
-    onLogout: () -> Unit,
-    onOpenKernelRunnerSettings: () -> Unit,
-    onOpenThemeSettings: () -> Unit,
-    onOpenAppProfileTemplates: () -> Unit,
-    onOpenManagerTools: () -> Unit,
-    onOpenKernelCapabilities: () -> Unit,
-    onOpenSusfsControl: () -> Unit,
-    onOpenInstalledModules: () -> Unit,
-    onAbout: () -> Unit,
-    onOpenSourceLicenses: () -> Unit,
-    onOpenExtensionManager: () -> Unit,
-    exportingDiagnostics: Boolean,
-    onExportDiagnostics: () -> Unit
+private fun SettingsPanelCard(
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
 ) {
-    val context = LocalContext.current
+    val shape = MaterialTheme.shapes.large
+    val c = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = AbkScreenHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxWidth().clip(shape).blurredCardBackground(shape)
+            .background(blurredCardSurfaceColor(c.surfaceContainer))
+            .border(1.dp, c.onSurface.copy(alpha = .07f), shape)
+            .padding(if (compact) 5.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun SettingsCategory(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(stringResource(title), Modifier.padding(start = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        SettingsPanelCard(compact = true, content = content)
+    }
+}
+
+@Composable
+private fun SettingsLink(
+    title: Int, icon: ImageVector, onClick: () -> Unit, detail: String? = null, busy: Boolean = false
+) {
+    AppListItem(
+        title = stringResource(title), leadingIcon = icon, subtitle = detail,
+        enabled = !busy, onClick = onClick,
+        trailingContent = {
+            if (busy) AppSpinner(Modifier.size(18.dp))
+            else Icon(Icons.Default.ChevronRight, null, Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    )
+}
+
+@Composable
+internal fun SettingsIndex(
+    state: MainUiState,
+    modifier: Modifier,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    exportingDiagnostics: Boolean,
+    onOpenPanel: (SettingsPanel) -> Unit,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
+    onTheme: () -> Unit,
+    onLanguage: () -> Unit,
+    onNotify: (Boolean) -> Unit,
+    onExtensions: () -> Unit,
+    onAbout: () -> Unit,
+    onLicenses: () -> Unit,
+    onExport: () -> Unit,
+    managerContent: @Composable () -> Unit
+) {
+    val language = when (LocaleHelper.getLanguage(LocalContext.current)) {
+        LocaleHelper.LANG_EN -> R.string.settings_language_en
+        LocaleHelper.LANG_RU -> R.string.settings_language_ru
+        else -> R.string.settings_language_zh
+    }
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = AbkScreenHorizontalPadding)
+            .padding(top = topPadding + 8.dp, bottom = bottomPadding + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        SettingsGroup(title = stringResource(R.string.settings_account)) {
+        SettingsPanelCard(compact = true) {
             state.user?.let { user ->
-                ExpressiveListItem(
+                AppListItem(
                     title = user.login,
                     subtitle = user.name ?: user.htmlUrl,
                     leadingContent = {
@@ -825,7 +959,7 @@ private fun SettingsMainContent(
                         )
                     },
                     trailingContent = {
-                        IconButton(onClick = onLogout) {
+                        AppIconButton(onClick = onLogout) {
                             Icon(
                                 Icons.Default.Logout,
                                 contentDescription = stringResource(R.string.settings_logout_desc),
@@ -841,13 +975,13 @@ private fun SettingsMainContent(
                 val onForkClick: (() -> Unit)? = if (forkUrl != null) {
                     { openUrl(openCtx, forkUrl) }
                 } else null
-                ExpressiveListItem(
+                AppListItem(
                     title = stringResource(R.string.settings_fork_repo),
                     subtitle = state.forkRepo?.fullName ?: stringResource(R.string.settings_waiting_fork),
                     leadingIcon = Icons.Default.ForkRight,
                     onClick = onForkClick
                 )
-            } ?: ExpressiveListItem(
+            } ?: AppListItem(
                 title = stringResource(R.string.settings_not_logged_in),
                 subtitle = stringResource(R.string.settings_login_hint),
                 leadingIcon = Icons.Default.AccountCircle,
@@ -857,291 +991,232 @@ private fun SettingsMainContent(
                         contentDescription = stringResource(R.string.settings_login_hint)
                     )
                 },
-                onClick = { vm.openLoginOobe() }
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_kernel_runner_title),
-                subtitle = stringResource(R.string.settings_kernel_runner_desc),
-                leadingIcon = Icons.Default.Computer,
-                onClick = onOpenKernelRunnerSettings,
-                trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
+                onClick = onLogin
             )
         }
-
-        SettingsGroup(title = stringResource(R.string.settings_build)) {
-            SwitchSettingsItem(
-                icon = Icons.Default.Sync,
-                title = stringResource(R.string.settings_workflow_foreground_refresh),
-                subtitle = stringResource(R.string.settings_workflow_foreground_refresh_desc),
-                checked = state.workflowForegroundRefreshEnabled,
-                onCheckedChange = { vm.setWorkflowForegroundRefreshEnabled(it) }
-            )
-            AnimatedVisibility(
-                visible = state.workflowForegroundRefreshEnabled,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                WorkflowForegroundRefreshIntervalPicker(
-                    selectedSec = state.workflowForegroundRefreshIntervalSec,
-                    onSelect = { vm.setWorkflowForegroundRefreshIntervalSec(it) }
+        SettingsCategory(R.string.settings_section_general) {
+            SettingsLink(R.string.settings_color_appearance, Icons.Default.Palette, onTheme,
+                "${themeModeLabel(state.themeMode)} · ${dynamicColorLabel(state.dynamicColorEnabled)}")
+            SettingsLink(R.string.settings_language, Icons.Default.Language, onLanguage, stringResource(language))
+            AppSwitchItem(title = stringResource(R.string.settings_notify_build), icon = Icons.Default.Notifications,
+                checked = state.notifyBuild, onCheckedChange = onNotify)
+        }
+        SettingsCategory(R.string.settings_section_workflow) {
+            SettingsLink(SettingsPanel.Build.title, Icons.Default.Build,
+                { onOpenPanel(SettingsPanel.Build) }, stringResource(R.string.settings_build_summary))
+            SettingsLink(SettingsPanel.Downloads.title, Icons.Default.Download,
+                { onOpenPanel(SettingsPanel.Downloads) }, stringResource(R.string.settings_download_summary))
+            SettingsLink(SettingsPanel.Security.title, Icons.Default.VerifiedUser,
+                { onOpenPanel(SettingsPanel.Security) }, stringResource(R.string.settings_security_summary))
+        }
+        SettingsCategory(R.string.settings_section_management) {
+            if (state.managerSettingsItems.isNotEmpty() || state.managerSettingsLoading || state.managerSettingsError != null) {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                AppListItem(
+                    title = state.managerSettingsTitle.ifBlank { stringResource(R.string.settings_manager_settings) },
+                    subtitle = if (state.managerSettingsError != null) stringResource(R.string.settings_manager_load_failed) else null,
+                    leadingIcon = Icons.Default.Tune,
+                    onClick = { expanded = !expanded },
+                    trailingContent = {
+                        if (state.managerSettingsLoading) AppSpinner(Modifier.size(18.dp))
+                        else Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    }
                 )
+                AnimatedVisibility(expanded) { managerContent() }
             }
-            SwitchSettingsItem(
-                icon = Icons.Default.Download,
-                title = stringResource(R.string.settings_auto_download),
-                subtitle = stringResource(R.string.settings_auto_download_desc),
-                checked = state.autoDownload,
-                onCheckedChange = { vm.setAutoDownload(it) }
+            SettingsLink(R.string.settings_extensions_manage, Icons.Default.Extension, onExtensions)
+        }
+        SettingsCategory(R.string.settings_section_support) {
+            SettingsLink(SettingsPanel.Updates.title, Icons.Default.SystemUpdate,
+                { onOpenPanel(SettingsPanel.Updates) },
+                when {
+                    state.appUpdateDownloading -> stringResource(R.string.settings_app_update_downloading_progress,
+                        state.appUpdateDownloadProgress)
+                    state.appUpdateInfo?.hasUpdate == true -> stringResource(R.string.settings_app_update_available)
+                    else -> "v${BuildConfig.VERSION_NAME} · ${appUpdateStabilityLabel(state.appUpdateStability)}"
+                })
+            SettingsLink(R.string.settings_about, Icons.Default.Info, onAbout)
+            SettingsLink(R.string.settings_open_source_licenses, Icons.Default.Article, onLicenses)
+            SettingsLink(R.string.settings_export_diagnostics, Icons.Default.BugReport, onExport, busy = exportingDiagnostics)
+        }
+    }
+}
+
+@Composable
+private fun BuildPreferences(state: MainUiState, vm: MainViewModel, onOpenKernelRunnerSettings: () -> Unit) {
+    SettingsPanelCard {
+        AppListItem(
+            title = stringResource(R.string.settings_kernel_runner_title),
+            subtitle = stringResource(R.string.settings_kernel_runner_desc),
+            leadingIcon = Icons.Default.Computer,
+            onClick = onOpenKernelRunnerSettings,
+            trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
+        )
+        SwitchSettingsItem(
+            icon = Icons.Default.Sync,
+            title = stringResource(R.string.settings_workflow_foreground_refresh),
+            subtitle = stringResource(R.string.settings_workflow_foreground_refresh_desc),
+            checked = state.workflowForegroundRefreshEnabled,
+            onCheckedChange = { vm.setWorkflowForegroundRefreshEnabled(it) }
+        )
+        AnimatedVisibility(
+            visible = state.workflowForegroundRefreshEnabled,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            WorkflowForegroundRefreshIntervalPicker(
+                selectedSec = state.workflowForegroundRefreshIntervalSec,
+                onSelect = { vm.setWorkflowForegroundRefreshIntervalSec(it) }
             )
-            SwitchSettingsItem(
-                icon = Icons.Default.CloudDownload,
-                title = stringResource(R.string.settings_prebuilt_gki),
-                subtitle = stringResource(R.string.settings_prebuilt_gki_desc),
-                checked = state.prebuiltGkiEnabled,
-                onCheckedChange = { vm.setPrebuiltGkiEnabled(it) }
-            )
-            Spacer(Modifier.height(10.dp))
-            DownloadDirectorySettingsItem(
-                value = state.downloadDirectory,
-                onValueChange = { vm.setDownloadDirectory(it) }
-            )
-            Spacer(Modifier.height(10.dp))
-            MirrorSettingsItem(
-                value = state.downloadMirrorBaseUrl,
-                onValueChange = { vm.setDownloadMirrorBaseUrl(it) }
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_download_threads),
-                subtitle = stringResource(R.string.settings_download_threads_desc, state.downloadThreadCount),
-                leadingIcon = Icons.Default.Speed,
-                trailingContent = {
-                    Slider(
-                        value = state.downloadThreadCount.toFloat(),
-                        onValueChange = { vm.setDownloadThreadCount(it.toInt()) },
-                        valueRange = 1f..64f,
-                        steps = 62,
-                        modifier = Modifier.width(150.dp)
-                    )
+        }
+    }
+}
+
+@Composable
+private fun DownloadPreferences(state: MainUiState, vm: MainViewModel) {
+    SettingsPanelCard {
+        SwitchSettingsItem(
+            icon = Icons.Default.Download,
+            title = stringResource(R.string.settings_auto_download),
+            subtitle = stringResource(R.string.settings_auto_download_desc),
+            checked = state.autoDownload,
+            onCheckedChange = { vm.setAutoDownload(it) }
+        )
+        SwitchSettingsItem(
+            icon = Icons.Default.CloudDownload,
+            title = stringResource(R.string.settings_prebuilt_gki),
+            subtitle = stringResource(R.string.settings_prebuilt_gki_desc),
+            checked = state.prebuiltGkiEnabled,
+            onCheckedChange = { vm.setPrebuiltGkiEnabled(it) }
+        )
+        Spacer(Modifier.height(10.dp))
+        DownloadDirectorySettingsItem(
+            value = state.downloadDirectory,
+            onValueChange = { vm.setDownloadDirectory(it) }
+        )
+        Spacer(Modifier.height(10.dp))
+        MirrorSettingsItem(
+            value = state.downloadMirrorBaseUrl,
+            onValueChange = { vm.setDownloadMirrorBaseUrl(it) }
+        )
+        AppListItem(
+            title = stringResource(R.string.settings_download_threads),
+            subtitle = stringResource(R.string.settings_download_threads_desc, state.downloadThreadCount),
+            leadingIcon = Icons.Default.Speed
+        )
+        Slider(
+            value = state.downloadThreadCount.toFloat(),
+            onValueChange = { vm.setDownloadThreadCount(it.toInt()) },
+            valueRange = 1f..64f,
+            steps = 62,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+        )
+        dev.abk.ui.AbkDivider()
+        val hasArtifacts = state.downloadedArtifacts.isNotEmpty()
+        var showClearArtifactsDialog by remember { mutableStateOf(false) }
+        AppListItem(
+            title = stringResource(R.string.settings_clear_artifacts),
+            subtitle = if (hasArtifacts) {
+                val count = state.downloadedArtifacts.size
+                val totalBytes = state.downloadedArtifacts.sumOf { it.sizeBytes }
+                "$count ${stringResource(R.string.settings_clear_artifacts_files)} · ${DownloadUtils.formatSize(totalBytes)}"
+            } else {
+                stringResource(R.string.settings_clear_artifacts_empty)
+            },
+            leadingIcon = Icons.Default.Delete,
+            enabled = hasArtifacts,
+            onClick = if (hasArtifacts) {{ showClearArtifactsDialog = true }} else null
+        )
+        if (showClearArtifactsDialog) {
+            AppDialog(
+                onDismissRequest = { showClearArtifactsDialog = false },
+                icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                title = { Text(stringResource(R.string.settings_clear_artifacts_title)) },
+                text = { Text(stringResource(R.string.settings_clear_artifacts_message)) },
+                confirmButton = {
+                    AppTextButton(onClick = {
+                        vm.clearAllDownloadedArtifacts()
+                        showClearArtifactsDialog = false
+                    }) {
+                        Text(stringResource(R.string.settings_clear_artifacts_confirm))
+                    }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { showClearArtifactsDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
                 }
             )
-            Spacer(Modifier.height(10.dp))
-            val hasArtifacts = state.downloadedArtifacts.isNotEmpty()
-            var showClearArtifactsDialog by remember { mutableStateOf(false) }
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_clear_artifacts),
-                subtitle = if (hasArtifacts) {
-                    val count = state.downloadedArtifacts.size
-                    val totalBytes = state.downloadedArtifacts.sumOf { it.sizeBytes }
-                    "$count ${stringResource(R.string.settings_clear_artifacts_files)} · ${DownloadUtils.formatSize(totalBytes)}"
+        }
+    }
+}
+
+@Composable
+private fun UpdatePreferences(state: MainUiState, vm: MainViewModel) {
+    SettingsPanelCard {
+        AppUpdateStabilityPicker(
+            selected = state.appUpdateStability,
+            onSelect = vm::setAppUpdateStability
+        )
+        AppUpdateLinePicker(
+            selected = state.appUpdateLine,
+            onSelect = vm::setAppUpdateLine
+        )
+        AppListItem(
+            title = stringResource(R.string.settings_check_app_update),
+            subtitle = appUpdateCheckSubtitle(state),
+            leadingIcon = Icons.Default.Download,
+            trailingContent = {
+                if (state.appUpdateChecking) {
+                    AppSpinner(Modifier.size(22.dp))
                 } else {
-                    stringResource(R.string.settings_clear_artifacts_empty)
-                },
-                leadingIcon = Icons.Default.Delete,
-                enabled = hasArtifacts,
-                onClick = if (hasArtifacts) {{ showClearArtifactsDialog = true }} else null
-            )
-            if (showClearArtifactsDialog) {
-                AlertDialog(
-                    onDismissRequest = { showClearArtifactsDialog = false },
-                    icon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                    title = { Text(stringResource(R.string.settings_clear_artifacts_title)) },
-                    text = { Text(stringResource(R.string.settings_clear_artifacts_message)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            vm.clearAllDownloadedArtifacts()
-                            showClearArtifactsDialog = false
-                        }) {
-                            Text(stringResource(R.string.settings_clear_artifacts_confirm))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showClearArtifactsDialog = false }) {
-                            Text(stringResource(android.R.string.cancel))
-                        }
-                    }
-                )
-            }
-        }
-
-        SecuritySettingsGroup(
-            state = state,
-            vm = vm,
-        )
-
-        SettingsGroup(title = stringResource(R.string.settings_app_update)) {
-            AppUpdateStabilityPicker(
-                selected = state.appUpdateStability,
-                onSelect = vm::setAppUpdateStability
-            )
-            AppUpdateLinePicker(
-                selected = state.appUpdateLine,
-                onSelect = vm::setAppUpdateLine
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_check_app_update),
-                subtitle = appUpdateCheckSubtitle(state),
-                leadingIcon = Icons.Default.Download,
-                trailingContent = {
-                    if (state.appUpdateChecking) {
-                        LoadingIndicator(Modifier.size(22.dp))
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_check_app_update))
-                    }
-                },
-                onClick = vm::checkAppUpdate
-            )
-            state.appUpdateInfo?.let { info ->
-                ExpressiveListItem(
-                    title = if (info.hasUpdate) {
-                        stringResource(R.string.settings_app_update_available)
-                    } else {
-                        stringResource(R.string.settings_app_update_latest)
-                    },
-                    subtitle = appUpdateResultSubtitle(info),
-                    leadingIcon = if (info.hasUpdate) Icons.Default.Download else Icons.Default.Verified
-                )
-                if (info.hasUpdate) {
-                    val downloadUrl = info.remote.downloadUrl
-                    ExpressiveListItem(
-                        title = stringResource(R.string.settings_download_install_update),
-                        subtitle = when {
-                            state.appUpdateDownloading -> stringResource(
-                                R.string.settings_app_update_downloading_progress,
-                                state.appUpdateDownloadProgress
-                            )
-                            downloadUrl.isBlank() -> stringResource(R.string.settings_app_update_link_missing)
-                            else -> downloadUrl
-                        },
-                        leadingIcon = Icons.Default.InstallMobile,
-                        enabled = downloadUrl.isNotBlank(),
-                        trailingContent = {
-                            if (state.appUpdateDownloading) {
-                                LoadingIndicator(Modifier.size(22.dp))
-                            } else if (downloadUrl.isNotBlank()) {
-                                Icon(Icons.Default.Download, contentDescription = stringResource(R.string.settings_download_install_update))
-                            }
-                        },
-                        onClick = downloadUrl.takeIf { it.isNotBlank() }?.let { { vm.downloadAndInstallAppUpdate() } }
-                    )
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.settings_check_app_update))
                 }
-            }
-            state.appUpdateError?.takeIf { it.isNotBlank() }?.let { error ->
-                ExpressiveListItem(
-                    title = stringResource(R.string.settings_app_update_error),
-                    subtitle = error,
-                    leadingIcon = Icons.Default.Error
-                )
-            }
-        }
-
-        ManagerInjectedSettingsGroup(
-            state = state,
-            vm = vm,
-            onOpenAppProfileTemplates = onOpenAppProfileTemplates,
-            onOpenManagerTools = onOpenManagerTools,
-            onOpenKernelCapabilities = onOpenKernelCapabilities,
-            onOpenSusfsControl = onOpenSusfsControl,
-            onOpenInstalledModules = onOpenInstalledModules
+            },
+            onClick = vm::checkAppUpdate
         )
-
-        SettingsGroup(title = stringResource(R.string.settings_notification)) {
-            SwitchSettingsItem(
-                icon = Icons.Default.Notifications,
-                title = stringResource(R.string.settings_notify_build),
-                subtitle = stringResource(R.string.settings_notify_build_desc),
-                checked = state.notifyBuild,
-                onCheckedChange = { vm.setNotifyBuild(it) }
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_language)) {
-            val ctx = LocalContext.current
-            val currentLang = LocaleHelper.getLanguage(ctx)
-            val activity = ctx as? Activity
-            LanguageSettingsItem(
-                current = currentLang,
-                onSelect = { lang ->
-                    LocaleHelper.setLanguage(ctx, lang)
-                    vm.onUiLanguageChanged()
-                    activity?.recreate()
-                }
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_theme)) {
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_color_appearance),
-                subtitle = "${themeModeLabel(state.themeMode)} · ${dynamicColorLabel(state.dynamicColorEnabled)}",
-                leadingIcon = Icons.Default.Palette,
-                trailingContent = {
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = stringResource(R.string.settings_enter_color_appearance)
-                    )
+        state.appUpdateInfo?.let { info ->
+            AppListItem(
+                title = if (info.hasUpdate) {
+                    stringResource(R.string.settings_app_update_available)
+                } else {
+                    stringResource(R.string.settings_app_update_latest)
                 },
-                onClick = onOpenThemeSettings
+                subtitle = appUpdateResultSubtitle(info),
+                leadingIcon = if (info.hasUpdate) Icons.Default.Download else Icons.Default.Verified
             )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_extensions_title)) {
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_extensions_manage),
-                subtitle = stringResource(R.string.settings_extensions_manage_desc),
-                leadingIcon = Icons.Default.Extension,
-                trailingContent = {
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
-                },
-                onClick = onOpenExtensionManager
-            )
-        }
-
-        SettingsGroup(title = stringResource(R.string.settings_about)) {
-            ExpressiveListItem(
-                title = stringResource(R.string.app_full_name),
-                subtitle = "AnyBase Kernel v${BuildConfig.VERSION_NAME}",
-                leadingIcon = Icons.Default.Info
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_about),
-                subtitle = stringResource(R.string.settings_about_desc),
-                leadingIcon = Icons.Default.AutoAwesome,
-                trailingContent = {
-                    Icon(Icons.Default.ChevronRight, contentDescription = stringResource(R.string.settings_enter_about))
-                },
-                onClick = onAbout
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_open_source_licenses),
-                subtitle = stringResource(R.string.settings_open_source_licenses_desc),
-                leadingIcon = Icons.Default.Article,
-                trailingContent = {
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = stringResource(R.string.settings_enter_open_source_licenses)
-                    )
-                },
-                onClick = onOpenSourceLicenses
-            )
-            ExpressiveListItem(
-                title = stringResource(R.string.settings_export_diagnostics),
-                subtitle = stringResource(R.string.settings_export_diagnostics_desc),
-                leadingIcon = Icons.Default.BugReport,
-                enabled = !exportingDiagnostics,
-                trailingContent = {
-                    if (exportingDiagnostics) {
-                        LoadingIndicator(Modifier.size(20.dp))
-                    } else {
-                        Icon(
-                            Icons.Default.Share,
-                            contentDescription = stringResource(R.string.settings_export)
+            if (info.hasUpdate) {
+                val downloadUrl = info.remote.downloadUrl
+                AppListItem(
+                    title = stringResource(R.string.settings_download_install_update),
+                    subtitle = when {
+                        state.appUpdateDownloading -> stringResource(
+                            R.string.settings_app_update_downloading_progress,
+                            state.appUpdateDownloadProgress
                         )
-                    }
-                },
-                onClick = onExportDiagnostics
+                        downloadUrl.isBlank() -> stringResource(R.string.settings_app_update_link_missing)
+                        else -> downloadUrl
+                    },
+                    leadingIcon = Icons.Default.InstallMobile,
+                    enabled = downloadUrl.isNotBlank(),
+                    trailingContent = {
+                        if (state.appUpdateDownloading) {
+                            AppSpinner(Modifier.size(22.dp))
+                        } else if (downloadUrl.isNotBlank()) {
+                            Icon(Icons.Default.Download, contentDescription = stringResource(R.string.settings_download_install_update))
+                        }
+                    },
+                    onClick = downloadUrl.takeIf { it.isNotBlank() }?.let { { vm.downloadAndInstallAppUpdate() } }
+                )
+            }
+        }
+        state.appUpdateError?.takeIf { it.isNotBlank() }?.let { error ->
+            AppListItem(
+                title = stringResource(R.string.settings_app_update_error),
+                subtitle = error,
+                leadingIcon = Icons.Default.Error
             )
         }
-
-        Spacer(Modifier.height(80.dp + outerPadding.calculateBottomPadding()))
     }
 }
 
@@ -1160,7 +1235,7 @@ private fun ManagerInjectedSettingsGroup(
     val showRefreshLoading = refreshPresentation.showLoading
     if (!hasInjectedSettings && !state.managerSettingsLoading && state.managerSettingsError == null) return
 
-    SettingsGroup(title = state.managerSettingsTitle.ifBlank { stringResource(R.string.settings_manager_settings) }) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             state.managerSettingsLoading && !hasInjectedSettings -> {
                 AbkInlineLoadingPill(
@@ -1170,12 +1245,12 @@ private fun ManagerInjectedSettingsGroup(
                 )
             }
             state.managerSettingsError != null -> {
-                ExpressiveListItem(
+                AppListItem(
                     title = stringResource(R.string.settings_manager_load_failed),
                     subtitle = state.managerSettingsError,
                     leadingIcon = Icons.Default.Error,
                     trailingContent = {
-                        IconButton(onClick = {
+                        AppIconButton(onClick = {
                             refreshPresentation.beginRefresh()
                             vm.refreshManagerSettings(force = true)
                         }) {
@@ -1196,7 +1271,7 @@ private fun ManagerInjectedSettingsGroup(
             state.managerSettingsItems.forEach { item ->
                 val actionInFlight = state.managerSettingActionId == item.id
                 when (item.kind) {
-                    ManagerSettingKind.NAVIGATION -> ExpressiveListItem(
+                    ManagerSettingKind.NAVIGATION -> AppListItem(
                         title = item.title,
                         subtitle = item.subtitle,
                         leadingIcon = managerSettingIcon(item.id),
@@ -1271,7 +1346,7 @@ private fun SecuritySettingsGroup(
     LaunchedEffect(canManageKeys) {
         if (canManageKeys) vm.refreshCustomSourceSecretStatus()
     }
-    SettingsGroup(title = stringResource(R.string.settings_security)) {
+    SettingsPanelCard {
         SwitchSettingsItem(
             icon = Icons.Default.VerifiedUser,
             title = stringResource(R.string.settings_security_signing_title),
@@ -1293,7 +1368,7 @@ private fun SecuritySettingsGroup(
                 }
             }
         )
-        ExpressiveListItem(
+        AppListItem(
             title = stringResource(R.string.settings_security_import_keys),
             subtitle = when {
                 !canManageKeys -> stringResource(R.string.settings_security_requires_fork)
@@ -1309,14 +1384,14 @@ private fun SecuritySettingsGroup(
                 showImportDialog = true
             }
         )
-        ExpressiveListItem(
+        AppListItem(
             title = stringResource(R.string.settings_security_reset_keys),
             subtitle = stringResource(R.string.settings_security_reset_keys_desc),
             leadingIcon = Icons.Default.Key,
             enabled = !state.artifactSigningOperationInFlight && state.artifactSigningVerificationEnabled && canManageKeys,
             onClick = { showResetConfirm = true }
         )
-        ExpressiveListItem(
+        AppListItem(
             title = stringResource(R.string.settings_custom_source_secret_title),
             subtitle = when {
                 !canManageKeys -> stringResource(R.string.settings_security_requires_fork)
@@ -1331,7 +1406,7 @@ private fun SecuritySettingsGroup(
             }
         )
         if (state.customSourceSecretConfigured) {
-            ExpressiveListItem(
+            AppListItem(
                 title = stringResource(R.string.settings_custom_source_secret_delete),
                 subtitle = stringResource(R.string.settings_custom_source_secret_delete_desc),
                 leadingIcon = Icons.Default.Delete,
@@ -1439,7 +1514,7 @@ private fun SecuritySettingsGroup(
     }
 
     if (showCustomSourceSecretDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 if (!state.customSourceSecretOperationInFlight) showCustomSourceSecretDialog = false
             },
@@ -1449,6 +1524,8 @@ private fun SecuritySettingsGroup(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.settings_custom_source_secret_dialog_desc))
                     OutlinedTextField(
+                        colors = appFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                         value = customSourcePat,
                         onValueChange = { customSourcePat = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -1459,7 +1536,7 @@ private fun SecuritySettingsGroup(
                 }
             },
             confirmButton = {
-                TextButton(
+                AppTextButton(
                     onClick = {
                         vm.updateCustomSourceSecret(customSourcePat)
                         customSourcePat = ""
@@ -1469,7 +1546,7 @@ private fun SecuritySettingsGroup(
                 ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(
+                AppTextButton(
                     onClick = { showCustomSourceSecretDialog = false },
                     enabled = !state.customSourceSecretOperationInFlight
                 ) { Text(stringResource(android.R.string.cancel)) }
@@ -1478,19 +1555,19 @@ private fun SecuritySettingsGroup(
     }
 
     if (showDeleteCustomSourceSecretConfirm) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDeleteCustomSourceSecretConfirm = false },
             icon = { Icon(Icons.Default.Delete, contentDescription = null) },
             title = { Text(stringResource(R.string.settings_custom_source_secret_delete)) },
             text = { Text(stringResource(R.string.settings_custom_source_secret_delete_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
+                AppTextButton(onClick = {
                     vm.deleteCustomSourceSecret()
                     showDeleteCustomSourceSecretConfirm = false
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteCustomSourceSecretConfirm = false }) {
+                AppTextButton(onClick = { showDeleteCustomSourceSecretConfirm = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -1514,13 +1591,13 @@ private fun TimedConfirmationDialog(
             remainingSeconds -= 1
         }
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Warning, null) },
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onConfirm,
                 enabled = remainingSeconds <= 0,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1535,7 +1612,7 @@ private fun TimedConfirmationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -1565,7 +1642,7 @@ private fun KernelCapabilitiesSettingsScreen(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         Crossfade(targetState = showRefreshLoading || showInitialLoading, label = "kernel-capabilities-refresh") { refreshing ->
             if (refreshing) {
                 AbkInlineLoadingPill(
@@ -1588,7 +1665,7 @@ private fun KernelCapabilitiesSettingsScreen(
                             tcp.availableAlgorithms.forEach { algorithm ->
                                 val selected = algorithm == tcp.currentAlgorithm
                                 val itemActionId = "tcp_congestion:$algorithm"
-                                ExpressiveListItem(
+                                AppListItem(
                                     title = algorithm,
                                     subtitle = if (selected) {
                                         stringResource(R.string.settings_tcp_congestion_selected)
@@ -1600,7 +1677,7 @@ private fun KernelCapabilitiesSettingsScreen(
                                     enabled = !actionRunning && !selected,
                                     trailingContent = {
                                         when {
-                                            actionId == itemActionId -> LoadingIndicator(Modifier.size(22.dp))
+                                            actionId == itemActionId -> AppSpinner(Modifier.size(22.dp))
                                             selected -> Icon(Icons.Default.Check, contentDescription = null)
                                         }
                                     },
@@ -1614,13 +1691,13 @@ private fun KernelCapabilitiesSettingsScreen(
                         }
                     } else {
                         SettingsGroup(title = stringResource(R.string.settings_kernel_capabilities)) {
-                            ExpressiveListItem(
+                            AppListItem(
                                 title = stringResource(R.string.settings_kernel_capabilities_unavailable),
                                 subtitle = state.kernelCapabilitiesError
                                     ?: stringResource(R.string.settings_kernel_capabilities_unavailable_desc),
                                 leadingIcon = Icons.Default.Extension,
                                 trailingContent = {
-                                    IconButton(onClick = onRefresh) {
+                                    AppIconButton(onClick = onRefresh) {
                                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                                     }
                                 }
@@ -1630,12 +1707,12 @@ private fun KernelCapabilitiesSettingsScreen(
 
                     state.kernelCapabilitiesError?.takeIf { it.isNotBlank() && tcp != null }?.let { error ->
                         SettingsGroup(title = stringResource(R.string.settings_status)) {
-                            ExpressiveListItem(
+                            AppListItem(
                                 title = stringResource(R.string.settings_operation_incomplete),
                                 subtitle = error,
                                 leadingIcon = Icons.Default.Error,
                                 trailingContent = {
-                                    IconButton(onClick = onRefresh) {
+                                    AppIconButton(onClick = onRefresh) {
                                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                                     }
                                 }
@@ -1663,7 +1740,7 @@ private fun ImportArtifactSigningKeysDialog(
     onImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Key, null) },
         title = { Text(stringResource(R.string.settings_security_import_dialog_title)) },
@@ -1675,6 +1752,8 @@ private fun ImportArtifactSigningKeysDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = publicKeyText,
                     onValueChange = onPublicKeyTextChange,
                     label = { Text(stringResource(R.string.settings_security_import_public_key)) },
@@ -1683,7 +1762,7 @@ private fun ImportArtifactSigningKeysDialog(
                     maxLines = 8,
                     enabled = !importing
                 )
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = onPickPublicKey,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !importing
@@ -1693,6 +1772,8 @@ private fun ImportArtifactSigningKeysDialog(
                     Text(stringResource(R.string.settings_security_import_pick_public_key))
                 }
                 OutlinedTextField(
+                    colors = appFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     value = privateKeyText,
                     onValueChange = onPrivateKeyTextChange,
                     label = { Text(stringResource(R.string.settings_security_import_private_key)) },
@@ -1701,7 +1782,7 @@ private fun ImportArtifactSigningKeysDialog(
                     maxLines = 8,
                     enabled = !importing
                 )
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = onPickPrivateKey,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !importing
@@ -1720,19 +1801,19 @@ private fun ImportArtifactSigningKeysDialog(
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onImport,
                 enabled = !importing && publicKeyText.isNotBlank() && privateKeyText.isNotBlank()
             ) {
                 if (importing) {
-                    LoadingIndicator(Modifier.size(18.dp))
+                    AppSpinner(Modifier.size(18.dp))
                 } else {
                     Text(stringResource(R.string.settings_import))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !importing) {
+            AppTextButton(onClick = onDismiss, enabled = !importing) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -1762,25 +1843,27 @@ private fun ManagerModeSettingItem(
     }
     val selectedLabel = options.getOrNull(selectedIndex) ?: stringResource(R.string.settings_unknown)
     val enabled = item.enabled && !actionInFlight && options.isNotEmpty()
-    ExpressiveListItem(
+    AppListItem(
         title = item.title,
         subtitle = item.subtitle,
         leadingIcon = managerSettingIcon(item.id),
         enabled = enabled,
         trailingContent = {
             Box {
-                TextButton(
+                AppTextButton(
                     onClick = { expanded = true },
                     enabled = enabled
                 ) {
                     if (actionInFlight) {
-                        LoadingIndicator(Modifier.size(18.dp))
+                        AppSpinner(Modifier.size(18.dp))
                     } else {
                         Text(selectedLabel)
                         Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                     }
                 }
                 DropdownMenu(
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
@@ -1836,7 +1919,7 @@ private fun ManagerToolsSettingsScreen(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         Crossfade(targetState = showRefreshLoading || showInitialLoading, label = "manager-tools-refresh") { refreshing ->
             if (refreshing) {
                 AbkInlineLoadingPill(
@@ -1861,7 +1944,7 @@ private fun ManagerToolsSettingsScreen(
                             enabled = !state.managerToolsLoading && !selinuxBusy,
                             onCheckedChange = onSelinuxChange
                         )
-                        ExpressiveListItem(
+                        AppListItem(
                             title = stringResource(R.string.settings_umount_paths),
                             subtitle = if (state.umountPaths.isEmpty()) {
                                 stringResource(R.string.settings_umount_no_paths)
@@ -1873,28 +1956,28 @@ private fun ManagerToolsSettingsScreen(
                     }
 
                     SettingsGroup(title = stringResource(R.string.settings_allowlist)) {
-                        ExpressiveListItem(
+                        AppListItem(
                             title = stringResource(R.string.settings_backup_allowlist),
                             subtitle = stringResource(R.string.settings_backup_allowlist_desc),
                             leadingIcon = Icons.Default.CloudUpload,
                             enabled = !backupBusy,
                             trailingContent = {
                                 if (backupBusy) {
-                                    LoadingIndicator(Modifier.size(22.dp))
+                                    AppSpinner(Modifier.size(22.dp))
                                 } else {
                                     Icon(Icons.Default.ChevronRight, contentDescription = stringResource(R.string.settings_export))
                                 }
                             },
                             onClick = { backupLauncher.launch("abk-root-allowlist.json") }
                         )
-                        ExpressiveListItem(
+                        AppListItem(
                             title = stringResource(R.string.settings_restore_allowlist),
                             subtitle = stringResource(R.string.settings_restore_allowlist_desc),
                             leadingIcon = Icons.Default.History,
                             enabled = !restoreBusy,
                             trailingContent = {
                                 if (restoreBusy) {
-                                    LoadingIndicator(Modifier.size(22.dp))
+                                    AppSpinner(Modifier.size(22.dp))
                                 } else {
                                     Icon(Icons.Default.ChevronRight, contentDescription = stringResource(R.string.settings_import))
                                 }
@@ -1905,7 +1988,7 @@ private fun ManagerToolsSettingsScreen(
 
                     if (state.managerToolsError != null) {
                         SettingsGroup(title = stringResource(R.string.settings_tool_status)) {
-                            ExpressiveListItem(
+                            AppListItem(
                                 title = stringResource(R.string.settings_operation_incomplete),
                                 subtitle = state.managerToolsError,
                                 leadingIcon = Icons.Default.Error
@@ -1958,7 +2041,7 @@ private fun AppProfileTemplateSettingsScreen(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         Crossfade(targetState = showRefreshLoading, label = "template-refresh") { refreshing ->
             if (refreshing) {
                 AbkInlineLoadingPill(
@@ -1975,14 +2058,14 @@ private fun AppProfileTemplateSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 compact = false
                             )
-                            state.appProfileTemplates.isEmpty() -> ExpressiveListItem(
+                            state.appProfileTemplates.isEmpty() -> AppListItem(
                                 title = stringResource(R.string.settings_templates_empty),
                                 subtitle = stringResource(R.string.settings_templates_empty_desc),
                                 leadingIcon = Icons.Default.Description
                             )
                         }
                         state.appProfileTemplates.forEach { template ->
-                            ExpressiveListItem(
+                            AppListItem(
                                 title = template.id,
                                 subtitle = if (state.selectedAppProfileTemplateId == template.id) {
                                     stringResource(R.string.settings_template_editing)
@@ -1995,7 +2078,7 @@ private fun AppProfileTemplateSettingsScreen(
                                 onClick = { onSelect(template.id) }
                             )
                         }
-                        ExpressiveListItem(
+                        AppListItem(
                             title = stringResource(R.string.settings_new_template),
                             subtitle = stringResource(R.string.settings_new_template_desc),
                             leadingIcon = Icons.Default.Add,
@@ -2010,12 +2093,12 @@ private fun AppProfileTemplateSettingsScreen(
 
                     if (state.appProfileTemplatesError != null) {
                         SettingsGroup(title = stringResource(R.string.settings_status)) {
-                            ExpressiveListItem(
+                            AppListItem(
                                 title = stringResource(R.string.settings_operation_incomplete),
                                 subtitle = state.appProfileTemplatesError,
                                 leadingIcon = Icons.Default.Error,
                                 trailingContent = {
-                                    IconButton(onClick = onRefresh) {
+                                    AppIconButton(onClick = onRefresh) {
                                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                                     }
                                 }
@@ -2027,6 +2110,8 @@ private fun AppProfileTemplateSettingsScreen(
                     if (hasEditor) {
                         SettingsGroup(title = stringResource(R.string.settings_edit_template)) {
                             OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 value = editingId,
                                 onValueChange = { editingId = it },
                                 modifier = Modifier.fillMaxWidth(),
@@ -2035,6 +2120,8 @@ private fun AppProfileTemplateSettingsScreen(
                                 enabled = state.selectedAppProfileTemplateId.isNullOrBlank()
                             )
                             OutlinedTextField(
+                                colors = appFieldColors(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 value = editingContent,
                                 onValueChange = { editingContent = it },
                                 modifier = Modifier
@@ -2049,10 +2136,10 @@ private fun AppProfileTemplateSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (state.appProfileTemplateSaving) {
-                                    LoadingIndicator(Modifier.size(22.dp))
+                                    AppSpinner(Modifier.size(22.dp))
                                 }
                                 if (!state.selectedAppProfileTemplateId.isNullOrBlank()) {
-                                    TextButton(
+                                    AppTextButton(
                                         onClick = { onDelete(state.selectedAppProfileTemplateId.orEmpty()) },
                                         enabled = !state.appProfileTemplateSaving,
                                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -2060,7 +2147,7 @@ private fun AppProfileTemplateSettingsScreen(
                                         Text(stringResource(R.string.delete))
                                     }
                                 }
-                                Button(
+                                AppButton(
                                     onClick = { onSave(editingId, editingContent) },
                                     enabled = !state.appProfileTemplateSaving && editingId.isNotBlank()
                                 ) {
@@ -2170,11 +2257,11 @@ private fun ThemeSettingsScreen(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         SettingsGroup(title = stringResource(R.string.settings_appearance_mode)) {
             themes.forEach { (key, label, icon) ->
                 val selected = themeMode == key
-                ExpressiveListItem(
+                AppListItem(
                     title = label,
                     leadingIcon = icon,
                     selected = selected,
@@ -2256,7 +2343,7 @@ private fun ThemeSettingsScreen(
                 enabled = !backgroundUri.isNullOrBlank(),
                 onCheckedChange = onBackgroundImageEnabledChange
             )
-            ExpressiveListItem(
+            AppListItem(
                 title = if (backgroundUri.isNullOrBlank()) {
                     stringResource(R.string.settings_choose_background)
                 } else {
@@ -2267,7 +2354,7 @@ private fun ThemeSettingsScreen(
                 onClick = { backgroundPicker.launch(arrayOf("image/*")) }
             )
             if (!backgroundUri.isNullOrBlank()) {
-                ExpressiveListItem(
+                AppListItem(
                     title = stringResource(R.string.settings_remove_background),
                     subtitle = stringResource(R.string.settings_remove_background_desc),
                     leadingIcon = Icons.Default.Delete,
@@ -2290,7 +2377,7 @@ private fun ThemeSettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ExpressiveSwitchItem(
+                    AppSwitchItem(
                         title = stringResource(R.string.settings_blur),
                         subtitle = stringResource(R.string.settings_blur_desc),
                         icon = Icons.Default.BlurOn,
@@ -2302,7 +2389,7 @@ private fun ThemeSettingsScreen(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
-                        ExpressiveSwitchItem(
+                        AppSwitchItem(
                             title = stringResource(R.string.settings_blur_background),
                             subtitle = stringResource(R.string.settings_blur_background_desc),
                             icon = Icons.Default.Image,
@@ -2520,8 +2607,8 @@ private fun AboutRepositoryScreen(
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        ExpressiveHeroCard(
+        Spacer(Modifier.height(topBarHeight))
+        AppHeroCard(
             title = stringResource(R.string.app_full_name),
             subtitle = stringResource(R.string.settings_about_intro),
             icon = Icons.Default.Info
@@ -2537,7 +2624,7 @@ private fun AboutRepositoryScreen(
             repositoryLinks().forEach { link ->
                 AboutLinkRow(link, onOpenUrl)
             }
-            ExpressiveListItem(
+            AppListItem(
                 title = stringResource(R.string.settings_open_source_licenses),
                 subtitle = stringResource(R.string.settings_open_source_licenses_desc),
                 leadingIcon = Icons.Default.Article,
@@ -2555,7 +2642,7 @@ private fun AboutRepositoryScreen(
             )
             contributors().forEach { contributor ->
                 val profileUrl = "https://github.com/${contributor.username}"
-                ExpressiveListItem(
+                AppListItem(
                     title = "@${contributor.username}",
                     leadingIcon = Icons.Default.Person,
                     trailingContent = { Icon(Icons.Default.OpenInBrowser, null) },
@@ -2580,8 +2667,8 @@ private fun OpenSourceLicensesScreen(
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
-        ExpressiveHeroCard(
+        Spacer(Modifier.height(topBarHeight))
+        AppHeroCard(
             title = stringResource(R.string.settings_open_source_licenses),
             subtitle = stringResource(R.string.settings_open_source_licenses_intro),
             icon = Icons.Default.Gavel
@@ -2603,7 +2690,7 @@ private fun AboutLinkRow(
     link: AboutLink,
     onOpenUrl: (String) -> Unit
 ) {
-    ExpressiveListItem(
+    AppListItem(
         title = link.title,
         subtitle = link.url,
         leadingIcon = Icons.Default.Code,
@@ -2621,7 +2708,7 @@ private fun OpenSourceNoticeRow(
         notice.license,
         notice.source.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
-    ExpressiveListItem(
+    AppListItem(
         title = notice.name,
         subtitle = subtitle,
         leadingIcon = Icons.Default.Source,
@@ -2979,7 +3066,7 @@ private fun SettingsHero(
     forkName: String?,
     themeMode: String
 ) {
-    ExpressiveHeroCard(
+    AppHeroCard(
         title = login?.let { stringResource(R.string.settings_connected_github, it) }
             ?: stringResource(R.string.settings_center_title),
         subtitle = forkName ?: stringResource(R.string.settings_center_subtitle),
@@ -2987,7 +3074,7 @@ private fun SettingsHero(
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         badge = {
-            ExpressiveStatusChip(
+            AppStatusChip(
                 label = when (themeMode) {
                     "dark" -> stringResource(R.string.settings_dark_theme)
                     "light" -> stringResource(R.string.settings_light_theme)
@@ -2996,7 +3083,7 @@ private fun SettingsHero(
                 icon = Icons.Default.Palette,
                 color = MaterialTheme.colorScheme.primary
             )
-            ExpressiveStatusChip(
+            AppStatusChip(
                 label = if (forkName != null) {
                     stringResource(R.string.settings_fork_connected)
                 } else {
@@ -3011,21 +3098,10 @@ private fun SettingsHero(
 
 @Composable
 private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = title,
         subtitle = when (title) {
-            stringResource(R.string.settings_account) -> stringResource(R.string.settings_group_account_desc)
-            stringResource(R.string.settings_build) -> stringResource(R.string.settings_group_build_desc)
-            stringResource(R.string.settings_security) -> stringResource(R.string.settings_group_security_desc)
-            stringResource(R.string.settings_app_update) -> stringResource(R.string.settings_group_app_update_desc)
-            stringResource(R.string.settings_notification) -> stringResource(R.string.settings_group_notification_desc)
             stringResource(R.string.settings_navigation) -> stringResource(R.string.settings_group_navigation_desc)
-            stringResource(R.string.settings_language) -> stringResource(R.string.settings_language_desc)
-            stringResource(R.string.settings_theme) -> stringResource(R.string.settings_group_theme_desc)
-            "BakaSU" -> stringResource(R.string.settings_group_backend_desc, "BakaSU")
-            "SukiSU" -> stringResource(R.string.settings_group_backend_desc, "SukiSU")
-            "KernelSU" -> stringResource(R.string.settings_group_backend_desc, "KernelSU")
-            stringResource(R.string.settings_manager_settings) -> stringResource(R.string.settings_group_manager_settings_desc)
             stringResource(R.string.settings_kernel_capabilities) -> stringResource(R.string.settings_group_kernel_capabilities_desc)
             stringResource(R.string.settings_tcp_congestion_control) -> stringResource(R.string.settings_group_tcp_congestion_control_desc)
             stringResource(R.string.settings_system_tools) -> stringResource(R.string.settings_group_system_tools_desc)
@@ -3041,16 +3117,8 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
             else -> stringResource(R.string.settings_group_about_desc)
         },
         icon = when (title) {
-            stringResource(R.string.settings_account) -> Icons.Default.AccountCircle
-            stringResource(R.string.settings_build) -> Icons.Default.Build
-            stringResource(R.string.settings_security) -> Icons.Default.VerifiedUser
-            stringResource(R.string.settings_app_update) -> Icons.Default.Download
-            stringResource(R.string.settings_notification) -> Icons.Default.Notifications
             stringResource(R.string.settings_navigation) -> Icons.Default.SwipeLeft
-            stringResource(R.string.settings_language) -> Icons.Default.Language
-            stringResource(R.string.settings_theme) -> Icons.Default.Palette
             "BakaSU", "SukiSU", "KernelSU" -> Icons.Default.AdminPanelSettings
-            stringResource(R.string.settings_manager_settings) -> Icons.Default.AdminPanelSettings
             stringResource(R.string.settings_kernel_capabilities) -> Icons.Default.Tune
             stringResource(R.string.settings_tcp_congestion_control) -> Icons.Default.Tune
             stringResource(R.string.settings_system_tools) -> Icons.Default.Build
@@ -3237,7 +3305,7 @@ private fun SwitchSettingsItem(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    ExpressiveSwitchItem(
+    AppSwitchItem(
         title = title,
         subtitle = subtitle,
         icon = icon,
@@ -3295,12 +3363,14 @@ private fun DownloadDirectorySettingsItem(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ExpressiveListItem(
+        AppListItem(
             title = stringResource(R.string.settings_download_directory),
             subtitle = stringResource(R.string.settings_download_directory_desc),
             leadingIcon = Icons.Default.FolderOpen
         )
         OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             value = draft,
             onValueChange = { draft = it },
             singleLine = true,
@@ -3321,7 +3391,7 @@ private fun DownloadDirectorySettingsItem(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { folderPicker.launch(null) },
                 modifier = Modifier.weight(1f)
             ) {
@@ -3329,7 +3399,7 @@ private fun DownloadDirectorySettingsItem(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.settings_download_directory_choose))
             }
-            TextButton(
+            AppTextButton(
                 onClick = {
                     commitDraft(defaultDirectory)
                     Toast.makeText(context, restoredMessage, Toast.LENGTH_SHORT).show()
@@ -3342,7 +3412,7 @@ private fun DownloadDirectorySettingsItem(
             }
         }
         AnimatedVisibility(visible = needsAllFilesAccess) {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { openAllFilesAccessSettings(context) },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -3388,12 +3458,14 @@ private fun MirrorSettingsItem(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ExpressiveListItem(
+        AppListItem(
             title = stringResource(R.string.settings_download_mirror),
             subtitle = stringResource(R.string.settings_download_mirror_desc),
             leadingIcon = Icons.Default.Public
         )
         OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             value = draft,
             onValueChange = { draft = it },
             singleLine = true,
@@ -3436,7 +3508,7 @@ private fun LanguageSettingsItem(
     )
     options.forEach { (lang, label, icon) ->
         val selected = current == lang
-        ExpressiveListItem(
+        AppListItem(
             title = label,
             leadingIcon = icon,
             selected = selected,

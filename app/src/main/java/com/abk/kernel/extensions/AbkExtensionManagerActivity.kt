@@ -27,13 +27,9 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,9 +58,13 @@ import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AbkCenteredLoadingTransition
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
 import com.abk.kernel.ui.components.AppBackgroundHost
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveTopBar
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.theme.AbkTheme
 import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.utils.LocaleHelper
@@ -305,7 +305,7 @@ fun AbkExtensionManagerScreen(
         modifier = modifier,
         containerColor = containerColor,
         topBar = {
-            ExpressiveTopBar(
+            AppTopBar(
                 title = stringResource(
                     if (bootstrapMode) {
                         R.string.extension_bootstrap_title
@@ -317,7 +317,7 @@ fun AbkExtensionManagerScreen(
                     null
                 } else {
                     {
-                        IconButton(onClick = onBack) {
+                        AppIconButton(onClick = onBack) {
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = stringResource(R.string.settings_back)
@@ -327,7 +327,7 @@ fun AbkExtensionManagerScreen(
                 },
                 enableBlur = blurEnabled,
                 actions = {
-                    IconButton(onClick = ::requestRefresh) {
+                    AppIconButton(onClick = ::requestRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh))
                     }
                 }
@@ -339,7 +339,7 @@ fun AbkExtensionManagerScreen(
                 text = stringResource(R.string.loading),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topBarHeight + 16.dp)
+                    .padding(top = topBarHeight + 10.dp)
             )
             return@BlurScreenScaffold
         }
@@ -348,12 +348,12 @@ fun AbkExtensionManagerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topBarHeight + 16.dp)
+                    .padding(top = topBarHeight + 10.dp)
                     .padding(horizontal = AbkScreenHorizontalPadding)
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.Top
             ) {
-                ExpressiveSectionCard(
+                AppSectionCard(
                     title = stringResource(R.string.extension_manager_empty_title),
                     subtitle = stringResource(R.string.extension_manager_empty_desc),
                     icon = Icons.Default.Extension,
@@ -367,7 +367,7 @@ fun AbkExtensionManagerScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = AbkScreenHorizontalPadding,
-                top = topBarHeight + 16.dp,
+                top = topBarHeight + 10.dp,
                 end = AbkScreenHorizontalPadding,
                 bottom = 80.dp
             ),
@@ -414,7 +414,7 @@ fun AbkExtensionManagerScreen(
     }
 
     missingCompanionDialog?.let { extension ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { missingCompanionDialog = null },
             title = { Text(stringResource(R.string.extension_bootstrap_install_dialog_title)) },
             text = {
@@ -427,7 +427,7 @@ fun AbkExtensionManagerScreen(
                 )
             },
             confirmButton = {
-                Button(
+                AppButton(
                     onClick = {
                         missingCompanionDialog = null
                         installExtension(extension)
@@ -438,7 +438,7 @@ fun AbkExtensionManagerScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { missingCompanionDialog = null }) {
+                AppTextButton(onClick = { missingCompanionDialog = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
@@ -473,7 +473,7 @@ private fun ExtensionBootstrapCard(
         else -> MaterialTheme.colorScheme.errorContainer
     }
 
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = stringResource(titleRes),
         subtitle = subtitle,
         icon = if (!extension.isCompanionInstalled) Icons.Default.InstallMobile else Icons.Default.Build,
@@ -485,7 +485,7 @@ private fun ExtensionBootstrapCard(
         ) {
             when {
                 !extension.isCompanionInstalled -> {
-                    Button(
+                    AppButton(
                         onClick = onInstall,
                         enabled = extension.companionDownloadUrl.isNotBlank()
                     ) {
@@ -495,14 +495,14 @@ private fun ExtensionBootstrapCard(
                     }
                 }
                 extension.canLaunchServiceActivity -> {
-                    Button(onClick = onOpenService) {
+                    AppButton(onClick = onOpenService) {
                         Icon(Icons.Default.OpenInNew, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.extension_run_service_action))
                     }
                 }
                 extension.canLaunchOobe -> {
-                    Button(onClick = onOpenOobe) {
+                    AppButton(onClick = onOpenOobe) {
                         Icon(Icons.Default.Build, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.extension_run_oobe_action))
@@ -528,7 +528,7 @@ private fun ExtensionCard(
         MaterialTheme.colorScheme.tertiary
     }
 
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = extension.name,
         subtitle = extension.description.takeIf { it.isNotBlank() },
         icon = Icons.Default.Extension,
@@ -544,7 +544,7 @@ private fun ExtensionCard(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ExpressiveStatusChip(
+            AppStatusChip(
                 label = stringResource(
                     if (extension.needsOobe) {
                         R.string.extension_status_pending_oobe
@@ -554,7 +554,7 @@ private fun ExtensionCard(
                 ),
                 color = chipColor
             )
-            ExpressiveStatusChip(
+            AppStatusChip(
                 label = stringResource(
                     if (extension.isCompanionInstalled) {
                         R.string.extension_status_companion_ready
@@ -591,7 +591,7 @@ private fun ExtensionCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (!extension.isCompanionInstalled) {
-                Button(
+                AppButton(
                     onClick = { onInstall(extension) },
                     enabled = extension.companionDownloadUrl.isNotBlank()
                 ) {
@@ -601,13 +601,13 @@ private fun ExtensionCard(
                 }
             } else {
                 if (extension.canLaunchServiceActivity) {
-                    Button(onClick = { onOpenService(extension) }) {
+                    AppButton(onClick = { onOpenService(extension) }) {
                         Icon(Icons.Default.OpenInNew, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.extension_run_service_action))
                     }
                 } else if (extension.canLaunchOobe) {
-                    Button(onClick = { onOpenOobe(extension) }) {
+                    AppButton(onClick = { onOpenOobe(extension) }) {
                         Icon(Icons.Default.Build, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.extension_run_oobe_action))
@@ -615,7 +615,7 @@ private fun ExtensionCard(
                 }
             }
 
-            Button(onClick = { onReset(extension) }) {
+            AppButton(onClick = { onReset(extension) }) {
                 Text(stringResource(R.string.extension_reset_action))
             }
         }

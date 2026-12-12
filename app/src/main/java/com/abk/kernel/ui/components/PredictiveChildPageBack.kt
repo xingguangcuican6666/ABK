@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -73,7 +72,6 @@ class ChildPageBackController internal constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun rememberChildPageBackController(
     enabled: Boolean,
@@ -168,7 +166,6 @@ fun rememberChildPageBackController(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun childPageOverlayEnterTransition(
     predictiveBackEnabled: Boolean,
@@ -181,7 +178,6 @@ fun childPageOverlayEnterTransition(
             slideInHorizontally(animationSpec = motionScheme.defaultSpatialSpec()) { width -> width / 4 }
         }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun childPageScrimExitTransition(
     predictiveBackEnabled: Boolean,
@@ -193,7 +189,6 @@ fun childPageScrimExitTransition(
         fadeOut(animationSpec = motionScheme.fastEffectsSpec())
     }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun childPageOverlayExitTransition(
     predictiveBackEnabled: Boolean,

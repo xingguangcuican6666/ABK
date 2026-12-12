@@ -71,6 +71,7 @@ val extractLibsodium by tasks.registering {
 }
 
 android {
+    testOptions { unitTests.isIncludeAndroidResources = true }
     namespace = "com.abk.kernel"
     compileSdk = 37
 
@@ -118,6 +119,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".compose"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -165,6 +169,7 @@ tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("bui
 }
 
 dependencies {
+    implementation(project(":abk-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.process)
@@ -205,6 +210,7 @@ dependencies {
     implementation(libs.miuix.blur)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.test.core)

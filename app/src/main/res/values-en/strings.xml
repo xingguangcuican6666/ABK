@@ -95,14 +95,14 @@
     <string name="sync_action">Sync now</string>
     <string name="sync_behind_commits">Behind by %1$d commits.</string>
     <string name="skip">Skip</string>
-    <string name="oobe_title">Get started with AnyBase Kernel</string>
-    <string name="oobe_desc">This is shown only on first launch. You can skip now and sign in to GitHub later when you actually need builds.</string>
+    <string name="oobe_title">Welcome to ABK</string>
+    <string name="oobe_desc">Sign in to build a kernel, or skip setup for now.</string>
     <string name="oobe_first_launch">First launch</string>
-    <string name="oobe_build_title">Build features need GitHub</string>
-    <string name="oobe_build_desc">After signing in, ABK can check your fork, trigger workflows, and sync build status.</string>
+    <string name="oobe_build_title">Build your kernel</string>
+    <string name="oobe_build_desc">Sign in to check your fork, run workflows and track builds.</string>
     <string name="oobe_build_detail">If you do not need to build right now, skip for now. The Build tab can resume the GitHub sign-in and fork flow later.</string>
-    <string name="oobe_flash_title">The Flash tab can still browse prebuilt GKI</string>
-    <string name="oobe_flash_desc">When signed out, the Flash tab keeps only prebuilt GKI downloads from Releases.</string>
+    <string name="oobe_flash_title">Download prebuilt GKI</string>
+    <string name="oobe_flash_desc">Browse and download prebuilt releases without signing in.</string>
     <string name="oobe_flash_detail">Workflow artifacts, fork repository access, and Actions records return after sign-in and fork checks complete.</string>
     <string name="oobe_continue_setup">Continue GitHub setup</string>
     <string name="oobe_skip_for_now">Skip for now</string>
@@ -607,6 +607,15 @@
     <string name="status_cancel_workflow">Cancel workflow</string>
 
     <!-- Settings -->
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_workflow">Builds and downloads</string>
+    <string name="settings_section_management">Management and extensions</string>
+    <string name="settings_section_support">About and support</string>
+    <string name="settings_build_options">Build preferences</string>
+    <string name="settings_download_options">Downloads and storage</string>
+    <string name="settings_build_summary">Build environment and workflow refresh</string>
+    <string name="settings_download_summary">Automatic downloads, folders, mirrors and cleanup</string>
+    <string name="settings_security_summary">Signature verification, keys and tokens</string>
     <string name="settings_title">Settings</string>
     <string name="settings_download_threads">Download threads</string>
     <string name="settings_download_threads_desc">Currently %1$d; 1 uses a single connection</string>
@@ -1374,4 +1383,29 @@
     <string name="settings_kernel_runner_saved">Saved to GitHub</string>
     <string name="settings_kernel_runner_saving">Saving…</string>
     <string name="settings_kernel_runner_request_failed">The GitHub repository variables request did not complete. Refresh and try again.</string>
+    <string name="wizard_target">Choose a target</string>
+    <string name="wizard_version">Configure the kernel</string>
+    <string name="wizard_features">Choose features</string>
+    <string name="wizard_extras">Review and customize</string>
+    <string name="wizard_back">Back</string>
+    <string name="wizard_next">Next</string>
+    <string name="wizard_review">Review</string>
+    <string name="wizard_gki">For generic kernel devices</string>
+    <string name="wizard_source">Build from a repository and branch</string>
+    <string name="wizard_oneplus">Build for a OnePlus or Oplus model</string>
+    <string name="wizard_root">Choose a root method</string>
+    <string name="wizard_more">More features</string>
+    <string name="wizard_stamp">Version and time</string>
+    <string name="wizard_defaults">Use defaults</string>
+    <string name="catalog_title">Choose modules</string>
+    <string name="catalog_all">Catalog</string>
+    <string name="catalog_selected">Selected %1$d</string>
+    <string name="catalog_empty">No catalog modules selected</string>
+    <string name="catalog_manage">Manage or add manually</string>
+    <string name="catalog_disabled">Disabled · %1$d saved</string>
+    <string name="catalog_back">Back to build</string>
+    <string name="catalog_stages">Selected stages</string>
+    <string name="catalog_patch">After patching</string>
+    <string name="catalog_build">Before build</string>
+    <string name="catalog_module_set_unavailable">Could not load module set details. Check the repository or remove the saved selection.</string>
 </resources>

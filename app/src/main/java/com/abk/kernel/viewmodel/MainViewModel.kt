@@ -604,18 +604,17 @@ class MainViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            prefs.termsAcceptedVersion.collect { version ->
+            // Wait for both preferences before routing an existing installation.
+            combine(prefs.termsAcceptedVersion, prefs.oobeCompleted) { version, completed ->
+                version to completed
+            }.collect { (version, completed) ->
                 _uiState.update {
                     it.copy(
                         termsLoaded = true,
-                        termsAccepted = version >= PreferencesRepository.CURRENT_TERMS_VERSION
+                        termsAccepted = version >= PreferencesRepository.CURRENT_TERMS_VERSION,
+                        oobeCompleted = completed
                     )
                 }
-            }
-        }
-        viewModelScope.launch {
-            prefs.oobeCompleted.collect { completed ->
-                _uiState.update { state -> state.copy(oobeCompleted = completed) }
             }
         }
         viewModelScope.launch {
@@ -5123,7 +5122,7 @@ class MainViewModel @JvmOverloads constructor(
         )
     }
 
-    fun setCustomExternalModuleStages(url: String, stages: List<String>) {
+    fun setCustomExternalModuleStages(url: String, stages: List<String>, enable: Boolean = false) {
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return
         val normalizedStages = stages
@@ -5144,6 +5143,7 @@ class MainViewModel @JvmOverloads constructor(
         }
         updateBuildConfig(
             currentConfig.copy(
+                useCustomExternalModules = currentConfig.useCustomExternalModules || (enable && normalizedStages.isNotEmpty()),
                 customExternalModules = updatedModules
             )
         )
@@ -5297,7 +5297,7 @@ class MainViewModel @JvmOverloads constructor(
         }
         updateBuildConfig(
             currentConfig.copy(
-                useCustomExternalModules = remainingModules.isNotEmpty(),
+                useCustomExternalModules = currentConfig.useCustomExternalModules && remainingModules.isNotEmpty(),
                 customExternalModules = remainingModules
             )
         )
@@ -6429,12 +6429,6 @@ private const val SUMMARY_LABEL_CUSTOM_INJECTION = "\u81ea\u5b9a\u4e49\u6ce8\u51
 private const val SUMMARY_VALUE_DEFAULT_ZH = "\u9ed8\u8ba4"
 private const val SUMMARY_VALUE_NONE_ZH = "\u65e0"
 private const val SUMMARY_VALUE_SET_ZH = "\u5df2\u8bbe\u7f6e"
-private const val PREBUILT_TERM_ZH = "\u9884\u7f16\u8bd1"
-private const val KERNEL_IMAGE_TERM_ZH = "\u5185\u6838\u955c\u50cf"
-private const val FLASH_PACKAGE_TERM_ZH = "\u5237\u5199\u5305"
-private const val APP_TERM_ZH = "\u5e94\u7528"
-private const val CLIENT_TERM_ZH = "\u5ba2\u6237\u7aef"
-
 internal fun parseBuildParameterSummary(
     logs: String,
     runId: Long,
@@ -6610,37 +6604,11 @@ internal fun prebuiltGkiReleaseComparator(): Comparator<PrebuiltGkiRelease> =
     compareByDescending<PrebuiltGkiRelease> { it.publishedAt }
         .thenBy { it.name }
 
-internal fun isPrebuiltGkiReleaseCandidate(release: GitHubReleaseSummary): Boolean {
-    val haystack = listOf(release.tagName, release.name.orEmpty(), release.body.orEmpty())
-        .joinToString(" ")
-        .lowercase()
-        .replace('_', '-')
-    val strongPrebuiltTerms = listOf(
-        "gki",
-        "prebuilt",
-        "pre-built",
-        PREBUILT_TERM_ZH,
-        "boot.img",
-        "anykernel",
-        "ak3",
-        "kernel image",
-        KERNEL_IMAGE_TERM_ZH,
-        FLASH_PACKAGE_TERM_ZH
-    )
-    if (strongPrebuiltTerms.any { haystack.contains(it) }) return true
+// Matches release-existing-full-feature-run.yml. App changelogs can also mention GKI.
+private val fullMatrixReleaseTag = Regex("full-feature-[1-9][0-9]*-a[1-9][0-9]*")
 
-    val appReleaseTerms = listOf(
-        ".apk",
-        "apk",
-        "app",
-        "android application",
-        APP_TERM_ZH,
-        CLIENT_TERM_ZH,
-        "abk"
-    )
-    return appReleaseTerms.none { haystack.contains(it) } &&
-        listOf("boot-", "boot_", "image", "img").any { haystack.contains(it) }
-}
+internal fun isPrebuiltGkiReleaseCandidate(release: GitHubReleaseSummary): Boolean =
+    fullMatrixReleaseTag.matches(release.tagName)
 
 internal fun isPrebuiltGkiCandidate(asset: PrebuiltGkiAsset): Boolean {
     val lower = asset.name.lowercase()

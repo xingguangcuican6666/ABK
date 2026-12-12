@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +17,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,9 +39,12 @@ import com.abk.kernel.data.model.SusfsPresetOptions
 import com.abk.kernel.ui.components.AbkInlineLoadingPill
 import com.abk.kernel.ui.components.AbkSegmentedButtonOption
 import com.abk.kernel.ui.components.AbkSingleChoiceSegmentedButtonRow
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveSwitchItem
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppSwitchItem
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.utils.SUSFS_HIDE_MOUNTS_ALL
 import com.abk.kernel.utils.SUSFS_HIDE_MOUNTS_NON_SU
 import com.abk.kernel.utils.SUSFS_HIDE_MOUNTS_OFF
@@ -191,7 +190,7 @@ internal fun SusfsControlScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         if (showRefreshLoading) {
             AbkInlineLoadingPill(
                 text = stringResource(R.string.settings_manager_loading_title),
@@ -200,7 +199,7 @@ internal fun SusfsControlScreen(
             )
         }
         state.susfsError?.takeIf { it.isNotBlank() }?.let { error ->
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = "状态",
                 subtitle = "SUSFS 探测或应用过程返回了错误",
                 icon = Icons.Default.Info
@@ -209,7 +208,7 @@ internal fun SusfsControlScreen(
             }
         }
         formError?.takeIf { it.isNotBlank() }?.let { error ->
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = "表单错误",
                 subtitle = "请先修正配置格式，再重新应用",
                 icon = Icons.Default.Info
@@ -218,7 +217,7 @@ internal fun SusfsControlScreen(
             }
         }
         runtime?.let {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.susfs_section_overview),
                 subtitle = stringResource(R.string.susfs_section_overview_desc),
                 icon = Icons.Default.Extension
@@ -226,9 +225,9 @@ internal fun SusfsControlScreen(
                 val kernelVersionText = it.kernelVersion.ifBlank { unavailableText }
                 val installedBinaryText = it.installedBinaryPath.ifBlank { unavailableText }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExpressiveStatusChip(label = kernelVersionText)
-                    ExpressiveStatusChip(label = it.bundledBinaryVersion)
-                    ExpressiveStatusChip(label = stringResource(R.string.susfs_feature_flags_count, it.featureFlags.size))
+                    AppStatusChip(label = kernelVersionText)
+                    AppStatusChip(label = it.bundledBinaryVersion)
+                    AppStatusChip(label = stringResource(R.string.susfs_feature_flags_count, it.featureFlags.size))
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.susfs_label_kernel_version, kernelVersionText))
@@ -246,20 +245,20 @@ internal fun SusfsControlScreen(
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.susfs_section_actions),
             subtitle = stringResource(R.string.susfs_section_actions_desc),
             icon = Icons.Default.Settings
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
+                AppButton(
                     onClick = ::submit,
                     enabled = !state.susfsSaving,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (state.susfsSaving) stringResource(R.string.susfs_action_applying) else stringResource(R.string.susfs_action_apply))
                 }
-                TextButton(
+                AppTextButton(
                     onClick = onReset,
                     enabled = !state.susfsSaving,
                     modifier = Modifier.fillMaxWidth()
@@ -267,30 +266,30 @@ internal fun SusfsControlScreen(
                     Text(stringResource(R.string.susfs_action_reset))
                 }
             }
-            TextButton(onClick = onRefresh, enabled = !state.susfsSaving) {
+            AppTextButton(onClick = onRefresh, enabled = !state.susfsSaving) {
                 Text(stringResource(R.string.susfs_action_refresh))
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.susfs_section_basic),
             subtitle = stringResource(R.string.susfs_section_basic_desc),
             icon = Icons.Default.Settings
         ) {
-            ExpressiveSwitchItem(
+            AppSwitchItem(
                 title = stringResource(R.string.susfs_toggle_auto_replay),
                 subtitle = stringResource(R.string.susfs_toggle_auto_replay_desc),
                 checked = autoReplayEnabled,
                 onCheckedChange = { autoReplayEnabled = it }
             )
-            ExpressiveSwitchItem(
+            AppSwitchItem(
                 title = stringResource(R.string.susfs_toggle_log),
                 subtitle = stringResource(R.string.susfs_toggle_log_desc),
                 checked = logEnabled,
                 onCheckedChange = { logEnabled = it }
             )
             if (support?.avcLogSpoofing == true) {
-                ExpressiveSwitchItem(
+                AppSwitchItem(
                     title = stringResource(R.string.susfs_toggle_avc_log_spoofing),
                     subtitle = stringResource(R.string.susfs_toggle_avc_log_spoofing_desc),
                     checked = avcLogSpoofing,
@@ -329,7 +328,7 @@ internal fun SusfsControlScreen(
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.susfs_section_presets),
             subtitle = stringResource(R.string.susfs_section_presets_desc),
             icon = Icons.Default.Route
@@ -352,23 +351,23 @@ internal fun SusfsControlScreen(
                 selected = emulateVoldAppDataMode,
                 onSelect = { emulateVoldAppDataMode = it }
             )
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_hide_vendor_sepolicy), hideVendorSepolicy, { hideVendorSepolicy = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_hide_compat_matrix), hideCompatMatrix, { hideCompatMatrix = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_hide_gapps), hideGapps, { hideGapps = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_hide_revanced), hideRevanced, { hideRevanced = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_spoof_cmdline), spoofCmdline, { spoofCmdline = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_hide_loops), hideLoops, { hideLoops = it })
-            ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_force_hide_lsposed), forceHideLsposed, { forceHideLsposed = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_hide_vendor_sepolicy), hideVendorSepolicy, { hideVendorSepolicy = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_hide_compat_matrix), hideCompatMatrix, { hideCompatMatrix = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_hide_gapps), hideGapps, { hideGapps = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_hide_revanced), hideRevanced, { hideRevanced = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_spoof_cmdline), spoofCmdline, { spoofCmdline = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_hide_loops), hideLoops, { hideLoops = it })
+            AppSwitchItem(stringResource(R.string.susfs_toggle_force_hide_lsposed), forceHideLsposed, { forceHideLsposed = it })
             if (support?.autoTryUmountPreset == true || support?.ksudKernelUmountFallback == true) {
-                ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_auto_try_umount), autoTryUmount, { autoTryUmount = it })
-                ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_skip_legit_mounts), skipLegitMounts, { skipLegitMounts = it })
+                AppSwitchItem(stringResource(R.string.susfs_toggle_auto_try_umount), autoTryUmount, { autoTryUmount = it })
+                AppSwitchItem(stringResource(R.string.susfs_toggle_skip_legit_mounts), skipLegitMounts, { skipLegitMounts = it })
             }
             if (support?.umountForZygoteIsoService == true) {
-                ExpressiveSwitchItem(stringResource(R.string.susfs_toggle_umount_for_zygote_iso_service), umountForZygoteIsoService, { umountForZygoteIsoService = it })
+                AppSwitchItem(stringResource(R.string.susfs_toggle_umount_for_zygote_iso_service), umountForZygoteIsoService, { umountForZygoteIsoService = it })
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.susfs_section_rules),
             subtitle = stringResource(R.string.susfs_section_rules_desc),
             icon = Icons.Default.Storage
@@ -392,7 +391,7 @@ internal fun SusfsControlScreen(
         }
 
         if (support?.openRedirect == true || support?.staticKstat == true) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.susfs_section_advanced),
                 subtitle = stringResource(R.string.susfs_section_advanced_desc),
                 icon = Icons.Default.DataObject
@@ -411,7 +410,7 @@ internal fun SusfsControlScreen(
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.susfs_section_output),
             subtitle = stringResource(R.string.susfs_section_output_desc),
             icon = Icons.Default.Description
@@ -459,6 +458,8 @@ private fun TextAreaSetting(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
+            colors = appFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),

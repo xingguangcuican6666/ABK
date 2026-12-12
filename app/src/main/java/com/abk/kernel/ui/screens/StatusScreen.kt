@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.abk.kernel.ui.screens
 
 import android.content.Intent
@@ -7,8 +5,8 @@ import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -17,8 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,17 +31,22 @@ import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.blur.blurredCardBackground
 import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
-import com.abk.kernel.ui.components.ExpressiveHeroCard
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveTopBar
+import com.abk.kernel.ui.components.AppHeroCard
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppOutlinedButton
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.HomeTopBar
 import com.abk.kernel.ui.components.ShimmerLinearProgress
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.utils.RootUtils
+import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.MainViewModel
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusScreen(
     vm: MainViewModel,
@@ -61,23 +64,11 @@ fun StatusScreen(
         blurConfig = state.blurConfig,
         containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
         topBar = {
-            ExpressiveTopBar(
-                title = stringResource(R.string.app_name),
-                compactTitle = true,
+            HomeTopBar(
+                onSwitch = onToggleRuntimeNavigation,
+                switchLabel = stringResource(if (runtimeNavigationEnabled) R.string.nav_status else R.string.nav_home),
                 scrollBehavior = scrollBehavior,
-                enableBlur = state.blurEnabled,
-                actions = {
-                    IconButton(onClick = onToggleRuntimeNavigation) {
-                        Icon(
-                            imageVector = if (runtimeNavigationEnabled) Icons.Default.SwapHoriz else Icons.Default.Home,
-                            contentDescription = if (runtimeNavigationEnabled) {
-                                stringResource(R.string.nav_status)
-                            } else {
-                                stringResource(R.string.nav_home)
-                            }
-                        )
-                    }
-                }
+                enableBlur = state.blurEnabled
             )
         }
     ) { topBarHeight ->
@@ -89,7 +80,7 @@ fun StatusScreen(
                 .padding(horizontal = AbkScreenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(Modifier.height(topBarHeight + 16.dp))
+            Spacer(Modifier.height(topBarHeight))
             val ksuVersion = remember(state.rootGranted) {
                 if (state.rootGranted) RootUtils.getKsuVersion() else "N/A"
             }
@@ -97,58 +88,9 @@ fun StatusScreen(
                 RootUtils.getKernelVersion()
             }
 
-            ExpressiveHeroCard(
-                title = if (state.rootGranted) stringResource(R.string.status_working) else stringResource(R.string.status_partially_active),
-                subtitle = if (state.rootGranted) {
-                    when {
-                        state.activeBuildRuns.size > 1 -> stringResource(R.string.status_parallel_build_number, state.activeBuildRuns.size)
-                        state.currentRun != null -> state.currentRun?.let { stringResource(R.string.status_build_number, it.runNumber) }.orEmpty()
-                        else -> stringResource(R.string.status_version, BuildConfig.VERSION_NAME)
-                    }
-                } else {
-                    stringResource(R.string.status_version_build_download, BuildConfig.VERSION_NAME)
-                },
-                icon = if (state.rootGranted) Icons.Default.CheckCircleOutline else Icons.Default.Info,
-                containerColor = if (state.rootGranted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (state.rootGranted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                badge = {
-                    ExpressiveStatusChip(
-                        label = if (state.rootGranted) stringResource(R.string.status_root_authorized) else stringResource(R.string.status_root_unauthorized),
-                        icon = if (state.rootGranted) Icons.Default.Lock else Icons.Default.LockOpen,
-                        color = if (state.rootGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                    ExpressiveStatusChip(
-                        label = state.forkRepo?.name ?: stringResource(R.string.status_no_fork_detected),
-                        icon = Icons.Default.ForkRight,
-                        color = if (state.forkRepo != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                    )
-                }
-            ) {
-                if (!state.rootGranted) {
-                    OutlinedButton(
-                        onClick = { vm.requestRoot() },
-                        enabled = !state.isLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (state.isLoading) {
-                            LoadingIndicator(Modifier.size(24.dp))
-                        } else {
-                            Icon(Icons.Default.Lock, null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.grant_root))
-                        }
-                    }
-                }
-            }
+            StatusOverview(state, ksuVersion, onRequestRoot = { vm.requestRoot() })
 
-            StatusMetricGrid(
-                rootGranted = state.rootGranted,
-                forkReady = state.forkRepo != null && state.behindBy <= 0,
-                ksuVersion = ksuVersion,
-                buildStatus = state.buildStatus
-            )
-
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.status_build),
                 subtitle = stringResource(R.string.status_progress_sync),
                 icon = Icons.Default.RunCircle,
@@ -166,7 +108,7 @@ fun StatusScreen(
                         false
                     )
                     BuildStatus.IN_PROGRESS -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        LoadingIndicator(Modifier.size(24.dp))
+                        AppSpinner(Modifier.size(24.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("${state.kernelBuildProgress.percent}% · ${state.kernelBuildProgress.currentStep}")
                     }
@@ -204,7 +146,7 @@ fun StatusScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TextButton(
+                        AppTextButton(
                             onClick = {
                                 runCatching {
                                     context.startActivity(
@@ -219,13 +161,13 @@ fun StatusScreen(
                             Text(stringResource(R.string.status_view_details, run.runNumber), style = MaterialTheme.typography.labelMedium)
                         }
                         if (run.isActiveStatusRun()) {
-                            TextButton(
+                            AppTextButton(
                                 onClick = { vm.cancelWorkflowRun(run.id) },
                                 enabled = run.id !in state.cancellingWorkflowRunIds,
                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                             ) {
                                 if (run.id in state.cancellingWorkflowRunIds) {
-                                    LoadingIndicator(Modifier.size(16.dp))
+                                    AppSpinner(Modifier.size(16.dp))
                                 } else {
                                     Icon(Icons.Default.Cancel, null, modifier = Modifier.size(16.dp))
                                 }
@@ -254,7 +196,7 @@ fun StatusScreen(
             // actually happening / has happened — otherwise the screen would
             // grow a permanent "No manager build" tile that's just noise.
             if (state.managerBuildStatus != BuildStatus.IDLE || state.managerCurrentRun != null) {
-                ExpressiveSectionCard(
+                AppSectionCard(
                     title = stringResource(R.string.status_manager_build),
                     subtitle = stringResource(R.string.status_manager_progress_sync),
                     icon = Icons.Default.Shield,
@@ -273,7 +215,7 @@ fun StatusScreen(
                             false
                         )
                         BuildStatus.IN_PROGRESS -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            LoadingIndicator(Modifier.size(24.dp))
+                            AppSpinner(Modifier.size(24.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("${managerProgress.percent}% · ${managerProgress.currentStep}")
                         }
@@ -307,7 +249,7 @@ fun StatusScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            TextButton(
+                            AppTextButton(
                                 onClick = {
                                     runCatching {
                                         context.startActivity(
@@ -322,13 +264,13 @@ fun StatusScreen(
                                 Text(stringResource(R.string.status_view_details, run.runNumber), style = MaterialTheme.typography.labelMedium)
                             }
                             if (run.isActiveStatusRun()) {
-                                TextButton(
+                                AppTextButton(
                                     onClick = { vm.cancelWorkflowRun(run.id) },
                                     enabled = run.id !in state.cancellingWorkflowRunIds,
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                                 ) {
                                     if (run.id in state.cancellingWorkflowRunIds) {
-                                        LoadingIndicator(
+                                        AppSpinner(
                                             modifier = Modifier.size(16.dp),
                                             color = MaterialTheme.colorScheme.error
                                         )
@@ -357,7 +299,7 @@ fun StatusScreen(
                 }
             }
 
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.status_device_repo_title),
                 subtitle = stringResource(R.string.status_device_repo_subtitle),
                 icon = Icons.Default.Memory
@@ -393,7 +335,7 @@ fun StatusScreen(
             }
 
             if (state.recentRuns.isNotEmpty()) {
-                ExpressiveSectionCard(
+                AppSectionCard(
                     title = stringResource(R.string.status_recent_runs_title),
                     subtitle = stringResource(R.string.status_recent_runs_subtitle),
                     icon = Icons.Default.History
@@ -496,13 +438,71 @@ private fun AccountRepositoryRow(
 }
 
 @Composable
+internal fun StatusOverview(state: MainUiState, ksuVersion: String, onRequestRoot: () -> Unit) {
+    AppHeroCard(
+        title = if (state.rootGranted) stringResource(R.string.status_working) else stringResource(R.string.status_partially_active),
+        subtitle = if (state.rootGranted) {
+            when {
+                state.activeBuildRuns.size > 1 -> stringResource(R.string.status_parallel_build_number, state.activeBuildRuns.size)
+                state.currentRun != null -> stringResource(R.string.status_build_number, state.currentRun.runNumber)
+                else -> stringResource(R.string.status_version, BuildConfig.VERSION_NAME)
+            }
+        } else {
+            stringResource(R.string.status_version_build_download, BuildConfig.VERSION_NAME)
+        },
+        icon = if (state.rootGranted) Icons.Default.CheckCircleOutline else Icons.Default.Info,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        badge = {
+            AppStatusChip(
+                label = if (state.rootGranted) stringResource(R.string.status_root_authorized) else stringResource(R.string.status_root_unauthorized),
+                icon = if (state.rootGranted) Icons.Default.Lock else Icons.Default.LockOpen,
+                color = if (state.rootGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
+            AppStatusChip(
+                label = state.forkRepo?.name ?: stringResource(R.string.status_no_fork_detected),
+                icon = Icons.Default.ForkRight,
+                color = if (state.forkRepo != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            )
+        }
+    ) {
+        dev.abk.ui.AbkContours(
+            progress = if (state.currentRun != null) 1f else .35f,
+            modifier = Modifier.fillMaxWidth().height(60.dp)
+        )
+        if (!state.rootGranted) {
+            AppOutlinedButton(
+                onClick = onRequestRoot,
+                enabled = !state.isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (state.isLoading) {
+                    AppSpinner(Modifier.size(24.dp))
+                } else {
+                    Icon(Icons.Default.Lock, null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.grant_root))
+                }
+            }
+        }
+    }
+
+    StatusMetricGrid(
+        rootGranted = state.rootGranted,
+        forkReady = state.forkRepo != null && state.behindBy <= 0,
+        ksuVersion = ksuVersion,
+        buildStatus = state.buildStatus
+    )
+}
+
+@Composable
 private fun StatusMetricGrid(
     rootGranted: Boolean,
     forkReady: Boolean,
     ksuVersion: String,
     buildStatus: BuildStatus
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    dev.abk.ui.AbkPanel {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             StatusMetricCard(
                 label = "Root",
@@ -519,6 +519,7 @@ private fun StatusMetricGrid(
                 modifier = Modifier.weight(1f)
             )
         }
+        dev.abk.ui.AbkDivider()
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             StatusMetricCard(
                 label = "KernelSU",
@@ -551,21 +552,12 @@ private fun StatusMetricCard(
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "metric-color"
     )
-    val shape = MaterialTheme.shapes.medium
-    Card(
-        modifier = modifier.blurredCardBackground(shape = shape, enabled = true),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = blurredCardSurfaceColor(MaterialTheme.colorScheme.surfaceContainer)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = animatedColor, modifier = Modifier.size(22.dp))
-            Column {
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = animatedColor, modifier = Modifier.size(19.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -621,9 +613,9 @@ private fun RunListItem(
             Text(label, color = color, style = MaterialTheme.typography.labelSmall)
         }
         if (run.isActiveStatusRun()) {
-            IconButton(onClick = onCancel, enabled = !cancelling) {
+            AppIconButton(onClick = onCancel, enabled = !cancelling) {
                 if (cancelling) {
-                    LoadingIndicator(
+                    AppSpinner(
                         modifier = Modifier.size(18.dp),
                         color = MaterialTheme.colorScheme.error
                     )
