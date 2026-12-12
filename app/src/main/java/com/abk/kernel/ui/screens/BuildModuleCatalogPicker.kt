@@ -52,6 +52,13 @@ import com.abk.kernel.data.repository.Result
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+internal fun groupModuleSetChildrenByRepository(
+    children: List<BuildModuleCatalogChild>
+): List<List<BuildModuleCatalogChild>> = children
+    .groupBy { it.repoUrl.trim().trimEnd('/').lowercase(Locale.ROOT) }
+    .values
+    .toList()
+
 @Composable
 internal fun BuildModuleCatalogPicker(
     selectedUrls: List<String>,
@@ -243,9 +250,7 @@ internal fun BuildModuleCatalogPicker(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 modifier = Modifier.padding(start = 24.dp))
                                         }
-                                        children.groupBy { it.repoUrl.trim().lowercase(Locale.ROOT) }
-                                            .values
-                                            .forEach { sameRepositoryChildren ->
+                                        groupModuleSetChildrenByRepository(children).forEach { sameRepositoryChildren ->
                                                 val child = sameRepositoryChildren.first()
                                                 val childUrl = child.repoUrl.trim()
                                                 val selected = draftUrls.any { it.equals(childUrl, ignoreCase = true) }
