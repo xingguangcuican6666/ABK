@@ -183,7 +183,7 @@
     <string name="build_ksu_nyasu">NyaSU</string>
     <string name="build_nyasu_root_scheme_desc">Inject root support with the NyaSU SDK. Add external module repositories one per line in the review and customization step.</string>
     <string name="build_nyasu_modules_title">NyaSU external module repositories</string>
-    <string name="build_nyasu_modules_desc">Enter one Git repository URL per line. Builds clone each repository's main branch.</string>
+    <string name="build_nyasu_modules_desc">Enter one Git repository URL per line. Builds clone the main branch for each repository.</string>
     <string name="build_standard">stable</string>
     <string name="build_development">development</string>
     <string name="build_features">Feature switches</string>
