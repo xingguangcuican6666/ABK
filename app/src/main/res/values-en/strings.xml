@@ -183,7 +183,7 @@
     <string name="build_ksu_nyasu">NyaSU</string>
     <string name="build_nyasu_root_scheme_desc">Inject root support with the NyaSU SDK. Add external module repositories one per line in the review and customization step.</string>
     <string name="build_external_modules_title">External module repositories</string>
-    <string name="build_external_modules_desc">Connect existing external module repositories. Builds use each repository's main branch. None applies matching Linux patches only. NyaSU also aggregates SDK patches from compatible modules.</string>
+    <string name="build_external_modules_desc">Connect existing external module repositories. Builds use the main branch for each repository. None applies matching Linux patches only. NyaSU also aggregates SDK patches from compatible modules.</string>
     <string name="build_external_modules_browse">Browse module catalog · %1$d selected</string>
     <string name="build_external_modules_catalog_title">Select external modules</string>
     <string name="build_external_modules_catalog_empty">No catalog modules are available. Refresh or add a repository.</string>
