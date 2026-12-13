@@ -44,11 +44,11 @@ class BuildWizardTest {
     }
 
     private var reviews = 0
-    private fun render(valid: () -> Boolean = { true }) {
+    private fun render(modules: List<String> = emptyList(), valid: () -> Boolean = { true }) {
         compose.setContent {
             var target by remember { mutableStateOf(BUILD_TARGET_GKI) }
             var config by remember {
-                mutableStateOf(KernelSupport.normalize(KernelBuildConfig()))
+                mutableStateOf(KernelSupport.normalize(KernelBuildConfig(nyasuModules = modules)))
             }
             val update: (KernelBuildConfig) -> Unit = { config = KernelSupport.normalize(it) }
             AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
@@ -101,7 +101,8 @@ class BuildWizardTest {
         compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id))
 
     @Test fun gkiStepsAndOptionalFields() {
-        render()
+        render(uniqueModuleUrls(listOf(" https://github.com/example/one ", "",
+            "https://github.com/example/two", "https://github.com/example/one/")))
         click(R.string.wizard_next)
         snapshot("wizard-version")
         click(R.string.wizard_next)
@@ -135,9 +136,7 @@ class BuildWizardTest {
         compose.onNodeWithText("5 / 5").assertExists()
         label(R.string.build_kernel_options_title).assertExists()
         label(R.string.build_external_modules_title).assertIsDisplayed()
-        compose.onNode(hasSetTextAction()).performTextInput(
-            " https://github.com/example/one \n\nhttps://github.com/example/two\nhttps://github.com/example/one "
-        )
+        compose.onNodeWithText("one").assertExists()
         compose.onNodeWithTag("build-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
@@ -161,6 +160,30 @@ class BuildWizardTest {
         compose.onNodeWithTag("build-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
+    }
+
+    @Test fun moduleSetSelectionKeepsOtherRepositories() {
+        val other = "https://github.com/example/other"
+        val child = "https://github.com/example/child"
+        val catalog = BuildModuleCatalogRepository(name = "Example", modules = listOf(
+            BuildModuleCatalogItem(name = "Collection", repoUrl = "https://github.com/example/set",
+                kind = BUILD_MODULE_CATALOG_KIND_MODULE_SET,
+                children = listOf(BuildModuleCatalogChild(name = "Child", repoUrl = child))),
+            BuildModuleCatalogItem(name = "Other", repoUrl = other, description = "Example module")
+        ))
+        var selection by mutableStateOf(listOf(other))
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                BuildModuleCatalogPicker(PaddingValues(), selection, listOf(catalog), emptySet(),
+                    { selection = it }, {}, {}, {}, {}, { error("Embedded children must be used") })
+            }
+        }
+        snapshot("external-modules")
+        compose.onNodeWithText("Collection").performClick()
+        click(R.string.build_external_modules_select_all)
+        assertEquals(listOf(other, child), selection)
+        click(R.string.build_external_modules_deselect_all)
+        assertEquals(listOf(other), selection)
     }
 
     @Test fun onePlusRootStepAlsoOffersNoneAndNyaSU() {

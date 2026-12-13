@@ -30,6 +30,8 @@ import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -905,12 +907,9 @@ private fun RuntimeStatusHeader(
     onRefresh: () -> Unit,
     onOpenManagerPatch: (() -> Unit)? = null
 ) {
+    val active = runtimeStatus != null && hasNativeManagerPermission
     AppHeroCard(
-        title = when {
-            runtimeStatus != null && hasNativeManagerPermission -> stringResource(R.string.runtime_manager_active)
-            runtimeStatus != null -> stringResource(R.string.runtime_manager_inactive_title)
-            else -> stringResource(R.string.runtime_manager_inactive_title)
-        },
+        title = stringResource(if (active) R.string.runtime_manager_active else R.string.runtime_manager_inactive_title),
         subtitle = runtimeStatus?.let {
             if (!hasNativeManagerPermission && !error.isNullOrBlank()) {
                 error
@@ -919,17 +918,7 @@ private fun RuntimeStatusHeader(
                 "$managerName · ABK ${it.abkVersion.ifBlank { "unknown" }} · ${stringResource(R.string.runtime_module_count, it.modules.size)}"
             }
         } ?: (error ?: stringResource(R.string.runtime_inactive_desc)),
-        icon = if (runtimeStatus != null && hasNativeManagerPermission) Icons.Default.CheckCircle else Icons.Default.Error,
-        containerColor = if (runtimeStatus != null && hasNativeManagerPermission) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        contentColor = if (runtimeStatus != null && hasNativeManagerPermission) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        icon = if (active) Icons.Default.CheckCircleOutline else Icons.Default.Error,
         badge = {
             runtimeStatus?.let {
                 AppStatusChip(
@@ -947,6 +936,10 @@ private fun RuntimeStatusHeader(
             }
         }
     ) {
+        dev.abk.ui.AbkContours(
+            progress = if (loading) 1f else .35f,
+            modifier = Modifier.fillMaxWidth().height(60.dp)
+        )
         if (runtimeStatus == null) {
             AppButton(
                 onClick = onRefresh,

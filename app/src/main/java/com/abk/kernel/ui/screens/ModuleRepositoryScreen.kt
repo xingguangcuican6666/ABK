@@ -136,26 +136,7 @@ fun ModuleRepositoryScreen(
 ) {
     val state by vm.uiState.collectAsState()
     if (!state.runtimeNavigationEnabled) {
-        BlurScreenScaffold(
-            blurConfig = state.blurConfig,
-            containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
-            topBar = {
-                AppTopBar(
-                    title = stringResource(R.string.build_external_modules_title),
-                    enableBlur = state.blurEnabled
-                )
-            }
-        ) { topBarHeight ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(horizontal = AbkScreenHorizontalPadding),
-                contentPadding = PaddingValues(
-                    top = topBarHeight + 10.dp,
-                    bottom = outerPadding.calculateBottomPadding() + 24.dp
-                )
-            ) {
-                item { BuildModuleRepositoryEditor(vm, state) }
-            }
-        }
+        BuildModuleRepositoryEditor(vm, state, outerPadding)
         return
     }
 

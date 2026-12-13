@@ -118,6 +118,7 @@ class RuntimeHomeTest {
     @Test
     fun dashboardKeepsActionsVisibleAndDefersTechnicalDetails() {
         home()
+        snapshot("runtime-header")
 
         label(R.string.runtime_shortcuts_title).assertIsDisplayed()
         label(R.string.nav_installed_modules).assertIsDisplayed()

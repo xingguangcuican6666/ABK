@@ -3275,11 +3275,16 @@ internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun BuildModuleRepositoryEditor(vm: MainViewModel, state: com.abk.kernel.viewmodel.MainUiState) {
+internal fun BuildModuleRepositoryEditor(
+    vm: MainViewModel,
+    state: com.abk.kernel.viewmodel.MainUiState,
+    pagePadding: PaddingValues? = null
+) {
     val config = remember(state.buildConfig) { KernelSupport.normalize(state.buildConfig) }
     ExternalModuleRepositoryEditor(
         config = config,
         update = vm::updateBuildConfig,
+        pagePadding = pagePadding,
         catalogRepositories = state.buildModuleRepositories,
         refreshingRepositoryIds = state.refreshingBuildModuleRepositoryIds,
         onAddRepository = vm::addBuildModuleRepository,
@@ -3294,6 +3299,7 @@ internal fun BuildModuleRepositoryEditor(vm: MainViewModel, state: com.abk.kerne
 internal fun ExternalModuleRepositoryEditor(
     config: KernelBuildConfig,
     update: (KernelBuildConfig) -> Unit,
+    pagePadding: PaddingValues? = null,
     catalogRepositories: List<com.abk.kernel.data.model.BuildModuleCatalogRepository>,
     refreshingRepositoryIds: Set<String>,
     onAddRepository: (String) -> Unit,
@@ -3302,26 +3308,9 @@ internal fun ExternalModuleRepositoryEditor(
     onDeleteRepository: (String) -> Unit,
     onLoadModuleSetChildren: suspend (String) -> com.abk.kernel.data.repository.Result<List<com.abk.kernel.data.model.BuildModuleCatalogChild>>
 ) {
-    var repositoriesText by rememberSaveable {
-        mutableStateOf(config.nyasuModules.joinToString("\n"))
-    }
-    val repositories = repositoriesText.lineSequence()
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .toList()
-
-    LaunchedEffect(config.nyasuModules) {
-        if (config.nyasuModules != repositories) {
-            repositoriesText = config.nyasuModules.joinToString("\n")
-        }
-    }
-
-    AppSectionCard(
-        title = stringResource(R.string.build_external_modules_title),
-        subtitle = stringResource(R.string.build_external_modules_desc),
-        icon = Icons.Default.Extension
-    ) {
+    val picker: @Composable () -> Unit = {
         BuildModuleCatalogPicker(
+            pagePadding = pagePadding,
             selectedUrls = config.nyasuModules,
             repositories = catalogRepositories,
             refreshingRepositoryIds = refreshingRepositoryIds,
@@ -3332,25 +3321,14 @@ internal fun ExternalModuleRepositoryEditor(
             onDeleteRepository = onDeleteRepository,
             onLoadModuleSetChildren = onLoadModuleSetChildren
         )
-        OutlinedTextField(
-            value = repositoriesText,
-            onValueChange = { text ->
-                repositoriesText = text
-                val urls = text.lineSequence()
-                    .map(String::trim)
-                    .filter(String::isNotEmpty)
-                    .toList()
-                if (urls != config.nyasuModules) {
-                    update(config.copy(nyasuModules = urls))
-                }
-            },
-            modifier = Modifier.fillMaxWidth().testTag("build-module-repositories"),
-            shape = RoundedCornerShape(12.dp),
-            colors = appFieldColors(),
-            placeholder = { Text("https://github.com/owner/module") },
-            minLines = 4,
-            maxLines = 8
-        )
+    }
+    if (pagePadding != null) {
+        picker()
+    } else {
+        AppSectionCard(
+            title = stringResource(R.string.build_external_modules_title),
+            icon = Icons.Default.Extension
+        ) { picker() }
     }
 }
 
