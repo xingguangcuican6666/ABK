@@ -597,7 +597,7 @@
     <string name="status_kernel">Kernel</string>
     <string name="status_fork_behind">Fork is %1$d commits behind upstream</string>
     <string name="status_recent_runs_title">Recent builds</string>
-    <string name="status_recent_runs_subtitle">Quickly check the latest 5 workflow results.</string>
+    <string name="status_recent_runs_subtitle">Latest 5 kernel builds in this workspace.</string>
     <string name="status_authorized">Authorized</string>
     <string name="status_pending_check">Pending check</string>
     <string name="status_synced">Synced</string>
@@ -1419,4 +1419,8 @@
     <string name="repository_unavailable">Repository not found or inaccessible to this account: %1$s</string>
     <string name="repository_missing_branch">Branch not found: %1$s</string>
     <string name="repository_missing_overlay">No overlay.yaml at the root of %1$s</string>
+    <string name="workspace_title">Workspaces</string>
+    <string name="workspace_name">Workspace name (optional)</string>
+    <string name="workspace_save">Save and switch</string>
+    <string name="workspace_forget">Forget</string>
 </resources>

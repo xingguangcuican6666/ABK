@@ -124,6 +124,7 @@ data class MainUiState(
     val user: GitHubUser? = null,
     val forkRepo: GitHubRepo? = null,
     val buildOverlay: BuildOverlay? = null,
+    val workspaces: List<BuildWorkspace> = emptyList(),
     val branchOverride: String? = null,
     val repositoryLoading: Boolean = false,
     val repositoryError: String? = null,
@@ -286,6 +287,14 @@ data class MainUiState(
     val buildOwner: String? get() = forkRepo?.ownerLogin
     val ownsBuildRepository: Boolean get() = forkRepo?.belongsTo(user) == true
     val canSubmitBuild: Boolean get() = ownsBuildRepository || forkRepo?.permissions?.push == true
+    fun workspaceRun(run: WorkflowRun): WorkflowRun {
+        val file = run.path?.substringBefore('@')?.substringAfterLast('/')
+        return if (file != null && file in buildOverlay?.workflows?.values.orEmpty()) run.copy(declaredKernel = true) else run
+    }
+
+    val workspaceRules get() = buildOverlay?.form?.workspace ?: WorkspaceRules()
+    val releaseSource get() = workspaceRules.releaseRepo ?: forkRepo?.fullName
+        ?: "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
     val buildBranch: String? get() = branchOverride ?: forkRepo?.defaultBranch
     val buildRepositoryLabel: String? get() = forkRepo?.let { "${it.fullName}@$buildBranch" }
 
@@ -396,7 +405,11 @@ class MainViewModel @JvmOverloads constructor(
             val status = intent?.getStringExtra(BuildMonitorService.EXTRA_STATUS) ?: return
             val runJson = intent.getStringExtra(BuildMonitorService.EXTRA_RUN) ?: return
             try {
-                val run = com.google.gson.Gson().fromJson(runJson, WorkflowRun::class.java)
+                val current = _uiState.value
+                val run = current.workspaceRun(com.google.gson.Gson().fromJson(runJson, WorkflowRun::class.java))
+                val repo = current.forkRepo ?: return
+                if (run.headBranch != null && run.headBranch != current.buildBranch) return
+                if (!run.htmlUrl.contains("/${repo.fullName}/", ignoreCase = true)) return
                 val progress = intent.getStringExtra(BuildMonitorService.EXTRA_PROGRESS)?.let {
                     runCatching { gson.fromJson(it, BuildProgress::class.java) }.getOrNull()
                 } ?: _uiState.value.buildProgress
@@ -451,10 +464,14 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     init {
+        viewModelScope.launch {
+            prefs.workspaces.collect { saved -> _uiState.update { it.copy(workspaces = saved) } }
+        }
         workflowBurstController = WorkflowStatusBurstController(
             scope = viewModelScope,
             github = github,
-            onRunPolled = { run ->
+            onRunPolled = { raw ->
+                val run = _uiState.value.workspaceRun(raw)
                 updateWithGhostPersist { state ->
                     var next = state.copy(recentRuns = state.recentRuns.replaceRun(run))
                     val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
@@ -603,6 +620,9 @@ class MainViewModel @JvmOverloads constructor(
                         it.copy(
                             isLoggedIn = false,
                             user = null,
+                            prebuiltGkiReleases = emptyList(), isLoadingPrebuiltGkiReleases = false,
+                            prebuiltGkiAssetsByReleaseId = emptyMap(), loadingPrebuiltGkiAssetReleaseIds = emptySet(),
+                            recentRuns = emptyList(), sessionGhostFailedRuns = emptyMap(), dismissedFailedRunIds = emptySet(),
                             forkRepo = null, branchOverride = null, buildOverlay = null, repositoryLoading = false, repositoryError = null, buildQueue = emptyList(),
                             behindBy = 0,
                             showSyncPrompt = false,
@@ -1262,6 +1282,14 @@ class MainViewModel @JvmOverloads constructor(
         } else result
     }
 
+    fun forgetWorkspace(workspace: BuildWorkspace) {
+        viewModelScope.launch { prefs.forgetWorkspace(workspace) }
+    }
+
+    fun saveWorkspace(input: String, branch: String, name: String) {
+        resolveBuildRepository(input, false, _uiState.value.showOobe, branch.trim().ifEmpty { null }, name.trim())
+    }
+
     fun selectBuildRepository(input: String, branch: String) {
         resolveBuildRepository(input, false, _uiState.value.showOobe, branch.trim().ifEmpty { null })
     }
@@ -1269,7 +1297,7 @@ class MainViewModel @JvmOverloads constructor(
     private fun GitHubRepo.isSourceFork() = fork &&
         parent?.fullName.equals("${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}", true)
 
-    private fun resolveBuildRepository(input: String?, prompt: Boolean, close: Boolean, requestedBranch: String? = null) {
+    private fun resolveBuildRepository(input: String?, prompt: Boolean, close: Boolean, requestedBranch: String? = null, workspaceName: String? = null) {
         val state = _uiState.value
         val owner = state.user?.login
         if (owner.isNullOrBlank()) {
@@ -1334,9 +1362,15 @@ class MainViewModel @JvmOverloads constructor(
                     (comparison as? Result.Success)?.data?.behindBy ?: 0
                 } else 0
                 if (readStateUserLogin() != owner) return@launch
-                val queue = prefs.selectBuildRepository(repo.fullName, repo.id, official, selectedBranch, repo.defaultBranch)
-                if (readStateUserLogin() != owner) return@launch
                 recentRunsRefreshJob?.cancel()
+                workflowArtifacts.cancelWorkspaceLoads()
+                workflowBurstController.cancelWorkspaceLoads()
+                val queue = prefs.selectBuildRepository(repo.fullName, repo.id, official, selectedBranch, repo.defaultBranch, workspaceName)
+                val restoredConfig = prefs.buildConfigJson.first()?.let { raw ->
+                    runCatching { gson.fromJson(raw, KernelBuildConfig::class.java) }.getOrNull()
+                }
+                hasSavedBuildConfig = restoredConfig != null
+                if (readStateUserLogin() != owner) return@launch
                 hasCheckedWorkflowEnablementThisLaunch = false
                 preparedMirrorArtifacts.clear()
                 _uiState.update {
@@ -1344,6 +1378,12 @@ class MainViewModel @JvmOverloads constructor(
                         attemptedRepository = null, attemptedBranch = null,
                         behindBy = behind, showSyncPrompt = prompt && behind > 0,
                         buildQueue = parseBuildQueue(queue), customSourceSecretConfigured = false,
+                        buildConfig = restoredConfig ?: it.recommendedBuildConfig ?: KernelBuildConfig(),
+                        prebuiltGkiReleases = emptyList(), isLoadingPrebuiltGkiReleases = false,
+                        prebuiltGkiAssetsByReleaseId = emptyMap(), loadingPrebuiltGkiAssetReleaseIds = emptySet(),
+                        loadingBuildParameterRunIds = emptySet(), buildParameterErrors = emptyMap(),
+                        dismissedFailedRunIds = if (state.buildRepositoryLabel == "${repo.fullName}@$branch")
+                            it.dismissedFailedRunIds else emptySet(),
                         buildStatus = BuildStatus.IDLE, currentRun = null, recentRuns = emptyList(),
                         activeBuildRuns = emptyList(), buildProgress = BuildProgress(),
                         kernelBuildStatus = BuildStatus.IDLE, kernelCurrentRun = null,
@@ -2425,8 +2465,10 @@ class MainViewModel @JvmOverloads constructor(
             try {
                 when (val r = github.listRecentRuns(username, repoName, perPage = RECENT_WORKFLOW_RUNS_PAGE_SIZE, branch = state.buildBranch)) {
                     is Result.Success -> {
-                        _uiState.update { it.copy(recentRuns = r.data) }
-                        r.data.forEach { run ->
+                        if (generation != recentRunsRefreshGeneration || state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
+                        val runs = r.data.map(state::workspaceRun)
+                        _uiState.update { it.copy(recentRuns = runs) }
+                        runs.forEach { run ->
                             syncBuildQueueWithRun(run, run.toBuildStatus())
                             val state = _uiState.value
                             val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
@@ -2444,13 +2486,13 @@ class MainViewModel @JvmOverloads constructor(
                             }
                         }
                         if (!lightweight && state.canSubmitBuild) {
-                            autoMonitorRunningCustomBuild(username, repoName, r.data)
+                            autoMonitorRunningCustomBuild(username, repoName, runs)
                         }
-                        if (state.canSubmitBuild) syncActivePureManagerRunsFromRecent(username, repoName, r.data)
+                        if (state.canSubmitBuild) syncActivePureManagerRunsFromRecent(username, repoName, runs)
                         refreshArtifactsForRuns(
                             username,
                             repoName,
-                            r.data,
+                            runs,
                             includeCompleted = shouldIncludeCompleted,
                             includeCompletedPureManagers = lightweight,
                         )
@@ -2882,11 +2924,14 @@ class MainViewModel @JvmOverloads constructor(
 
     fun loadPrebuiltGkiReleases(force: Boolean = false) {
         val state = _uiState.value
-        if (!state.prebuiltGkiEnabled) return
+        if (!state.prebuiltGkiEnabled || !state.workspaceRules.prebuilt || (state.isLoggedIn && state.forkRepo == null)) return
+        val owner = state.releaseSource.substringBefore('/')
+        val repo = state.releaseSource.substringAfter('/')
         if (state.isLoadingPrebuiltGkiReleases || (!force && state.prebuiltGkiReleases.isNotEmpty())) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingPrebuiltGkiReleases = true, error = null) }
-            val result = github.listReleases(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)
+            val result = github.listReleases(owner, repo)
+            if (state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel || state.buildOverlay != _uiState.value.buildOverlay) return@launch
             if (!_uiState.value.prebuiltGkiEnabled) {
                 _uiState.update { it.copy(isLoadingPrebuiltGkiReleases = false) }
                 return@launch
@@ -2894,7 +2939,12 @@ class MainViewModel @JvmOverloads constructor(
             when (result) {
                 is Result.Success -> {
                     val releases = result.data
-                        .filter(::isPrebuiltGkiReleaseCandidate)
+                        .filter { release ->
+                            val prefix = state.workspaceRules.tagPrefix
+                            !release.draft && (if (prefix != null) release.tagName.startsWith(prefix)
+                                else isPrebuiltGkiReleaseCandidate(release) ||
+                                    release.assets.orEmpty().any { state.workspaceRules.kernelArtifact(it.name) })
+                        }
                         .map(::prebuiltGkiReleaseFromGitHub)
                         .distinctBy { it.id }
                         .sortedWith(prebuiltGkiReleaseComparator())
@@ -2921,8 +2971,10 @@ class MainViewModel @JvmOverloads constructor(
 
     fun loadPrebuiltGkiAssets(release: PrebuiltGkiRelease, force: Boolean = false) {
         val state = _uiState.value
-        if (!state.prebuiltGkiEnabled) return
-        if (release.id in state.loadingPrebuiltGkiAssetReleaseIds) return
+        if (!state.prebuiltGkiEnabled || !state.workspaceRules.prebuilt || (state.isLoggedIn && state.forkRepo == null)) return
+        val owner = state.releaseSource.substringBefore('/')
+        val repo = state.releaseSource.substringAfter('/')
+        if (release !in state.prebuiltGkiReleases || release.id in state.loadingPrebuiltGkiAssetReleaseIds) return
         if (!force && state.prebuiltGkiAssetsByReleaseId.containsKey(release.id)) return
         viewModelScope.launch {
             _uiState.update {
@@ -2932,17 +2984,17 @@ class MainViewModel @JvmOverloads constructor(
                 )
             }
             val result = if (release.apiId > 0L) {
-                github.listReleaseAssets(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, release.apiId)
+                github.listReleaseAssets(owner, repo, release.apiId)
             } else {
                 when (val fallback = github.getReleaseByTag(
-                    BuildConfig.SOURCE_REPO_OWNER,
-                    BuildConfig.SOURCE_REPO_NAME,
+                    owner,
+                    repo,
                     release.tagName
                 )) {
                     is Result.Success -> {
                         val fetched = fallback.data
                         if (fetched != null && fetched.id > 0L) {
-                            github.listReleaseAssets(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, fetched.id)
+                            github.listReleaseAssets(owner, repo, fetched.id)
                         } else {
                             Result.Success(fetched?.assets.orEmpty())
                         }
@@ -2951,6 +3003,7 @@ class MainViewModel @JvmOverloads constructor(
                     Result.Loading -> Result.Loading
                 }
             }
+            if (state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel || state.buildOverlay != _uiState.value.buildOverlay) return@launch
             if (!_uiState.value.prebuiltGkiEnabled) {
                 _uiState.update {
                     it.copy(loadingPrebuiltGkiAssetReleaseIds = it.loadingPrebuiltGkiAssetReleaseIds - release.id)
@@ -2960,7 +3013,7 @@ class MainViewModel @JvmOverloads constructor(
             when (result) {
                 is Result.Success -> {
                     val assets = prebuiltGkiAssetsFromReleaseAssets(release, result.data)
-                        .filter(::isPrebuiltGkiCandidate)
+                        .filter { isPrebuiltGkiCandidate(it) || state.workspaceRules.kernelArtifact(it.name) }
                         .distinctBy { it.id }
                         .sortedWith(prebuiltGkiComparator(_uiState.value.recommendedBuildConfig))
                     _uiState.update {
@@ -2984,6 +3037,7 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun downloadPrebuiltGki(asset: PrebuiltGkiAsset) {
+        if (_uiState.value.prebuiltGkiAssetsByReleaseId.values.none { asset in it }) return
         val key = DownloadUtils.prebuiltProgressKey(asset.id)
         if (key in artifactDownloadJobs) return
         artifactDownloadJobs[key] = viewModelScope.launch {
@@ -5321,9 +5375,11 @@ class MainViewModel @JvmOverloads constructor(
                 Result.Loading -> null
             }
 
+            if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
             if (summaryJob != null) {
                 when (val logsResult = github.downloadJobLogs(username, repoName, summaryJob.id)) {
                     is Result.Success -> {
+                        if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
                         val summary = parseBuildParameterSummaryLocalized(logsResult.data, runId, run)
                         if (summary != null) {
                         saveBuildParameterSummary(runId, summary)
@@ -5336,7 +5392,9 @@ class MainViewModel @JvmOverloads constructor(
                 }
             }
 
-            when (val runLogsResult = github.downloadRunLogs(username, repoName, runId)) {
+            val runLogsResult = github.downloadRunLogs(username, repoName, runId)
+            if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
+            when (runLogsResult) {
                 is Result.Success -> {
                     val summary = parseBuildParameterSummaryLocalized(runLogsResult.data, runId, run)
                     if (summary != null) {

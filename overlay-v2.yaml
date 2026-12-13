@@ -1,5 +1,9 @@
 # ABK Overlay SDK v2 · docs/build-overlay-v2.md
 version: 2
+workspace:
+  roots: [NyaSU, None]
+  prebuilt: true
+  tag_prefix: full-feature-
 workflows:
   gki: kernel-custom.yml
   custom_source: kernel-source.yml

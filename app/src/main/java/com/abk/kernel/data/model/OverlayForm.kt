@@ -46,6 +46,7 @@ data class OverlayForm(
     val revision: String, val pages: List<FormPage>, val mappings: Map<String, FormInput>,
     val inherit: Boolean, val single: Boolean,
     val translations: Map<String, Map<String, String>>,
+    val workspace: WorkspaceRules,
     val strings: Map<String, String> = emptyMap()
 ) {
     fun localized(locale: java.util.Locale): OverlayForm {
@@ -156,7 +157,19 @@ data class OverlayForm(
     companion object {
         fun parse(root: Map<*, *>, source: String): BuildOverlay {
             val doc = root.obj("overlay")
-            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n")
+            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace")
+            val rules = doc["workspace"]?.obj("workspace").orEmpty()
+            rules.only("roots", "root_input", "prebuilt", "release_repo", "tag_prefix", "artifact_prefixes")
+            fun tokens(key: String): List<String> {
+                if (key !in rules) return emptyList()
+                val list = rules[key] as? List<*> ?: error(key)
+                return list.map { it.scalar().trim().also { text -> require(text.isNotEmpty()) } }.distinct()
+            }
+            val workspace = WorkspaceRules(tokens("roots"), rules["root_input"]?.scalar()?.also {
+                require(identifier.matches(it))
+            }, rules.flag("prebuilt", true), rules["release_repo"]?.scalar()?.also {
+                require(Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*").matches(it))
+            }, rules["tag_prefix"]?.scalar()?.also { require(it.isNotBlank()) }, tokens("artifact_prefixes"))
             val translations = doc["i18n"]?.obj("i18n").orEmpty().mapValues { (key, entry) ->
                 entry.obj(key).mapKeys { it.key.lowercase() }.mapValues { it.value.scalar() }
                     .also { require(it.isNotEmpty()) { "Missing translation: $key" } }
@@ -282,7 +295,7 @@ data class OverlayForm(
                 FormInput(name, join, literal)
             }
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations))
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace))
         }
     }
 }

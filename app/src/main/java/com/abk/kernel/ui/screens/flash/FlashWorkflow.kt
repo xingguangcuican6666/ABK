@@ -148,6 +148,7 @@ internal fun WorkflowRunCard(
     showKernelBuildChips: Boolean,
     showParameterDetails: Boolean,
     dispatchedKernelVariant: String?,
+    rootLabels: Map<String, String> = emptyMap(),
     dispatchedSusfsEnabled: Boolean?,
     active: Boolean,
     failedGhost: Boolean,
@@ -160,6 +161,8 @@ internal fun WorkflowRunCard(
     val sourceCount = group.remote.size
     val downloadedCount = group.local.size
     val categories = artifactCategoryOrder.filter { it in group.categories }
+    val rootName = if (showKernelBuildChips) summary?.ksuVariant?.takeIf { it.isNotBlank() }
+        ?: dispatchedKernelVariant?.takeIf { it.isNotBlank() } else null
     val kernelKind = if (showKernelBuildChips) {
         FlashWorkflowFilter.kernelKind(summary, dispatchedKernelVariant)
     } else {
@@ -304,9 +307,10 @@ internal fun WorkflowRunCard(
                         color = colorScheme.error
                     )
                 }
-                if (kernelKind != null) {
+                if (rootName != null) {
                     AppStatusChip(
-                        label = stringResource(kernelKind.shortLabelRes()),
+                        label = rootLabels.entries.find { it.key.equals(rootName, true) }?.value
+                            ?: kernelKind?.let { stringResource(it.shortLabelRes()) } ?: rootName,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                 }

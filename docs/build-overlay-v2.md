@@ -113,3 +113,27 @@ dispatch:
 默认仅发送 `dispatch.inputs`。设置 `inherit: true` 会先复制 [原生字段](build-overlay.md)，再按声明覆盖。映射值可以是常量、`$步骤.id` 或多选 join 规则，最终均为字符串。多选按选项定义顺序拼接，默认分隔符为逗号。支持 `$inputs.原生字段名`、`$build.target`、`$root.variant`、`$kernel.android_version`、`$kernel.kernel_version`、`$kernel.sub_level`、`$kernel.os_patch_level` 和 `$repository.branch`。原生字段在对应目标下不存在时省略。
 
 每份 YAML 上限 64 KiB，展开后最多 160 个控件，嵌套最多 6 层，最终输入最多 25 个字段。表单按仓库、分支和 YAML 摘要隔离。排队后配置改变会拒绝派发。表单值会保存到本地配置和队列，不要用普通输入框收集密钥。声明不能执行脚本或读取 App 登录令牌。工作流作者应通过环境变量读取用户输入，避免直接插入 shell 命令。
+
+## 工作区
+
+在首页「设备与仓库」、构建页或设置页打开「工作区」，输入仓库、分支和可选名称，点击「保存并切换」。App 会先读取该分支的 Overlay。成功后可从列表一键切回。同一仓库和分支再次保存会更新名称。「取消收藏」只移除入口，保留本地配置和文件。
+
+构建参数、方案、构建模块仓库、刷写筛选和下载记录随工作区切换。工作区共享设备设置和磁盘下载目录。切换不会取消 GitHub 上的任务。正在监控构建或下载文件时，需等待操作结束。
+
+开发者可在 v2 顶层声明以下可选设置。示例中根方案来自自定义工作流字段，预编译包由独立仓库发布。
+
+```yml
+workspace:
+  roots: [ExampleSU, None]
+  root_input: root_method
+  artifact_prefixes: ["device-x-"]
+  prebuilt: true
+  release_repo: example/kernel-releases
+  tag_prefix: "stable-"
+i18n:
+  value.root_method.None: {zh: 无 Root, en: No root}
+```
+
+- 首页按当前分支的工作流文件、工作流名称和内核产物识别构建。提交标题不参与判断。对名称不明确的工作流，完整刷新会额外检查最近最多五次成功运行的产物。可用 `artifact_prefixes` 补充特有的内核产物前缀。
+- `roots` 控制刷写页的 Root 筛选项。省略时从当前工作区的构建队列和已解析参数中收集。自定义表单可用 `root_input` 指向实际派发的字段名。缺少可识别参数的历史运行只在「全部」下展示。
+- `prebuilt: false` 隐藏预编译入口。默认读取当前仓库的 Releases，未指定 `tag_prefix` 时按内核附件和兼容的全功能包标签识别。GitHub Releases 属于整个仓库，同仓库的不同分支可配置不同标签前缀。访客未选工作区时使用 App 默认发布源。

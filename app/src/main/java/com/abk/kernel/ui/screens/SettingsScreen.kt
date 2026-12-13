@@ -399,7 +399,7 @@ fun SettingsScreen(
                     showPanel = true
                 },
                 onLogin = vm::openLoginOobe,
-                repositorySwitch = { BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches) },
+                repositorySwitch = { BuildRepositorySwitch(state, vm) },
                 onLogout = { showLogoutDialog = true },
                 onTheme = ::openThemeSettings,
                 onLanguage = { showLanguage = true },

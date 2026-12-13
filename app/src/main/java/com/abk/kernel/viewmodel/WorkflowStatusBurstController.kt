@@ -24,6 +24,12 @@ class WorkflowStatusBurstController(
     private val jobs = mutableMapOf<Long, Job>()
     private val startedRunIds = mutableSetOf<Long>()
 
+    fun cancelWorkspaceLoads() {
+        jobs.values.toList().forEach { it.cancel() }
+        jobs.clear()
+        startedRunIds.clear()
+    }
+
     fun isBurstActive(runId: Long): Boolean = jobs[runId]?.isActive == true
 
     fun maybeStart(
@@ -49,7 +55,7 @@ class WorkflowStatusBurstController(
                     when (val result = github.getWorkflowRun(owner, repoName, runId)) {
                         is Result.Success -> {
                             val run = result.data
-                            onRunPolled(run)
+                            if (currentCoroutineContext().isActive) onRunPolled(run)
                             if (!run.isActive()) break
                         }
                         else -> Unit

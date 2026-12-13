@@ -1,5 +1,6 @@
 package com.abk.kernel.ui.screens
 
+import com.abk.kernel.viewmodel.toInputMap
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -150,6 +151,20 @@ fun FlashScreen(
     onDetailPageVisibleChange: (Boolean) -> Unit = {},
 ) {
     val state by vm.uiState.collectAsState()
+    androidx.compose.runtime.key(state.buildRepositoryLabel, state.buildOverlay?.form?.revision) {
+        WorkspaceFlashScreen(vm, state, outerPadding, onDetailPageVisibleChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkspaceFlashScreen(
+    vm: MainViewModel,
+    state: com.abk.kernel.viewmodel.MainUiState,
+    outerPadding: PaddingValues,
+    onDetailPageVisibleChange: (Boolean) -> Unit
+) {
+    val prebuiltEnabled = state.prebuiltGkiEnabled && state.workspaceRules.prebuilt
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeContentTab by rememberSaveable { mutableStateOf(FlashContentTab.Workflows) }
@@ -188,7 +203,7 @@ fun FlashScreen(
     val prebuiltOnlyMode = !state.isLoggedIn
     val currentContentTab = when {
         prebuiltOnlyMode -> FlashContentTab.PrebuiltGki
-        state.prebuiltGkiEnabled -> activeContentTab
+        prebuiltEnabled -> activeContentTab
         else -> FlashContentTab.Workflows
     }
     val supportsAnyKernelInactiveSlot by produceState(initialValue = false, rootGranted) {
@@ -213,22 +228,20 @@ fun FlashScreen(
     val pendingAutoDownloadRun = remember(state.pendingAutoDownloadRunId, state.recentRuns) {
         state.recentRuns.firstOrNull { it.id == state.pendingAutoDownloadRunId }
     }
-    val remoteArtifacts = remember(state.artifacts, state.isLoggedIn) {
+    val remoteArtifacts = remember(state.artifacts, state.isLoggedIn, state.workspaceRules) {
         if (!state.isLoggedIn) {
             emptyList()
         } else {
             state.artifacts.filter {
-                !it.expired && DownloadUtils.classifyCategory(DownloadUtils.classifyArtifact(it.name)) != null
+                !it.expired && (DownloadUtils.classifyCategory(DownloadUtils.classifyArtifact(it.name)) != null || state.workspaceRules.kernelArtifact(it.name))
             }
         }
     }
-    val workflowDownloadedArtifacts = remember(state.downloadedArtifacts, state.prebuiltGkiEnabled, state.isLoggedIn) {
+    val workflowDownloadedArtifacts = remember(state.downloadedArtifacts, prebuiltEnabled, state.isLoggedIn) {
         if (!state.isLoggedIn) {
             emptyList()
-        } else if (state.prebuiltGkiEnabled) {
-            state.downloadedArtifacts.filterNot { it.runId == PREBUILT_GKI_RUN_ID }
         } else {
-            state.downloadedArtifacts
+            state.downloadedArtifacts.filterNot { it.runId == PREBUILT_GKI_RUN_ID }
         }
     }
     var ghostFailedSheetRunId by remember { mutableStateOf<Long?>(null) }
@@ -243,7 +256,7 @@ fun FlashScreen(
         state.recentRuns.associateBy { it.id } + state.sessionGhostFailedRuns
     }
     val workflowGroups = remember(remoteArtifacts, workflowDownloadedArtifacts, unlinkedWorkflowTitle, recentRunById) {
-        buildWorkflowGroups(remoteArtifacts, workflowDownloadedArtifacts, unlinkedWorkflowTitle, recentRunById)
+        buildWorkflowGroups(remoteArtifacts, workflowDownloadedArtifacts, unlinkedWorkflowTitle, recentRunById, state.workspaceRules)
     }
     val allWorkflowGroups = remember(workflowGroups, state.sessionGhostFailedRuns, state.dismissedFailedRunIds, recentRunById) {
         val placeholderRunIds = state.recentRuns
@@ -323,8 +336,24 @@ fun FlashScreen(
             }
             ?.config
     }
-    val dispatchedVariantByRunId = remember(dispatchedConfigByRunId) {
-        dispatchedConfigByRunId.mapValues { it.value.kernelsuVariant }
+    val rules = state.workspaceRules
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val definition = remember(state.buildOverlay, locale) { state.buildOverlay?.form?.localized(locale) }
+    val dispatchedVariantByRunId = remember(dispatchedConfigByRunId, definition) {
+        dispatchedConfigByRunId.mapValues { (_, config) ->
+            val input = rules.rootInput
+            if (input != null && definition != null) {
+                definition.evaluate(config, state.buildRepositoryLabel.orEmpty(), state.buildBranch.orEmpty(),
+                    config.toInputMap()).inputs[input].orEmpty()
+            } else config.kernelsuVariant
+        }
+    }
+    val roots = remember(definition, state.buildParameterSummaries, dispatchedVariantByRunId, filter.root) {
+        val discovered = state.buildParameterSummaries.values.map { it.ksuVariant } + dispatchedVariantByRunId.values
+        (rules.roots.ifEmpty { discovered } + listOfNotNull(filter.root)).map { it.trim() }
+            .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.associateWith { value ->
+                definition?.strings?.get("value.${rules.rootInput ?: "kernelsu_variant"}.$value") ?: value
+            }
     }
     val filteredGroups by produceState(
         initialValue = allWorkflowGroups,
@@ -353,6 +382,11 @@ fun FlashScreen(
                     } else {
                         null
                     }
+                val selectedRoot = filter.root
+                if (selectedRoot != null) {
+                    val actual = summary?.ksuVariant?.trim()?.takeIf { it.isNotEmpty() } ?: dispatchedVariantFallback
+                    if (primary == WorkflowPrimary.Manager || !selectedRoot.equals(actual, ignoreCase = true)) return@filter false
+                }
                 val kKind = FlashWorkflowFilter.kernelKind(
                     summary = summary,
                     fallbackVariant = dispatchedVariantFallback
@@ -385,15 +419,14 @@ fun FlashScreen(
         }
     }
     val shouldPrefetchWorkflowSummaries = remember(filter) {
-        filter.kernelEnabled && filter.kernelKinds.isNotEmpty()
+        filter.root != null || rules.roots.isEmpty()
     }
-    // Summary prefetch is only needed when an active filter depends on summary
-    // data. Avoiding eager log fetches keeps the workflow list smooth.
+    // Workspaces without declared root variants also discover them from recent summaries.
     LaunchedEffect(allWorkflowGroups.map { it.runId }, shouldPrefetchWorkflowSummaries) {
         if (!shouldPrefetchWorkflowSummaries) return@LaunchedEffect
         delay(200)
         // Unresolved builds may already be hidden by the selected root filter.
-        allWorkflowGroups.forEach { group ->
+        allWorkflowGroups.take(if (filter.root == null) 5 else allWorkflowGroups.size).forEach { group ->
             val run = recentRunById[group.runId]
             if (group.shouldShowParameterDetails(run) && group.runId !in state.buildParameterSummaries) {
                 vm.loadBuildParameterSummary(group.runId)
@@ -483,8 +516,8 @@ fun FlashScreen(
         }
     }
 
-    LaunchedEffect(state.prebuiltGkiEnabled) {
-        if (!state.prebuiltGkiEnabled) {
+    LaunchedEffect(prebuiltEnabled) {
+        if (!prebuiltEnabled) {
             activeContentTab = FlashContentTab.Workflows
             selectedPrebuiltReleaseId = null
             navController.navigate(FLASH_ROUTE_LIST) {
@@ -500,8 +533,8 @@ fun FlashScreen(
         }
     }
 
-    LaunchedEffect(currentContentTab, state.prebuiltGkiEnabled) {
-        if (currentContentTab == FlashContentTab.PrebuiltGki && state.prebuiltGkiEnabled) {
+    LaunchedEffect(currentContentTab, prebuiltEnabled) {
+        if (currentContentTab == FlashContentTab.PrebuiltGki && prebuiltEnabled) {
             vm.loadPrebuiltGkiReleases()
         }
     }
@@ -1187,7 +1220,7 @@ fun FlashScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = topBarHeight + 10.dp, bottom = 96.dp + outerPadding.calculateBottomPadding())
             ) {
-                if (state.prebuiltGkiEnabled && state.isLoggedIn) {
+                if (prebuiltEnabled && state.isLoggedIn) {
                     item {
                         FlashContentTabs(
                             active = activeContentTab,
@@ -1220,6 +1253,7 @@ fun FlashScreen(
                                     expanded = filterMenuExpanded,
                                     onExpandedChange = { filterMenuExpanded = it },
                                     filter = filter,
+                                    roots = roots,
                                     onFilterChange = { filter = it }
                                 )
                             }
@@ -1280,7 +1314,8 @@ fun FlashScreen(
                                         summary = state.buildParameterSummaries[group.runId],
                                         showKernelBuildChips = !isManagerPrimary,
                                         showParameterDetails = showParameterDetails,
-                                        dispatchedKernelVariant = dispatchedConfig?.kernelsuVariant,
+                                        dispatchedKernelVariant = dispatchedVariantByRunId[group.runId] ?: dispatchedConfig?.kernelsuVariant,
+                                        rootLabels = roots,
                                         dispatchedSusfsEnabled = dispatchedConfig?.let { !it.cancelSusfs },
                                         active = active,
                                         failedGhost = failedGhost,
@@ -1342,7 +1377,7 @@ fun FlashScreen(
                     }
 
                     FlashContentTab.PrebuiltGki -> {
-                        if (state.prebuiltGkiEnabled) {
+                        if (prebuiltEnabled) {
                             item {
                                 PrebuiltReleaseListHeader(
                                     releaseCount = state.prebuiltGkiReleases.size,
@@ -1722,8 +1757,8 @@ fun FlashScreen(
                     selectedPrebuiltReleaseId = releaseId
                     selectedRunId = null
                 }
-                LaunchedEffect(release?.id, state.prebuiltGkiEnabled) {
-                    if (release != null && state.prebuiltGkiEnabled) {
+                LaunchedEffect(release?.id, prebuiltEnabled) {
+                    if (release != null && prebuiltEnabled) {
                         vm.loadPrebuiltGkiAssets(release)
                     }
                 }

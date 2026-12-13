@@ -22,6 +22,7 @@ data class FlashFilter(
     val kernelEnabled: Boolean = true,
     val kernelKinds: Set<FlashFilterKernelKind> = emptySet(),
     val workflowStates: Set<FlashFilterWorkflowState> = emptySet(),
+    val root: String? = null,
 )
 
 enum class WorkflowPrimary { Kernel, Manager, Unknown }

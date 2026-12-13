@@ -114,7 +114,8 @@ internal fun buildWorkflowGroups(
     remoteArtifacts: List<BuildArtifact>,
     downloadedArtifacts: List<DownloadedArtifact>,
     unlinkedWorkflowTitle: String,
-    runs: Map<Long, WorkflowRun> = emptyMap()
+    runs: Map<Long, WorkflowRun> = emptyMap(),
+    rules: com.abk.kernel.data.model.WorkspaceRules = com.abk.kernel.data.model.WorkspaceRules()
 ): List<WorkflowArtifactGroup> {
     val remoteByRunId = remoteArtifacts.groupBy { it.runId }
     val localByRunId = downloadedArtifacts.groupBy { it.runId }
@@ -139,7 +140,10 @@ internal fun buildWorkflowGroups(
             ?: firstRemote?.runCreatedAt
             ?: ""
         val runUpdatedAt = runs[runId]?.updatedAt.orEmpty()
-        val remoteTypes = filteredRemote.map { DownloadUtils.classifyArtifact(it.name) }
+        val remoteTypes = filteredRemote.map {
+            val type = DownloadUtils.classifyArtifact(it.name)
+            if (type == ArtifactType.OTHER && rules.kernelArtifact(it.name)) ArtifactType.KERNEL_PACKAGE else type
+        }
         val remoteCategories = remoteTypes.mapNotNull(DownloadUtils::classifyCategory).toSet()
         val localCategories = filteredLocal.map { it.category }.toSet()
         val categories = (remoteCategories + localCategories)

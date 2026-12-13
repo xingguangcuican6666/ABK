@@ -623,7 +623,7 @@
     <string name="status_kernel">内核</string>
     <string name="status_fork_behind">Fork 落后上游 %1$d 个提交</string>
     <string name="status_recent_runs_title">最近构建记录</string>
-    <string name="status_recent_runs_subtitle">快速确认最近 5 次工作流结果。</string>
+    <string name="status_recent_runs_subtitle">当前工作区最近 5 次内核构建结果。</string>
     <string name="status_authorized">已授权</string>
     <string name="status_pending_check">待检查</string>
     <string name="status_synced">已同步</string>
@@ -1556,4 +1556,8 @@
     <string name="repository_unavailable">仓库不存在或当前账号无权访问：%1$s</string>
     <string name="repository_missing_branch">找不到分支：%1$s</string>
     <string name="repository_missing_overlay">所选分支根目录缺少 overlay.yaml：%1$s</string>
+    <string name="workspace_title">工作区</string>
+    <string name="workspace_name">工作区名称（可选）</string>
+    <string name="workspace_save">保存并切换</string>
+    <string name="workspace_forget">取消收藏</string>
 </resources>

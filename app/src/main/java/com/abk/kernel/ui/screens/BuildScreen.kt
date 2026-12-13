@@ -718,7 +718,7 @@ fun BuildScreen(
                         AppSpinner(Modifier.size(24.dp))
                         return@Column
                     }
-                    BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
+                    BuildRepositorySwitch(state, vm)
                     if (state.repositoryError != null || state.forkRepo != null) {
                         AppOutlinedButton(onClick = {
                             val retry = state.attemptedRepository
@@ -828,7 +828,7 @@ fun BuildScreen(
                 val stage = LocalWizardStage.current
                 if (stage?.id == (form?.pages?.first()?.stage?.id ?: "target")) {
                     Text(repository, style = MaterialTheme.typography.titleMedium)
-                    BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
+                    BuildRepositorySwitch(state, vm)
                 }
                 val nativePage: @Composable (Int) -> Unit = { step ->
                 if (step == 0) {

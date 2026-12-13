@@ -26,6 +26,7 @@ import coil.compose.AsyncImage
 import com.abk.kernel.BuildConfig
 import com.abk.kernel.R
 import com.abk.kernel.data.model.BuildStatus
+import com.abk.kernel.data.model.isKernelBuild
 import com.abk.kernel.data.model.WorkflowRun
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.blur.blurredCardBackground
@@ -58,7 +59,7 @@ fun StatusScreen(
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
-    LaunchedEffect(Unit) { vm.loadRecentRuns() }
+    LaunchedEffect(state.buildRepositoryLabel) { vm.loadRecentRuns() }
 
     BlurScreenScaffold(
         blurConfig = state.blurConfig,
@@ -326,22 +327,24 @@ fun StatusScreen(
                     AccountRepositoryRow(
                         avatarUrl = user.avatarUrl,
                         login = user.login,
-                        repository = state.forkRepo?.fullName ?: stringResource(R.string.status_no_fork)
+                        repository = state.buildRepositoryLabel ?: stringResource(R.string.status_no_fork)
                     )
+                    BuildRepositorySwitch(state, vm)
                 }
                 if (state.behindBy > 0) {
                     StatusRow(Icons.Default.Warning, stringResource(R.string.status_fork_behind, state.behindBy), true)
                 }
             }
 
-            if (state.recentRuns.isNotEmpty()) {
+            val kernelArtifacts = state.artifacts.filter { state.workspaceRules.kernelArtifact(it.name) }.map { it.runId }.toSet()
+            val visibleRuns = state.recentRuns.filter { it.isKernelBuild() || it.id in kernelArtifacts }.take(5)
+            if (visibleRuns.isNotEmpty()) {
                 AppSectionCard(
                     title = stringResource(R.string.status_recent_runs_title),
                     subtitle = stringResource(R.string.status_recent_runs_subtitle),
                     icon = Icons.Default.History
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val visibleRuns = state.recentRuns.take(5)
                         visibleRuns.forEach { run ->
                             RunListItem(
                                 run = run,

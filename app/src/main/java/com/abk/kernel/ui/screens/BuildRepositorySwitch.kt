@@ -30,22 +30,24 @@ import com.abk.kernel.viewmodel.MainUiState
 @Composable
 internal fun BuildRepositorySwitch(
     state: MainUiState,
-    select: (String, String) -> Unit,
-    listBranches: suspend (String) -> Result<List<String>>
+    vm: com.abk.kernel.viewmodel.MainViewModel
 ) {
+    var name by rememberSaveable(state.user?.login) { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf(false) }
     var input by rememberSaveable(state.user?.login) { mutableStateOf("") }
     var branch by rememberSaveable(state.user?.login) { mutableStateOf("") }
     AppTextButton(onClick = {
         input = state.attemptedRepository ?: state.forkRepo?.fullName.orEmpty()
-        branch = if (state.attemptedRepository != null) state.attemptedBranch.orEmpty() else state.branchOverride.orEmpty()
+        branch = if (state.attemptedRepository != null) state.attemptedBranch.orEmpty() else state.buildBranch.orEmpty()
+        name = state.workspaces.find { it.label == state.buildRepositoryLabel && state.attemptedRepository == null }?.name.orEmpty()
         open = true
     }, enabled = !state.repositoryLoading) {
-        Text(stringResource(R.string.repository_switch))
+        val saved = state.workspaces.firstOrNull { it.label == state.buildRepositoryLabel }
+        Text(saved?.takeUnless { it.name == it.label }?.name ?: stringResource(R.string.workspace_title))
     }
     if (open) AppDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.repository_switch)) },
+        title = { Text(stringResource(R.string.workspace_title)) },
         text = {
             var expanded by remember(input) { mutableStateOf(false) }
             var branches by remember(input) { mutableStateOf<List<String>?>(null) }
@@ -53,7 +55,7 @@ internal fun BuildRepositorySwitch(
             LaunchedEffect(expanded, input) {
                 if (expanded && branches == null) {
                     error = null
-                    when (val result = listBranches(input.trim())) {
+                    when (val result = vm.buildBranches(input.trim())) {
                         is Result.Success -> branches = result.data
                         is Result.Error -> {
                             error = result.message
@@ -64,13 +66,30 @@ internal fun BuildRepositorySwitch(
                 }
             }
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                state.workspaces.forEach { saved ->
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.TextButton(modifier = Modifier.weight(1f), onClick = {
+                            open = false
+                            vm.selectBuildRepository(saved.repository, saved.branch)
+                        }) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text((if (state.buildRepositoryLabel == saved.label) "✓ " else "") + saved.name)
+                                if (saved.name != saved.label) Text(saved.label, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        AppTextButton(onClick = { vm.forgetWorkspace(saved) }) { Text(stringResource(R.string.workspace_forget)) }
+                    }
+                }
                 Text(stringResource(R.string.repository_help))
-                OutlinedTextField(value = input, onValueChange = { input = it; branch = "" },
+                OutlinedTextField(value = name, onValueChange = { name = it.take(64) },
+                    label = { Text(stringResource(R.string.workspace_name)) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = input, onValueChange = { input = it; branch = ""; name = "" },
                     label = { Text(stringResource(R.string.repository_input)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 Box {
                     OutlinedTextField(
-                        value = branch, onValueChange = { branch = it },
+                        value = branch, onValueChange = { branch = it; name = "" },
                         label = { Text(stringResource(R.string.repository_branch)) },
                         placeholder = { Text(stringResource(R.string.repository_default_branch)) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -86,9 +105,9 @@ internal fun BuildRepositorySwitch(
                             DropdownMenuItem(text = { Text(stringResource(R.string.loading)) }, onClick = {}, enabled = false)
                         } else {
                             DropdownMenuItem(text = { Text(stringResource(R.string.repository_default_branch)) },
-                                onClick = { branch = ""; expanded = false })
-                            branches.orEmpty().forEach { name ->
-                                DropdownMenuItem(text = { Text(name) }, onClick = { branch = name; expanded = false })
+                                onClick = { branch = ""; name = ""; expanded = false })
+                            branches.orEmpty().forEach { ref ->
+                                DropdownMenuItem(text = { Text(ref) }, onClick = { branch = ref; name = ""; expanded = false })
                             }
                         }
                     }
@@ -97,9 +116,9 @@ internal fun BuildRepositorySwitch(
             }
         },
         confirmButton = {
-            AppButton(onClick = { open = false; select(input.trim(), branch.trim()) },
+            AppButton(onClick = { open = false; vm.saveWorkspace(input.trim(), branch.trim(), name) },
                 enabled = input.isNotBlank() && !state.repositoryLoading) {
-                Text(stringResource(R.string.confirm))
+                Text(stringResource(R.string.workspace_save))
             }
         },
         dismissButton = {

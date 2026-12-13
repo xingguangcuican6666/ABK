@@ -120,6 +120,7 @@ internal fun ArtifactCategory.icon(): ImageVector = when (this) {
 }
 
 internal fun flashFilterToMap(f: FlashFilter): Map<String, String> = mapOf(
+    "root" to f.root.orEmpty(),
     "ke" to f.kernelEnabled.toString(),
     "kk" to f.kernelKinds.joinToString(",") { it.name },
     "ws" to f.workflowStates.joinToString(",") { it.name }
@@ -127,10 +128,7 @@ internal fun flashFilterToMap(f: FlashFilter): Map<String, String> = mapOf(
 
 internal fun flashFilterFromMap(m: Map<String, String?>): FlashFilter = FlashFilter(
     kernelEnabled = true,
-    kernelKinds = m["kk"]?.takeIf { it.isNotBlank() }?.split(",")
-        ?.mapNotNull { runCatching { FlashFilterKernelKind.valueOf(it) }.getOrNull() }
-        ?.filter { it == FlashFilterKernelKind.NyaSu || it == FlashFilterKernelKind.None }
-        ?.take(1)?.toSet() ?: emptySet(),
+    root = m["root"]?.takeIf { it.isNotBlank() } ?: m["kk"]?.substringBefore(',')?.takeIf { it.isNotBlank() },
     workflowStates = m["ws"]?.takeIf { it.isNotBlank() }?.split(",")
         ?.mapNotNull { runCatching { FlashFilterWorkflowState.valueOf(it) }.getOrNull() }
         ?.take(1)?.toSet() ?: emptySet(),
@@ -284,6 +282,7 @@ internal fun FlashFilterButton(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     filter: FlashFilter,
+    roots: Map<String, String>,
     onFilterChange: (FlashFilter) -> Unit
 ) {
     Box {
@@ -305,16 +304,18 @@ internal fun FlashFilterButton(
             onDismissRequest = { onExpandedChange(false) },
             modifier = Modifier.widthIn(min = 240.dp)
         ) {
-            FilterHeading(stringResource(R.string.build_kernelsu_variant))
-            FilterChoice(stringResource(R.string.build_external_modules_all), filter.kernelKinds.isEmpty()) {
-                onFilterChange(filter.copy(kernelKinds = emptySet()))
-            }
-            listOf(FlashFilterKernelKind.NyaSu, FlashFilterKernelKind.None).forEach { kind ->
-                FilterChoice(stringResource(kind.labelRes()), kind in filter.kernelKinds) {
-                    onFilterChange(filter.copy(kernelKinds = setOf(kind)))
+            if (roots.isNotEmpty()) {
+                FilterHeading(stringResource(R.string.build_kernelsu_variant))
+                FilterChoice(stringResource(R.string.build_external_modules_all), filter.root == null) {
+                    onFilterChange(filter.copy(root = null))
                 }
+                roots.forEach { (key, title) ->
+                    FilterChoice(title, key.equals(filter.root, true)) {
+                        onFilterChange(filter.copy(root = key))
+                    }
+                }
+                HorizontalDivider()
             }
-            HorizontalDivider()
             FilterHeading(stringResource(R.string.flash_filter_build_state))
             FilterChoice(stringResource(R.string.build_external_modules_all), filter.workflowStates.isEmpty()) {
                 onFilterChange(filter.copy(workflowStates = emptySet()))

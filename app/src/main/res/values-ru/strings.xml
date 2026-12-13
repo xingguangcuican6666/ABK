@@ -597,7 +597,7 @@
     <string name="status_kernel">Ядро</string>
     <string name="status_fork_behind">Fork отстаёт от upstream на %1$d коммит(ов)</string>
     <string name="status_recent_runs_title">Последние сборки</string>
-    <string name="status_recent_runs_subtitle">Быстрая проверка результатов 5 последних workflow.</string>
+    <string name="status_recent_runs_subtitle">Последние 5 сборок ядра в этом рабочем пространстве.</string>
     <string name="status_authorized">Авторизован</string>
     <string name="status_pending_check">Ожидает проверки</string>
     <string name="status_synced">Синхронизирован</string>
@@ -1346,4 +1346,8 @@
     <string name="repository_unavailable">Репозиторий не найден или недоступен: %1$s</string>
     <string name="repository_missing_branch">Ветка не найдена: %1$s</string>
     <string name="repository_missing_overlay">Нет файла overlay.yaml в корне %1$s</string>
+    <string name="workspace_title">Рабочие пространства</string>
+    <string name="workspace_name">Имя (необязательно)</string>
+    <string name="workspace_save">Сохранить и открыть</string>
+    <string name="workspace_forget">Убрать</string>
 </resources>

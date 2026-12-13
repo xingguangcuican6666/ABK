@@ -73,7 +73,9 @@ data class WorkflowRun(
     @SerializedName("run_number") val runNumber: Int,
     @SerializedName("workflow_id") val workflowId: Long,
     @SerializedName("head_branch") val headBranch: String?,
-    @SerializedName("display_title") val displayTitle: String?
+    @SerializedName("display_title") val displayTitle: String?,
+    val path: String? = null,
+    val declaredKernel: Boolean = false
 )
 
 data class WorkflowRunsResponse(
@@ -231,7 +233,9 @@ data class GitHubReleaseSummary(
     @SerializedName("html_url") val htmlUrl: String,
     @SerializedName("published_at") val publishedAt: String? = null,
     val body: String? = null,
-    @SerializedName("assets_url") val assetsUrl: String? = null
+    @SerializedName("assets_url") val assetsUrl: String? = null,
+    val assets: List<ReleaseAsset>? = null,
+    val draft: Boolean = false
 )
 
 data class ReleaseAsset(
@@ -868,11 +872,13 @@ fun WorkflowRun.isFailedFlashRun(): Boolean =
  * Status "Last build" tile uses this to ignore manager runs.
  */
 fun WorkflowRun.isKernelBuild(): Boolean {
+    if (declaredKernel) return true
     val workflowName = name.orEmpty().lowercase()
     if (workflowName.hasUtilityWorkflowSignal()) return false
     // The workflow name is more reliable than displayTitle, which can contain
     // user/commit text from a different build type.
     if (workflowName.hasManagerBuildSignal()) return false
+    if (listOf("lint", "docs", "documentation", "changelog", "sync ", "同步", "文档").any { it in workflowName }) return false
     if (workflowName.hasKernelBuildSignal()) return true
     // Unknown — be conservative and exclude it from the kernel-only tile.
     return false
@@ -885,6 +891,7 @@ fun WorkflowRun.isKernelBuild(): Boolean {
  * runs that bundle a manager APK are still classified as kernel.
  */
 fun WorkflowRun.isManagerBuild(): Boolean {
+    if (declaredKernel) return false
     val workflowName = name.orEmpty().lowercase()
     if (workflowName.hasUtilityWorkflowSignal()) return false
     // The GitHub run display title can contain kernel parameters from the
