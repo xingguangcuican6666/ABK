@@ -35,6 +35,34 @@ class GitHubRepositoryNetworkTest {
     }
 
     @Test
+    fun selectedBranchIsUsedForOverlayDispatchAndRuns() = runBlocking {
+        val branch = "codex/abk-ui-build-flow"
+        val repo = com.abk.kernel.data.model.GitHubRepo(1, "project", "me/project", false, false, "", "main")
+        server.enqueue(MockResponse().setBody("""{"name":"$branch"}"""))
+        server.enqueue(MockResponse().setBody(java.io.File("../overlay.yaml").readText()))
+        assertTrue(repository.buildOverlay("me", repo, branch) is Result.Success)
+        assertEquals("/repos/me/project/branches/codex%2Fabk-ui-build-flow", server.takeRequest().path)
+        assertEquals(branch, server.takeRequest().requestUrl?.queryParameter("ref"))
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(repository.dispatchWorkflow("me", "project", 17, emptyMap(), branch) is Result.Success)
+        assertTrue(server.takeRequest().body.readUtf8().contains(""""ref":"$branch""""))
+        server.enqueue(MockResponse().setBody("""{"workflow_runs":[]}"""))
+        repository.listRecentRuns("me", "project", branch = branch)
+        assertEquals(branch, server.takeRequest().requestUrl?.queryParameter("branch"))
+    }
+
+    @Test
+    fun branchListAndMissingBranchDoNotFallBackToMain() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":1,"name":"project","full_name":"me/project","default_branch":"main"}"""))
+        server.enqueue(MockResponse().setBody("""[{"name":"dev"},{"name":"main"}]"""))
+        assertEquals(listOf("main", "dev"), (repository.buildBranches("me", "project") as Result.Success).data)
+        server.enqueue(MockResponse().setResponseCode(404))
+        val repo = com.abk.kernel.data.model.GitHubRepo(1, "project", "me/project", false, false, "", "main")
+        assertEquals(404, (repository.buildOverlay("me", repo, "gone") as Result.Error).code)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
     fun ownedNonForkRequiresOverlayOnItsDefaultBranch() = runBlocking {
         assertTrue(repository.ownedBuildRepository("me", "other/project") is Result.Error)
         assertEquals(0, server.requestCount)

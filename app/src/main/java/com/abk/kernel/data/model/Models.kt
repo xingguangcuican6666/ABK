@@ -11,6 +11,8 @@ data class GitHubUser(
     @SerializedName("public_repos") val publicRepos: Int = 0
 )
 
+data class GitHubBranch(val name: String)
+
 data class GitHubRepo(
     val id: Long,
     val name: String,

@@ -399,7 +399,7 @@ fun SettingsScreen(
                     showPanel = true
                 },
                 onLogin = vm::openLoginOobe,
-                onSelectRepository = vm::selectBuildRepository,
+                repositorySwitch = { BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches) },
                 onLogout = { showLogoutDialog = true },
                 onTheme = ::openThemeSettings,
                 onLanguage = { showLanguage = true },
@@ -934,7 +934,7 @@ internal fun SettingsIndex(
     onAbout: () -> Unit,
     onLicenses: () -> Unit,
     onExport: () -> Unit,
-    onSelectRepository: ((String) -> Unit)? = null,
+    repositorySwitch: (@Composable () -> Unit)? = null,
     managerContent: @Composable () -> Unit
 ) {
     val language = when (LocaleHelper.getLanguage(LocalContext.current)) {
@@ -979,11 +979,11 @@ internal fun SettingsIndex(
                 } else null
                 AppListItem(
                     title = stringResource(R.string.settings_fork_repo),
-                    subtitle = state.forkRepo?.fullName ?: stringResource(R.string.settings_waiting_fork),
+                    subtitle = state.buildRepositoryLabel ?: stringResource(R.string.settings_waiting_fork),
                     leadingIcon = Icons.Default.ForkRight,
                     onClick = onForkClick
                 )
-                if (onSelectRepository != null) BuildRepositorySwitch(state, onSelectRepository)
+                repositorySwitch?.invoke()
             } ?: AppListItem(
                 title = stringResource(R.string.settings_not_logged_in),
                 subtitle = stringResource(R.string.settings_login_hint),

@@ -80,7 +80,7 @@
 
     <!-- Fork -->
     <string name="fork_title">Build repository</string>
-    <string name="fork_desc">Fork ABK or choose a repository you own. Its default branch must contain overlay.yaml at the root.</string>
+    <string name="fork_desc">Fork ABK or choose a repository you own. The selected branch must contain overlay.yaml at the root.</string>
     <string name="fork_action">Fork ABK</string>
     <string name="fork_checking_title">Checking build repository</string>
     <string name="fork_checking_desc">ABK is verifying your repository, workflow, and upstream sync state.</string>
@@ -1406,10 +1406,12 @@
     <string name="wizard_stamp">Version and time</string>
     <string name="wizard_defaults">Use defaults</string>
     <string name="repository_switch">Switch build repository</string>
-    <string name="repository_help">Enter the name or GitHub URL of a repository you own. Its default branch must contain overlay.yaml at the root.</string>
+    <string name="repository_help">Enter the name or GitHub URL of a repository you own. The selected branch must contain overlay.yaml at the root.</string>
     <string name="repository_input">Repository name or URL</string>
     <string name="repository_busy">Wait for builds, downloads or repository operations to finish.</string>
     <string name="repository_overlay_required">Check overlay.yaml and select a supported target.</string>
     <string name="repository_overlay_changed">overlay.yaml changed. Reload and review the configuration.</string>
     <string name="repository_reload">Reload</string>
+    <string name="repository_branch">Build branch</string>
+    <string name="repository_default_branch">Follow default branch</string>
 </resources>

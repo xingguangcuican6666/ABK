@@ -138,7 +138,7 @@ fun OobeScreen(vm: MainViewModel) {
                 AuthStep.FORK_CHECK -> ForkCheckScreen(
                     isLoading = state.isLoading,
                     hasFork = state.forkRepo != null && state.buildOverlay != null,
-                    repositorySwitch = { BuildRepositorySwitch(state, vm::selectBuildRepository) },
+                    repositorySwitch = { BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches) },
                     behindBy = state.behindBy,
                     showSyncDialog = false,
                     error = state.error,

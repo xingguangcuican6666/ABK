@@ -13,6 +13,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class RepositorySelectionTest {
+    @Test fun branchOverrideAndQueueSurviveRestart() = runBlocking {
+        val prefs = PreferencesRepository(RuntimeEnvironment.getApplication())
+        prefs.clearAuth()
+        prefs.saveBuildQueueJson(1, "legacy-main")
+        val branch = "codex/abk-ui-build-flow"
+        assertNull(prefs.selectBuildRepository("me/project", 1, false, branch, "main"))
+        prefs.saveBuildQueueJson(1, "branch-queue", branch)
+        val restored = PreferencesRepository(RuntimeEnvironment.getApplication())
+        assertEquals(branch, restored.buildBranch.first())
+        assertEquals("legacy-main", restored.selectBuildRepository("me/project", 1, false, null, "main"))
+        assertNull(restored.buildBranch.first())
+        assertEquals("branch-queue", restored.selectBuildRepository("me/project", 1, false, branch, "main"))
+        restored.clearAuth()
+        assertNull(restored.buildBranch.first())
+    }
+
     @Test fun queuesRemainWithTheirRepositories() = runBlocking {
         val prefs = PreferencesRepository(RuntimeEnvironment.getApplication())
         prefs.clearAuth()

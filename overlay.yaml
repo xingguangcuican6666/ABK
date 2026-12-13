@@ -1,4 +1,6 @@
-# Copy this file to the root of the default branch of your build repository.
+# Place this file at the root of each selectable build branch.
+# The app reads it and dispatches workflows on the same branch.
+# For this test branch, choose codex/abk-ui-build-flow in the repository dialog.
 version: 1
 # Keys also determine the order of the target cards. Remove unsupported targets.
 workflows:

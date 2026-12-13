@@ -271,10 +271,40 @@ open class GitHubRepository(
         }
     }
 
-    suspend fun buildOverlay(owner: String, repo: GitHubRepo): Result<BuildOverlay> = withContext(Dispatchers.IO) {
-        val path = "${repo.fullName}@${repo.defaultBranch}/overlay.yaml"
+    suspend fun buildBranches(owner: String, input: String): Result<List<String>> {
+        val repo = when (val result = ownedBuildRepository(owner, input)) {
+            is Result.Success -> result.data
+            is Result.Error -> return result
+            Result.Loading -> return Result.Loading
+        }
+        return try {
+            val names = linkedSetOf(repo.defaultBranch)
+            var page = 1
+            do {
+                val response = apiService.listBranches(owner, repo.name, page++)
+                val branches = response.body() ?: return Result.Error("${repo.fullName} · HTTP ${response.code()}")
+                val added = names.addAll(branches.map { it.name })
+            } while (branches.size == 100 && added)
+            Result.Success(names.toList())
+        } catch (e: java.io.IOException) {
+            Result.Error(e.message ?: "GitHub")
+        }
+    }
+
+    suspend fun buildOverlay(
+        owner: String,
+        repo: GitHubRepo,
+        branch: String = repo.defaultBranch
+    ): Result<BuildOverlay> = withContext(Dispatchers.IO) {
+        val path = "${repo.fullName}@$branch/overlay.yaml"
         try {
-            val response = apiService.getFileRaw(owner, repo.name, "overlay.yaml", repo.defaultBranch)
+            if (branch != repo.defaultBranch) {
+                val response = apiService.getBranch(owner, repo.name, branch)
+                if (response.body()?.name != branch) {
+                    return@withContext Result.Error("${repo.fullName}@$branch · HTTP ${response.code()}", response.code())
+                }
+            }
+            val response = apiService.getFileRaw(owner, repo.name, "overlay.yaml", branch)
             val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
@@ -456,7 +486,8 @@ open class GitHubRepository(
         owner: String,
         repo: String,
         perPage: Int = 10,
-        workflowId: Long? = null
+        workflowId: Long? = null,
+        branch: String? = null
     ): Result<List<WorkflowRun>> {
         val api = apiService
         return runCatching<Result<List<WorkflowRun>>> {
@@ -464,6 +495,7 @@ open class GitHubRepository(
                 owner,
                 repo,
                 workflowId = workflowId?.toString(),
+                branch = branch,
                 perPage = perPage
             )
             if (resp.isSuccessful) {

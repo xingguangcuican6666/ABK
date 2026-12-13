@@ -334,7 +334,7 @@ fun BuildScreen(
                 val enabledLabel = stringResource(R.string.build_feature_enabled)
                 val disabledLabel = stringResource(R.string.build_feature_disabled)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${state.forkRepo?.fullName} · ${state.buildOverlay?.workflows?.get(config.buildTarget)}")
+                    Text("${state.buildRepositoryLabel} · ${state.buildOverlay?.workflows?.get(config.buildTarget)}")
                     Text(stringResource(R.string.build_config_overview), fontWeight = FontWeight.SemiBold)
                     if (isCustomSourceBuild) {
                         Text(stringResource(R.string.build_source_manifest_notice))
@@ -785,7 +785,7 @@ fun BuildScreen(
                         AppSpinner(Modifier.size(24.dp))
                         return@Column
                     }
-                    BuildRepositorySwitch(state, vm::selectBuildRepository)
+                    BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
                     if (state.repositoryError != null || state.forkRepo != null) {
                         AppOutlinedButton(onClick = { vm.checkFork() }) {
                             Text(stringResource(R.string.repository_reload))
@@ -869,7 +869,7 @@ fun BuildScreen(
             val unsupported = stringResource(R.string.repository_overlay_required)
             BuildWizard(
                 stages = overlay.stagesFor(isOnePlusBuild),
-                repositoryId = selectedRepository.id,
+                repositoryId = state.buildRepositoryLabel.orEmpty(),
                 modifier = Modifier.fillMaxSize().padding(top = topBarHeight, bottom = childPageBottomInset),
                 canGoBack = !childPageVisible,
                 busy = state.customSourceSecretOperationInFlight || state.repositoryLoading,
@@ -879,8 +879,8 @@ fun BuildScreen(
                 review = { showConfirmDialog = true }
             ) { step ->
                 if (step == 0) {
-                    Text(selectedRepository.fullName, style = MaterialTheme.typography.titleMedium)
-                    BuildRepositorySwitch(state, vm::selectBuildRepository)
+                    Text(state.buildRepositoryLabel.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                    BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
                     BuildTargetSelector(
                         targets = overlay.workflows.keys.toList(),
                         selected = config.buildTarget,
@@ -2378,7 +2378,7 @@ internal fun BuildWizard(
     busy: Boolean,
     validate: () -> String?,
     review: () -> Unit,
-    repositoryId: Long = 0L,
+    repositoryId: String = "",
     targetSupported: Boolean = true,
     unsupportedMessage: String = "",
     content: @Composable ColumnScope.(Int) -> Unit

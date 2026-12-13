@@ -37,6 +37,7 @@ class PreferencesRepository(private val context: Context) {
         val KEY_ACCESS_TOKEN = stringPreferencesKey("github_access_token")
         val KEY_USERNAME = stringPreferencesKey("github_username")
         val KEY_AVATAR_URL = stringPreferencesKey("github_avatar_url")
+        val KEY_BUILD_BRANCH = stringPreferencesKey("build_branch")
         val KEY_FORK_REPO_NAME = stringPreferencesKey("fork_repo_name")
         val KEY_AUTO_DOWNLOAD = booleanPreferencesKey("auto_download")
         val KEY_NOTIFY_BUILD = booleanPreferencesKey("notify_build")
@@ -94,6 +95,7 @@ class PreferencesRepository(private val context: Context) {
     val accessToken: Flow<String?> = context.dataStore.data.map { it[KEY_ACCESS_TOKEN] }
     val username: Flow<String?> = context.dataStore.data.map { it[KEY_USERNAME] }
     val avatarUrl: Flow<String?> = context.dataStore.data.map { it[KEY_AVATAR_URL] }
+    val buildBranch: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_BRANCH] }
     val forkRepoName: Flow<String?> = context.dataStore.data.map { it[KEY_FORK_REPO_NAME] }
     val autoDownload: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_DOWNLOAD] ?: true }
     val notifyBuild: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIFY_BUILD] ?: true }
@@ -122,7 +124,8 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.data.map { it[KEY_BLUR_BACKGROUND_EXP_ENABLED] ?: false }.distinctUntilChanged()
     val buildConfigJson: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_CONFIG] }
     val buildPlansJson: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_PLANS] }
-    private fun queueKey(repoId: Long) = stringPreferencesKey("build_queue_repo_$repoId")
+    private fun queueKey(repoId: Long, branch: String?) =
+        stringPreferencesKey("build_queue_repo_$repoId" + (branch?.let { ":$it" } ?: ""))
     val runtimeModuleRepositoriesJson: Flow<String?> = context.dataStore.data.map {
         it[KEY_RUNTIME_MODULE_REPOSITORIES]
     }
@@ -211,25 +214,36 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveToken(token: String) = context.dataStore.edit { it[KEY_ACCESS_TOKEN] = token }
     suspend fun saveUsername(name: String) = context.dataStore.edit { it[KEY_USERNAME] = name }
     suspend fun saveAvatarUrl(url: String) = context.dataStore.edit { it[KEY_AVATAR_URL] = url }
-    suspend fun selectBuildRepository(fullName: String, repoId: Long, legacyFork: Boolean): String? {
-        val key = queueKey(repoId)
+    suspend fun selectBuildRepository(fullName: String, repoId: Long, legacyFork: Boolean,
+        branch: String? = null, defaultBranch: String? = null
+    ): String? {
+        val resolved = branch ?: defaultBranch
+        val key = queueKey(repoId, resolved)
         val data = context.dataStore.edit { prefs ->
             val previous = prefs[KEY_FORK_REPO_NAME]
-            if (legacyFork && previous?.equals(fullName.substringAfter('/'), true) == true) {
+            if (resolved != null && resolved == defaultBranch && prefs[key] == null) {
+                prefs[queueKey(repoId, null)]?.let { prefs[key] = it }
+                prefs.remove(queueKey(repoId, null))
+            }
+            if (resolved == defaultBranch && legacyFork && previous?.equals(fullName.substringAfter('/'), true) == true) {
                 prefs[KEY_BUILD_QUEUE]?.let { prefs[key] = it }
                 prefs.remove(KEY_BUILD_QUEUE)
             }
-            if (!previous.equals(fullName, true) && !(legacyFork && previous == fullName.substringAfter('/'))) {
+            val switchedRepo = !previous.equals(fullName, true) && !(legacyFork && previous == fullName.substringAfter('/'))
+            if (switchedRepo || prefs[KEY_BUILD_BRANCH] != branch) {
                 prefs.remove(KEY_GHOST_FAILED_RUNS)
                 prefs.remove(KEY_DISMISSED_GHOST_RUN_IDS)
                 prefs.remove(KEY_LAST_RUN_ID)
                 prefs.remove(KEY_REMOTE_ARTIFACTS)
                 prefs.remove(KEY_BUILD_PARAMETER_SUMMARIES)
                 prefs.remove(KEY_PENDING_AUTO_DOWNLOAD_RUN_ID)
+            }
+            if (switchedRepo) {
                 prefs.remove(KEY_FORK_ARTIFACT_SIGNING_PUBLIC_KEY)
                 prefs.remove(KEY_FORK_ARTIFACT_SIGNING_SECRET_NAME)
                 prefs.remove(KEY_FORK_ARTIFACT_SIGNING_RELEASE_TAG)
             }
+            if (branch == null) prefs.remove(KEY_BUILD_BRANCH) else prefs[KEY_BUILD_BRANCH] = branch
             prefs[KEY_FORK_REPO_NAME] = fullName
         }
         return data[key]
@@ -292,7 +306,8 @@ class PreferencesRepository(private val context: Context) {
     }
     suspend fun saveBuildConfigJson(json: String) = context.dataStore.edit { it[KEY_BUILD_CONFIG] = json }
     suspend fun saveBuildPlansJson(json: String) = context.dataStore.edit { it[KEY_BUILD_PLANS] = json }
-    suspend fun saveBuildQueueJson(repoId: Long, json: String) = context.dataStore.edit { it[queueKey(repoId)] = json }
+    suspend fun saveBuildQueueJson(repoId: Long, json: String, branch: String? = null) =
+        context.dataStore.edit { it[queueKey(repoId, branch)] = json }
     suspend fun saveRuntimeModuleRepositoriesJson(json: String) = context.dataStore.edit {
         it[KEY_RUNTIME_MODULE_REPOSITORIES] = json
     }
@@ -410,6 +425,7 @@ class PreferencesRepository(private val context: Context) {
         it.remove(KEY_USERNAME)
         it.remove(KEY_AVATAR_URL)
         it.remove(KEY_FORK_REPO_NAME)
+        it.remove(KEY_BUILD_BRANCH)
         it.remove(KEY_LAST_RUN_ID)
         it.remove(KEY_BUILD_QUEUE)
         it.asMap().keys.filter { key -> key.name.startsWith("build_queue_repo_") }.forEach { key -> it.remove(key) }
