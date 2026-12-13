@@ -4,7 +4,7 @@
 
 **AnyBase Kernel**
 
-用于构建 GKI、类 LOS 源码和 OnePlus 内核的自动化仓库与 Android 应用，支持 None 或 NyaSU Root 方案。
+用于构建 GKI、类 LOS 源码和 OnePlus 内核的自动化仓库与 Android 应用，支持 None、NyaSU、KernelSU、BakaSU 或 SukiSU Root 方案。
 
 [![Release](https://img.shields.io/github/v/release/xingguangcuican6666/ABK?label=Release&style=flat-square&logo=github&logoColor=white&color=2ea44f)](https://github.com/xingguangcuican6666/ABK/releases)
 [![ABK App](https://img.shields.io/github/actions/workflow/status/xingguangcuican6666/ABK/build-abk-app.yml?label=ABK%20App&style=flat-square&logo=android&logoColor=white)](https://github.com/xingguangcuican6666/ABK/actions/workflows/build-abk-app.yml)
@@ -40,7 +40,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 ## 支持范围
 
 - Android 12 / 13 / 14 / 15 / 16 GKI 构建流程，以及 OnePlus/Oplus 机型构建流程。
-- Root 方案支持 None 或 NyaSU；NyaSU 通过 SDK 接入并从 `main` 克隆。
+- Root 方案支持 None、NyaSU、KernelSU、BakaSU 或 SukiSU；NyaSU 通过 SDK 接入并从 `main` 克隆。
 - 可选内核功能包括 ZRAM、BBG、DDK、NTsync、网络增强、Re-Kernel、虚拟化和 OnePlus 机型选项。
 - AnyKernel3 包、kernel img 和运行时模块产物整理。
 
@@ -63,7 +63,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 App 的“构建内核”页可在 `GKI` 和 `OnePlus` 两种目标间切换。选择 `OnePlus` 后，App 会派发 [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml)，并通过 OnePlus/Oplus manifest 拉取对应 CPU 分支和机型 XML。
 ABK 不再把 `_b/_v/_u/_t` 当作用户选择规则；App、工作流摘要和矩阵任务名会直接显示机型、ColorOS/OxygenOS 系统线、Android KMI 和 CPU，上游 XML 名称只保留为仓库初始化参数。
 
-OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None 或 NyaSU。构建页可为两种方案选择外部模块仓库。None 只应用 Linux 补丁，NyaSU 还处理兼容模块的 SDK 补丁。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复。6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
+OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None、NyaSU、KernelSU、BakaSU 或 SukiSU。构建页可为各方案选择外部模块仓库。None 只应用 Linux 补丁，NyaSU 还处理兼容模块的 SDK 补丁。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复。6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
 
 需要批量构建当前支持的全部 OnePlus/Oplus 机型时，可在 GitHub Actions 手动触发 [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml)。矩阵会读取上游 manifest，按 CPU 分支和 KMI 线生成构建任务。
 如果要一次性对 GKI 与 OnePlus 构建 None 和 NyaSU 两种 Root 方案，可使用 [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml)，并通过输入项选择构建范围和常用构建自定义项。

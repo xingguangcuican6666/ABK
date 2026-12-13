@@ -96,6 +96,9 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       nyasu_modules:
         description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
@@ -139,14 +142,6 @@ on:
         default: false
 
 jobs:
-  get-manager:
-    name: 上传管理器和 SUSFS 模块
-    if: ${{ inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.ksu_variant }}
-
   build-oneplus-kernel:
     name: "${{ inputs.device_manifest }}-${{ inputs.kernel_version }}-${{ inputs.ksu_variant }}"
     uses: ./.github/workflows/oneplus-build.yml

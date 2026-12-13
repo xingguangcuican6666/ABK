@@ -472,6 +472,9 @@ object KernelSupport {
     fun normalizeKsuVariant(value: String?, buildTarget: String?): String {
         return when (value.orEmpty().trim().lowercase()) {
             KSU_VARIANT_NYASU.lowercase() -> KSU_VARIANT_NYASU
+            "official", "kernelsu" -> KSU_VARIANT_OFFICIAL
+            "bakasu" -> KSU_VARIANT_BAKASU
+            "sukisu" -> KSU_VARIANT_SUKISU
             else -> KSU_VARIANT_NONE
         }
     }

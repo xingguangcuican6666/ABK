@@ -1441,4 +1441,5 @@
     <string name="project_custom">Custom</string>
     <string name="project_custom_desc">Choose a repository and branch to load the build flow from overlay.yaml.</string>
     <string name="project_custom_title">Custom project</string>
+    <string name="build_provider_desc">Use the upstream root implementation with its original manager and ABK Release.</string>
 </resources>

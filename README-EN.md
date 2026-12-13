@@ -4,7 +4,7 @@
 
 **AnyBase Kernel**
 
-An automation repository and Android app for building GKI, LOS-like source, and OnePlus kernels with None or NyaSU root support.
+An automation repository and Android app for building GKI, LOS-like source, and OnePlus kernels with None, NyaSU, KernelSU, BakaSU or SukiSU root support.
 
 [![Release](https://img.shields.io/github/v/release/xingguangcuican6666/ABK?label=Release&style=flat-square&logo=github&logoColor=white&color=2ea44f)](https://github.com/xingguangcuican6666/ABK/releases)
 [![ABK App](https://img.shields.io/github/actions/workflow/status/xingguangcuican6666/ABK/build-abk-app.yml?label=ABK%20App&style=flat-square&logo=android&logoColor=white)](https://github.com/xingguangcuican6666/ABK/actions/workflows/build-abk-app.yml)
@@ -40,7 +40,7 @@ The repository provides GitHub Actions kernel build workflows. The Android app h
 ## Scope
 
 - Android 12 / 13 / 14 / 15 / 16 GKI build workflows, plus OnePlus/Oplus device build workflows.
-- Root solutions: None or NyaSU. NyaSU is integrated through its SDK and cloned from `main`.
+- Root solutions: None, NyaSU, KernelSU, BakaSU or SukiSU. NyaSU is integrated through its SDK and cloned from `main`.
 - Optional kernel features include ZRAM, BBG, DDK, NTsync, networking, Re-Kernel, virtualization, and OnePlus device-specific options.
 - Artifact handling for AnyKernel3 packages, kernel images, and runtime module packages.
 
@@ -64,10 +64,10 @@ You can also run the workflows manually from GitHub Actions.
 The app's Build tab can switch between `GKI` and `OnePlus` targets. Selecting `OnePlus` dispatches [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml), which syncs the selected CPU branch and device XML from the OnePlus/Oplus manifest.
 ABK no longer uses `_b/_v/_u/_t` as the user-facing selection rule; the app, workflow summaries, and matrix job names show the device, ColorOS/OxygenOS system line, Android KMI, and CPU directly, while the upstream XML name stays only as a repo-init parameter.
 
-OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`. OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The supported root solutions are None and NyaSU. The build page accepts external module repositories for either solution. None applies Linux patches only, while NyaSU also processes SDK patches from compatible modules. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix. Version 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
+OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`. OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The build page accepts external module repositories for all solutions. None applies Linux patches only, while NyaSU also processes SDK patches from compatible modules. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix. Version 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
 
 To batch-build every currently supported OnePlus/Oplus device, manually run [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml) from GitHub Actions. The matrix reads the upstream manifest and generates jobs by CPU branch and KMI line.
-To build both supported root modes (None and NyaSU) across GKI and OnePlus in one run, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose the build scope and common build customizations.
+To build the two matrix root modes (None and NyaSU) across GKI and OnePlus in one run, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose the build scope and common build customizations.
 
 ## Risk Notice
 

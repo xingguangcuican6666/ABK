@@ -1368,4 +1368,5 @@
     <string name="project_custom">Своя конфигурация</string>
     <string name="project_custom_desc">Выберите репозиторий и ветку для загрузки настроек сборки из overlay.yaml.</string>
     <string name="project_custom_title">Настройка проекта</string>
+    <string name="build_provider_desc">Использовать исходную реализацию Root со штатным менеджером и релизной версией ABK.</string>
 </resources>

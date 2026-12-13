@@ -193,7 +193,7 @@ class BuildWizardTest {
                 var config by remember {
                     mutableStateOf(KernelSupport.normalize(KernelBuildConfig(buildTarget = BUILD_TARGET_ONEPLUS)))
                 }
-                WizardRoot(config) { config = KernelSupport.normalize(it) }
+                WizardRoot(config, { config = KernelSupport.normalize(it) }, KernelSupport.onePlusKsuVariantOptions())
             }
         }
 
@@ -203,9 +203,9 @@ class BuildWizardTest {
         compose.onNodeWithTag("build-root-choice-nyasu").assertIsNotSelected()
         click(R.string.build_ksu_nyasu)
         compose.onNodeWithTag("build-root-choice-nyasu").assertIsSelected()
-        compose.onNodeWithText(KSU_VARIANT_OFFICIAL).assertDoesNotExist()
-        compose.onNodeWithText(KSU_VARIANT_SUKISU).assertDoesNotExist()
-        compose.onNodeWithText(KSU_VARIANT_BAKASU).assertDoesNotExist()
+        compose.onNodeWithTag("build-root-choice-official").assertIsNotSelected()
+        compose.onNodeWithTag("build-root-choice-sukisu").assertIsNotSelected()
+        compose.onNodeWithTag("build-root-choice-bakasu").assertIsNotSelected()
         label(R.string.build_oneplus_ksu_branch_desc).assertDoesNotExist()
         label(R.string.build_oneplus_no_root_scheme_desc).assertIsDisplayed()
     }

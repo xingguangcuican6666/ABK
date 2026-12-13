@@ -22,7 +22,7 @@ import org.junit.Test
 class BuildPlanLogicTest {
 
     @Test
-    fun decodingLegacyBuildPlansNeverRestoresRootImplementations() {
+    fun rootProvidersRoundTripInBuildPlans() {
         listOf(KSU_VARIANT_OFFICIAL, KSU_VARIANT_SUKISU, KSU_VARIANT_BAKASU).forEach { legacyVariant ->
             val payload = encodeBuildPlanPayload(
                 KernelBuildConfig(kernelsuVariant = legacyVariant),
@@ -32,7 +32,7 @@ class BuildPlanLogicTest {
 
             val decoded = decodeBuildPlanPayload(payload, KernelBuildConfig())
 
-            assertEquals(KSU_VARIANT_NONE, decoded.config.kernelsuVariant)
+            assertEquals(legacyVariant, decoded.config.kernelsuVariant)
             assertEquals(KSU_BRANCH_STABLE, decoded.config.kernelsuBranch)
             assertEquals(false, decoded.config.useKpm)
             assertEquals(true, decoded.config.cancelSusfs)
@@ -330,7 +330,7 @@ class BuildPlanLogicTest {
         assertEquals("oneplus_12_b", inputs["device_manifest"])
         assertEquals("android14", inputs["android_version"])
         assertEquals("6.1", inputs["kernel_version"])
-        assertEquals(KSU_VARIANT_NONE, inputs["ksu_variant"])
+        assertEquals(KSU_VARIANT_SUKISU, inputs["ksu_variant"])
         assertEquals("false", inputs["enable_susfs"])
         assertEquals("false", inputs["use_kpm"])
         assertEquals("true", inputs["use_lz4kd"])

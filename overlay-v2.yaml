@@ -1,7 +1,7 @@
 # ABK Overlay SDK v2 · docs/build-overlay-v2.md
 version: 2
 workspace:
-  roots: [NyaSU, None]
+  roots: [NyaSU, Official, BakaSU, SukiSU, None]
   prebuilt: true
   tag_prefix: full-feature-
 workflows:
@@ -110,6 +110,12 @@ i18n:
   step.features: {"zh": "选择内核功能", "en": "Choose features", "ru": "Функции ядра"}
   step.extras: {"zh": "检查与定制", "en": "Review and customize", "ru": "Проверка и настройка"}
   root.none: {"zh": "None（无 Root 方案）", "en": "None (no root scheme)", "ru": "None (без root)"}
+  root.official: {en: KernelSU}
+  root.bakasu: {en: BakaSU}
+  root.sukisu: {en: SukiSU}
+  value.kernelsu_variant.Official: {en: KernelSU}
+  value.ksu_variant.Official: {en: KernelSU}
+  root.provider_desc: {"zh": "使用上游 Root 实现，同时识别原版管理器和 ABK 正式版。", "en": "Use the upstream root implementation with its original manager and ABK Release.", "ru": "Использовать исходную реализацию Root со штатным менеджером и релизной версией ABK."}
   root.nyasu: {"zh": "NyaSU", "en": "NyaSU", "ru": "NyaSU"}
   root.nyasu_desc: {"zh": "使用 NyaSU SDK 注入 Root 支持。构建模块仓库可在检查和定制步骤中选择或填写。", "en": "Inject root support with the NyaSU SDK. Add build module repositories one per line in the review and customization step.", "ru": "Внедряет поддержку root с помощью SDK NyaSU. Добавьте репозитории модулей для сборки по одному в строке на шаге проверки и настройки."}
   root.none_desc: {"zh": "不注入 Root 授权方案；仍可应用构建模块仓库中的 Linux 补丁，不处理 NyaSU 补丁。", "en": "Do not inject a root authorization scheme. Selected build module repositories can still contribute matching Linux patches.", "ru": "Не внедрять схему авторизации root. Выбранные репозитории модулей для сборки могут добавлять подходящие патчи Linux."}

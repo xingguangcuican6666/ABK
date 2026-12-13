@@ -56,9 +56,12 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       kernelsu_branch:
-        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
+        description: "兼容字段，Root 实现使用仓库内指定版本"
         required: true
         type: choice
         options:
@@ -202,12 +205,3 @@ jobs:
       kpm_password: ""
       nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
-
-  get-ksu-manager:
-    if: ${{ inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU' }}
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: "Stable(标准)"
-      custom_ref: ${{ inputs.custom_ref || '' }}

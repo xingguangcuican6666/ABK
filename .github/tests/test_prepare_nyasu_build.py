@@ -491,3 +491,20 @@ def test_rootless_oplus_uses_sdk_without_external_urls(tmp_path, monkeypatch):
     text = (kernel / config).read_text()
     assert "CONFIG_TCP_CONG_BBR=y" in text and "CONFIG_IP_SET_MAX=65534" in text
     assert not (tmp_path / "unused").exists()
+
+
+@pytest.mark.parametrize("variant", ["Official", "BakaSU", "SukiSU"])
+def test_provider_catalog(variant):
+    import json
+    import re
+
+    root = SCRIPT.parents[2] / "root-providers" / prepare.PROVIDERS[variant]
+    props = (root / "module.prop").read_text()
+    assert re.search(r"^rootCommit=[0-9a-f]{40}$", props, re.M)
+    packs = prepare.discover_packs(root, "builtin", root_solution=variant)
+    assert len(packs) == 1 and packs[0].sdk_enabled
+    steps = json.loads((root / "patchpack.json").read_text())["steps"]
+    assert all(s["op"] == "replace" and s["path"].startswith("KernelSU/kernel/") for s in steps)
+    changes = "\n".join(s["new"] for s in steps)
+    assert "com.abk.kernel" in changes
+    assert "34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16" in changes

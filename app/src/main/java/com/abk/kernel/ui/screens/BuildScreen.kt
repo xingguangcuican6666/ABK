@@ -69,6 +69,7 @@ import com.abk.kernel.data.model.CustomKernelOptionMode
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
 import com.abk.kernel.data.model.KSU_VARIANT_NONE
 import com.abk.kernel.data.model.KSU_VARIANT_NYASU
+import com.abk.kernel.data.model.KSU_VARIANT_OFFICIAL
 import com.abk.kernel.data.model.KernelBuildConfig
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.SOURCE_ACCESS_GITHUB_PRIVATE
@@ -1131,7 +1132,7 @@ fun BuildScreen(
                         }
                     }
                 } else if (step == 2) {
-                    WizardRoot(config, vm::updateBuildConfig)
+                    WizardRoot(config, vm::updateBuildConfig, state.workspaceRules.roots)
                 } else if (step == 3) {
                     WizardFeatures(config, vm::updateBuildConfig)
                 } else {
@@ -3090,7 +3091,11 @@ internal fun GkiVersionFields(config: KernelBuildConfig, recommended: KernelBuil
 }
 
 @Composable
-internal fun WizardRoot(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
+internal fun WizardRoot(
+    config: KernelBuildConfig,
+    update: (KernelBuildConfig) -> Unit,
+    workspaceRoots: List<String> = emptyList()
+) {
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
     WizardPanel {
         WizardRootChoice(
@@ -3110,6 +3115,19 @@ internal fun WizardRoot(config: KernelBuildConfig, update: (KernelBuildConfig) -
             testTag = "build-root-choice-nyasu",
             onSelect = { update(config.copy(kernelsuVariant = KSU_VARIANT_NYASU)) }
         )
+        val labels = LocalOverlayStrings.current
+        workspaceRoots.map { KernelSupport.normalizeKsuVariant(it) }.distinct()
+            .filterNot { it == KSU_VARIANT_NONE || it == KSU_VARIANT_NYASU }
+            .forEach { variant ->
+                val id = variant.lowercase()
+                WizardRootChoice(
+                    title = labels["root.$id"] ?: ksuVariantDisplayName(variant),
+                    description = labels["root.provider_desc"] ?: stringResource(R.string.build_provider_desc),
+                    selected = config.kernelsuVariant == variant,
+                    testTag = "build-root-choice-$id",
+                    onSelect = { update(config.copy(kernelsuVariant = variant)) }
+                )
+            }
     }
 }
 
@@ -3312,10 +3330,10 @@ fun SwitchRow(
 
 @Composable
 private fun ksuVariantDisplayName(variant: String): String =
-    if (variant == KSU_VARIANT_NONE) {
-        stringResource(R.string.build_ksu_none)
-    } else {
-        variant
+    when (variant) {
+        KSU_VARIANT_NONE -> stringResource(R.string.build_ksu_none)
+        KSU_VARIANT_OFFICIAL -> "KernelSU"
+        else -> variant
     }
 
 @Composable

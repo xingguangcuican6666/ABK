@@ -9,15 +9,12 @@ import org.junit.Test
 class KernelSupportTest {
 
     @Test
-    fun buildKsuVariantOptionsOnlyAllowNoneAndNyaSu() {
-        assertEquals(listOf(KSU_VARIANT_NONE, KSU_VARIANT_NYASU), KernelSupport.ksuVariantOptions())
-        assertEquals(listOf(KSU_VARIANT_NONE, KSU_VARIANT_NYASU), KernelSupport.onePlusKsuVariantOptions())
+    fun rootProvidersSurviveNormalizationForAllTargets() {
+        assertEquals(listOf("None", "NyaSU", "Official", "BakaSU", "SukiSU"), KernelSupport.ksuVariantOptions())
+        assertEquals(listOf("None", "NyaSU", "Official", "BakaSU", "SukiSU"), KernelSupport.onePlusKsuVariantOptions())
         assertEquals(KSU_VARIANT_NONE, KernelBuildConfig().kernelsuVariant)
 
         val previousImplementations = listOf(
-            KSU_VARIANT_OFFICIAL,
-            KSU_VARIANT_SUKISU,
-            KSU_VARIANT_BAKASU,
             "ReSukiSU",
             "resukisu",
             "Re-SukiSU",
@@ -26,6 +23,9 @@ class KernelSupportTest {
             "unknown"
         )
         listOf(BUILD_TARGET_GKI, BUILD_TARGET_ONEPLUS, BUILD_TARGET_CUSTOM_SOURCE).forEach { target ->
+            KernelSupport.ksuVariantOptions().forEach { variant ->
+                assertEquals(variant, KernelSupport.normalizeKsuVariant(variant, target))
+            }
             previousImplementations.forEach { previous ->
                 assertEquals(
                     "$target: <$previous> must not survive the build-only-root removal",
@@ -202,7 +202,7 @@ class KernelSupportTest {
     }
 
     @Test
-    fun normalizeClearsRootBranchAndCustomRefWhenRootIsDisabled() {
+    fun normalizeUsesPinnedProviderInsteadOfCustomRef() {
         val normalized = KernelSupport.normalize(
             KernelBuildConfig(
                 kernelsuVariant = KSU_VARIANT_SUKISU,
@@ -211,7 +211,7 @@ class KernelSupportTest {
             )
         )
 
-        assertEquals(KSU_VARIANT_NONE, normalized.kernelsuVariant)
+        assertEquals(KSU_VARIANT_SUKISU, normalized.kernelsuVariant)
         assertEquals(KSU_BRANCH_STABLE, normalized.kernelsuBranch)
         assertEquals("", normalized.customRef)
     }
@@ -262,7 +262,7 @@ class KernelSupportTest {
         assertEquals(BUILD_TARGET_ONEPLUS, normalized.buildTarget)
         assertEquals("android15", normalized.androidVersion)
         assertEquals("6.6", normalized.kernelVersion)
-        assertEquals(KSU_VARIANT_NONE, normalized.kernelsuVariant)
+        assertEquals(KSU_VARIANT_SUKISU, normalized.kernelsuVariant)
         assertEquals("mt6991", normalized.onePlusCpu)
         assertEquals("oneplus_ace5_ultra_b", normalized.onePlusDeviceManifest)
         assertFalse(normalized.onePlusUseProxyOptimization)
@@ -385,7 +385,7 @@ class KernelSupportTest {
             )
         )
 
-        assertEquals(KSU_VARIANT_NONE, normalized.kernelsuVariant)
+        assertEquals(KSU_VARIANT_SUKISU, normalized.kernelsuVariant)
         assertFalse(normalized.useKpm)
         assertEquals("", normalized.kpmPassword)
         assertTrue(normalized.cancelSusfs)
