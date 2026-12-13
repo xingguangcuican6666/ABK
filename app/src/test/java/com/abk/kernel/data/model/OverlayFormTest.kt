@@ -30,13 +30,26 @@ class OverlayFormTest {
         assertTrue("compression.level" in disabled.disabled)
     }
 
+    @Test fun translationsOnlyAffectPresentation() {
+        val form = requireNotNull(BuildOverlay.parse(example).form)
+        val config = KernelBuildConfig(overlayScope = form.scope(repository),
+            overlayValues = mapOf("options.label" to "weekly"))
+        val english = form.localized(java.util.Locale.UK).evaluate(config, repository, "dev", emptyMap())
+        val chinese = form.localized(java.util.Locale.CHINA).evaluate(config, repository, "dev", emptyMap())
+        assertEquals(english.inputs, chinese.inputs)
+        assertEquals(listOf(ReviewItem("Version name", "weekly"), ReviewItem("Debug build", "Off")), english.review)
+        assertEquals(listOf(ReviewItem("版本名称", "weekly"), ReviewItem("调试构建", "关闭")), chinese.review)
+    }
+
     @Test fun officialTargetsPreserveTheirNativeInputs() {
         val overlay = BuildOverlay.parse(root.resolve("overlay-v2.yaml").readText())
         val form = requireNotNull(overlay.form)
         for (target in overlay.workflows.keys) {
             val config = KernelSupport.normalize(KernelBuildConfig(buildTarget = target))
             val base = config.toInputMap()
-            val snapshot = form.evaluate(config, repository, "dev", base)
+            val localized = form.localized(java.util.Locale.CHINA)
+            assertTrue(base.keys.all { "input.$it" in localized.strings })
+            val snapshot = localized.evaluate(config, repository, "dev", base)
             assertEquals(base, snapshot.inputs)
             assertTrue(snapshot.errors.toString(), snapshot.errors.isEmpty())
             assertEquals(if (target == BUILD_TARGET_ONEPLUS) 4 else 5, snapshot.pages.size)

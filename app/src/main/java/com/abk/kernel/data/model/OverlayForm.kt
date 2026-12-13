@@ -12,7 +12,7 @@ data class FormInput(val source: String, val separator: String?, val literal: Bo
 data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
 data class FormSnapshot(
     val pages: List<FormPage>, val values: Map<String, String>, val disabled: Set<String>,
-    val errors: Map<String, String>, val inputs: Map<String, String>
+    val errors: Map<String, String>, val inputs: Map<String, String>, val review: List<ReviewItem>
 )
 
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
@@ -37,10 +37,35 @@ private fun Map<String, Any?>.only(vararg keys: String) {
 private fun Map<String, Any?>.flag(name: String, default: Boolean = false): Boolean =
     if (name !in this) default else this[name] as? Boolean ?: error("$name: expected boolean")
 
+data class ReviewItem(val label: String, val value: String, val boolean: Boolean? = null)
+
+internal fun readableKey(key: String) = key.substringAfterLast('.').replace('_', ' ').replace('-', ' ')
+    .replaceFirstChar { it.uppercase() }
+
 data class OverlayForm(
     val revision: String, val pages: List<FormPage>, val mappings: Map<String, FormInput>,
-    val inherit: Boolean, val single: Boolean
+    val inherit: Boolean, val single: Boolean,
+    val translations: Map<String, Map<String, String>>,
+    val strings: Map<String, String> = emptyMap()
 ) {
+    fun localized(locale: java.util.Locale): OverlayForm {
+        val labels = translations.mapValues { (_, variants) ->
+            variants[locale.toLanguageTag().lowercase()] ?: variants[locale.language.lowercase()]
+                ?: variants["default"] ?: variants["en"] ?: variants.values.first()
+        }
+        fun text(value: String) = if (value.startsWith("@")) labels[value.drop(1)] ?: value else value
+        fun render(node: FormNode): FormNode = node.copy(
+            title = text(node.title), description = text(node.description),
+            options = node.options.map { it.copy(label = text(it.label)) },
+            children = node.children.map(::render)
+        )
+        return copy(strings = labels, pages = pages.map { page ->
+            val stage = page.stage
+            page.copy(stage = stage.copy(title = stage.title?.let(::text), hint = stage.hint?.let(::text),
+                next = stage.next?.let(::text), confirm = stage.confirm?.let(::text)), nodes = page.nodes.map(::render))
+        })
+    }
+
     fun scope(repository: String) = "$repository@$revision"
 
     fun evaluate(config: KernelBuildConfig, repository: String, branch: String,
@@ -74,7 +99,7 @@ data class OverlayForm(
                     else -> raw
                 }
                 values[node.id] = value
-                if (active && node.required && value.isBlank()) errors.putIfAbsent(page, "${node.title} · 必填")
+                if (active && node.required && value.isBlank()) errors.putIfAbsent(page, "${node.title} · ${strings["error.required"] ?: "必填"}")
                 if (node.type in setOf("number_input", "slider") && value.isNotEmpty() &&
                     value.toIntOrNull()?.let { it in node.min..node.max } != true)
                     errors.putIfAbsent(page, "${node.title} · ${node.min}–${node.max}")
@@ -94,13 +119,48 @@ data class OverlayForm(
         }
         if (inputs.size > 25 || inputs.values.sumOf { it.toByteArray().size } > 65535)
             errors[shown.first().stage.id] = "Workflow inputs exceed 25 fields or 65535 bytes"
-        return FormSnapshot(shown, values, disabled, errors, inputs)
+        val controls = mutableMapOf<String, FormNode>()
+        fun collect(node: FormNode) {
+            if (node.id.isNotEmpty()) controls[node.id] = node
+            node.children.forEach(::collect)
+        }
+        shown.forEach { it.nodes.forEach(::collect) }
+        val review = inputs.mapNotNull { (key, raw) ->
+            if (raw.isBlank()) return@mapNotNull null
+            val rule = mappings[key]?.takeUnless { it.literal }
+            val control = rule?.let { controls[it.source] }
+            val label = strings["input.$key"] ?: control?.title?.takeIf { it.isNotBlank() } ?: readableKey(key)
+            val display = when {
+                key == "kpm_password" -> "••••••"
+                raw.startsWith("{") && strings.keys.any { it.startsWith("input.$key.") } ->
+                    runCatching {
+                        com.google.gson.JsonParser.parseString(raw).asJsonObject.entrySet().mapNotNull { (part, entry) ->
+                            val text = entry.asString
+                            if (text.isBlank()) null else (strings["input.$key.$part"] ?: readableKey(part)) + " · " + text
+                        }.joinToString("\n")
+                    }.getOrNull()
+                control?.type == "multi_select" -> {
+                    val selected = values[control.id].orEmpty().split(',')
+                    control.options.filter { it.value in selected }.joinToString(" · ") { it.label }
+                }
+                else -> strings["value.$key.$raw"] ?: control?.options?.find { it.value == raw }?.label
+            }
+            if (display == "") return@mapNotNull null
+            val boolean = if (display == null && (control == null || control.type in setOf("switch","checkbox")))
+                raw.toBooleanStrictOrNull() else null
+            ReviewItem(label, display ?: raw, boolean)
+        }
+        return FormSnapshot(shown, values, disabled, errors, inputs, review)
     }
 
     companion object {
         fun parse(root: Map<*, *>, source: String): BuildOverlay {
             val doc = root.obj("overlay")
-            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch")
+            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n")
+            val translations = doc["i18n"]?.obj("i18n").orEmpty().mapValues { (key, entry) ->
+                entry.obj(key).mapKeys { it.key.lowercase() }.mapValues { it.value.scalar() }
+                    .also { require(it.isNotEmpty()) { "Missing translation: $key" } }
+            }
             val dispatch = doc["dispatch"]?.obj("dispatch").orEmpty()
             dispatch.only("workflow", "ref", "inputs", "inherit")
             require(dispatch["ref"] == null || dispatch["ref"] == "\$repository.branch")
@@ -141,7 +201,7 @@ data class OverlayForm(
                     val type = c["type"].scalar()
                     require(type in fields || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
                     val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
-                    val title = c["title"]?.scalar() ?: id.substringAfter('.')
+                    val title = c["title"]?.scalar() ?: readableKey(id)
                     val visible = expression(c["visible_if"], page)
                     val enabled = expression(c["enabled_if"], page)
                     require(enabled == null || type in fields)
@@ -222,7 +282,7 @@ data class OverlayForm(
                 FormInput(name, join, literal)
             }
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null))
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations))
         }
     }
 }

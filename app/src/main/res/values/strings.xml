@@ -393,7 +393,6 @@
     <string name="build_step_done">完成</string>
     <string name="build_step_waiting">等待</string>
     <string name="build_section_kernel_desc">选择与当前系统匹配的 Android、KMI 和安全补丁日期；不确定时使用设备推荐。</string>
-    <string name="build_section_ksu_desc">选择 None 或 NyaSU。选择 NyaSU 后可填写 SDK 模块仓库地址。</string>
     <string name="build_section_features_desc">按需开启模块能力，越少改动越利于排查问题。</string>
     <string name="build_section_kernel_options_desc">逐条覆盖 defconfig。支持 y / m / 关闭 / 忽略 / 原始值，最终优先级高于页面内置开关。</string>
     <string name="build_section_zram_desc">为内存压缩算法加入额外内核支持。</string>

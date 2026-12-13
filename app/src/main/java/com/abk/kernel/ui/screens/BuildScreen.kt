@@ -130,7 +130,8 @@ fun BuildScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val rawConfig = state.buildConfig
-    val definition = state.buildOverlay?.form
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val definition = remember(state.buildOverlay, locale) { state.buildOverlay?.form?.localized(locale) }
     val repository = state.buildRepositoryLabel.orEmpty()
     val onlyTarget = state.buildOverlay?.workflows?.keys?.singleOrNull()
     val config = remember(rawConfig, definition, onlyTarget) {
@@ -340,23 +341,13 @@ fun BuildScreen(
             icon = { Icon(Icons.Default.Build, null) },
             title = { Text(stringResource(R.string.build_confirm_submit)) },
             text = {
-                val enabledLabel = stringResource(R.string.build_feature_enabled)
-                val disabledLabel = stringResource(R.string.build_feature_disabled)
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${state.buildRepositoryLabel} · ${state.buildOverlay?.workflow(config.buildTarget)}")
-                    Text(stringResource(R.string.build_config_overview), fontWeight = FontWeight.SemiBold)
-                    if (form != null && definition?.inherit == false) {
-                        InputReview(form.inputs)
-                    } else {
+                    InputReview(form?.review ?: config.toInputMap().filterValues { it.isNotBlank() }.map { (key, value) ->
+                        com.abk.kernel.data.model.ReviewItem(com.abk.kernel.data.model.readableKey(key),
+                            if (key == "kpm_password") "••••••" else value, value.toBooleanStrictOrNull())
+                    })
                     if (isCustomSourceBuild) {
-                        Text(stringResource(R.string.build_source_manifest_notice))
-                        Text(stringResource(R.string.build_source_repo_line, config.sourceUrl))
-                        Text(stringResource(R.string.build_source_ref_line, config.sourceRef))
-                        Text(stringResource(R.string.build_source_patch_line, config.osPatchLevel))
-                        config.sourceDeviceLabel.takeIf { it.isNotBlank() }?.let {
-                            Text(stringResource(R.string.build_source_device_line, it))
-                        }
-                        Text(stringResource(R.string.build_source_defconfig_line, config.sourceDefconfigs.joinToString(" -> ")))
                         if (config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE) {
                             HorizontalDivider(Modifier.padding(vertical = 6.dp))
                             Text(stringResource(R.string.build_source_private_credential_title), fontWeight = FontWeight.SemiBold)
@@ -404,78 +395,6 @@ fun BuildScreen(
                                 }
                             }
                         }
-                    } else if (isOnePlusBuild) {
-                        Text(stringResource(R.string.build_target_line, buildTargetLabel(config.buildTarget)))
-                        Text(stringResource(R.string.build_oneplus_device_line, KernelSupport.onePlusDeviceLabel(config.onePlusDeviceManifest)))
-                        Text(stringResource(R.string.build_oneplus_kernel_line, config.androidVersion, config.kernelVersion))
-                        Text("KSU: ${ksuVariantDisplayName(config.kernelsuVariant)}")
-                        Text(
-                            stringResource(
-                                R.string.build_oneplus_feature_line,
-                                if (!config.cancelSusfs) enabledLabel else disabledLabel,
-                                if (config.onePlusUseLz4kd) enabledLabel else disabledLabel,
-                                if (config.useKpm) enabledLabel else disabledLabel
-                            )
-                        )
-                        Text(
-                            stringResource(
-                                R.string.build_oneplus_network_line,
-                                if (config.onePlusUseBbr) enabledLabel else disabledLabel,
-                                if (config.onePlusUseProxyOptimization) enabledLabel else disabledLabel,
-                                if (config.onePlusUseUnicodeBypass) enabledLabel else disabledLabel
-                            )
-                        )
-                        Text(
-                            stringResource(
-                                R.string.build_protection_line,
-                                if (config.useBbg) enabledLabel else disabledLabel,
-                                disabledLabel
-                            )
-                        )
-                    } else {
-                        Text(stringResource(R.string.build_kernel_line, config.androidVersion, config.kernelVersion, config.subLevel))
-                        Text("KSU: ${ksuVariantDisplayName(config.kernelsuVariant)}")
-                        Text(stringResource(R.string.build_patch_level_line, config.osPatchLevel))
-                        Text(
-                            stringResource(
-                                R.string.build_feature_line,
-                                if (!config.cancelSusfs) enabledLabel else disabledLabel,
-                                if (config.useZram) enabledLabel else disabledLabel,
-                                if (config.useKpm) enabledLabel else disabledLabel
-                            )
-                        )
-                        Text(
-                            stringResource(
-                                R.string.build_protection_line,
-                                if (config.useBbg) enabledLabel else disabledLabel,
-                                if (config.useDdk) enabledLabel else disabledLabel
-                            )
-                        )
-                        Text(
-                            stringResource(
-                                R.string.build_sync_network_line,
-                                if (config.useNtsync) enabledLabel else disabledLabel,
-                                if (config.useNetworking) enabledLabel else disabledLabel
-                            )
-                        )
-                        Text(stringResource(R.string.build_virtualization_line, virtualizationSupportLabel(config.virtualizationSupport)))
-                        Text(
-                            stringResource(
-                                R.string.build_external_modules_line,
-                                stringResource(R.string.build_external_modules_count, config.nyasuModules.size)
-                            )
-                        )
-                        Text(
-                            stringResource(
-                                R.string.build_kernel_options_line,
-                                stringResource(
-                                    R.string.build_kernel_options_count,
-                                    config.customKernelOptions.size
-                                )
-                            )
-                        )
-                    }
-                    if (form != null && definition?.mappings?.isNotEmpty() == true) InputReview(form.inputs)
                     }
                     if (activeBuild || activeQueueCount > 0) {
                         Text(
@@ -1238,11 +1157,12 @@ fun BuildScreen(
                         when (type) {
                             "target_picker" -> nativePage(0)
                             "kernel_picker", "source_picker" -> nativePage(1)
-                            "root_picker" -> nativePage(2)
-                            "features" -> nativePage(3)
+                            "root_picker", "features" -> CompositionLocalProvider(LocalOverlayStrings provides definition.strings) {
+                                nativePage(if (type == "root_picker") 2 else 3)
+                            }
                             "module_picker" -> BuildModuleRepositoryEditor(vm, state)
                             "stamp" -> WizardStamp(config, vm::updateBuildConfig)
-                            "summary" -> WizardSummary(config)
+                            "summary" -> InputReview(form.review)
                             "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                                 buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
                         }
@@ -3167,14 +3087,9 @@ internal fun GkiVersionFields(config: KernelBuildConfig, recommended: KernelBuil
 internal fun WizardRoot(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
     WizardPanel {
-        Text(
-            stringResource(R.string.build_section_ksu_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         WizardRootChoice(
-            title = stringResource(R.string.build_ksu_none),
-            description = stringResource(
+            title = LocalOverlayStrings.current["root.none"] ?: stringResource(R.string.build_ksu_none),
+            description = LocalOverlayStrings.current[if (isOnePlusBuild) "root.oneplus_none" else "root.none_desc"] ?: stringResource(
                 if (isOnePlusBuild) R.string.build_oneplus_no_root_scheme_desc
                 else R.string.build_no_root_scheme_desc
             ),
@@ -3183,8 +3098,8 @@ internal fun WizardRoot(config: KernelBuildConfig, update: (KernelBuildConfig) -
             onSelect = { update(config.copy(kernelsuVariant = KSU_VARIANT_NONE)) }
         )
         WizardRootChoice(
-            title = stringResource(R.string.build_ksu_nyasu),
-            description = stringResource(R.string.build_nyasu_root_scheme_desc),
+            title = LocalOverlayStrings.current["root.nyasu"] ?: stringResource(R.string.build_ksu_nyasu),
+            description = LocalOverlayStrings.current["root.nyasu_desc"] ?: stringResource(R.string.build_nyasu_root_scheme_desc),
             selected = config.kernelsuVariant == KSU_VARIANT_NYASU,
             testTag = "build-root-choice-nyasu",
             onSelect = { update(config.copy(kernelsuVariant = KSU_VARIANT_NYASU)) }
@@ -3258,7 +3173,7 @@ internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfi
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg) {
+            SwitchRow(LocalOverlayStrings.current["input.use_bbg"] ?: stringResource(R.string.build_enable_bbg), config.useBbg) {
                 update(config.copy(useBbg = it))
             }
             SwitchRow(stringResource(R.string.build_oneplus_bbr), config.onePlusUseBbr) {
@@ -3289,24 +3204,24 @@ internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfi
                         "zram" -> ZramModuleOptions(config, update)
                         "bbg" -> {
                             val supported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
-                            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg, enabled = supported) {
+                            SwitchRow(LocalOverlayStrings.current["input.use_bbg"] ?: stringResource(R.string.build_enable_bbg), config.useBbg, enabled = supported) {
                                 update(config.copy(useBbg = it))
                             }
                         }
-                        "ntsync" -> SwitchRow(stringResource(R.string.build_enable_ntsync), config.useNtsync) {
+                        "ntsync" -> SwitchRow(LocalOverlayStrings.current["input.use_ntsync"] ?: stringResource(R.string.build_enable_ntsync), config.useNtsync) {
                             update(config.copy(useNtsync = it))
                         }
-                        "networking" -> SwitchRow(stringResource(R.string.build_enable_networking), config.useNetworking) {
+                        "networking" -> SwitchRow(LocalOverlayStrings.current["input.use_networking"] ?: stringResource(R.string.build_enable_networking), config.useNetworking) {
                             update(config.copy(useNetworking = it))
                         }
-                        "rekernel" -> SwitchRow(stringResource(R.string.build_enable_rekernel), config.useRekernel) {
+                        "rekernel" -> SwitchRow(LocalOverlayStrings.current["input.use_rekernel"] ?: stringResource(R.string.build_enable_rekernel), config.useRekernel) {
                             update(config.copy(useRekernel = it))
                         }
                         "virtualization" -> {
                             val options = KernelSupport.virtualizationSupportOptions(config.kernelVersion)
-                            val labels = options.map { virtualizationSupportLabel(it) }
+                            val labels = options.map { LocalOverlayStrings.current["value.virtualization_support.$it"] ?: virtualizationSupportLabel(it) }
                             DropdownField(
-                                label = "Droidspaces · " + stringResource(R.string.build_virtualization_support),
+                                label = LocalOverlayStrings.current["input.virtualization_support"] ?: "Droidspaces · " + stringResource(R.string.build_virtualization_support),
                                 value = config.virtualizationSupport,
                                 options = options,
                                 optionLabel = { labels.getOrNull(options.indexOf(it)) ?: it }
@@ -3323,7 +3238,7 @@ internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfi
 
 @Composable
 private fun ZramModuleOptions(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
-    SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
+    SwitchRow(LocalOverlayStrings.current["input.use_zram"] ?: stringResource(R.string.build_enable_zram), config.useZram) {
         update(config.copy(useZram = it))
     }
     if (!config.useZram) return
@@ -3461,6 +3376,7 @@ fun DropdownField(
     }
 }
 
+private val LocalOverlayStrings = compositionLocalOf<Map<String, String>> { emptyMap() }
 private val LocalWizardStage = compositionLocalOf<BuildStage?> { null }
 
 @Composable

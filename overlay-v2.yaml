@@ -11,19 +11,23 @@ templates:
 
 steps:
   - id: target
+    title: "@step.target"
     icon: build
     components:
       - type: target_picker
   - id: version
+    title: "@step.version"
     icon: memory
     validate: source
     components:
       - type: kernel_picker
   - id: root
+    title: "@step.root"
     icon: shield
     components:
       - type: root_picker
   - id: features
+    title: "@step.features"
     icon: tune
     modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
     components:
@@ -31,10 +35,10 @@ steps:
       - template: extensions
         visible_if: build.target == oneplus
   - id: extras
+    title: "@step.extras"
     icon: extension
     oneplus: false
     components:
-      - type: summary
       - type: kernel_options
       - template: extensions
       - type: stamp
@@ -45,3 +49,66 @@ dispatch:
   inherit: true
   inputs:
     nyasu_modules: $inputs.nyasu_modules
+
+i18n:
+  input.android_version: {"zh": "Android 版本", "en": "Android version", "ru": "Версия Android"}
+  input.kernel_version: {"zh": "内核版本", "en": "Kernel version", "ru": "Версия ядра"}
+  input.sub_level: {"zh": "内核补丁版本", "en": "Kernel patch version", "ru": "Версия патча ядра"}
+  input.os_patch_level: {"zh": "安全补丁级别", "en": "Security patch level", "ru": "Уровень исправлений"}
+  input.revision: {"zh": "修订版", "en": "Revision", "ru": "Ревизия"}
+  input.kernelsu_variant: {"zh": "Root 方案", "en": "Root solution", "ru": "Решение для Root"}
+  input.ksu_variant: {"zh": "Root 方案", "en": "Root solution", "ru": "Решение для Root"}
+  input.kernelsu_branch: {"zh": "Root 分支", "en": "Root branch", "ru": "Ветка Root"}
+  input.version: {"zh": "版本标识", "en": "Version label", "ru": "Метка версии"}
+  input.build_time: {"zh": "构建时间", "en": "Build time", "ru": "Время сборки"}
+  input.use_zram: {"zh": "ZRAM 增强", "en": "Enhanced ZRAM", "ru": "Улучшенный ZRAM"}
+  input.use_bbg: {"zh": "BBG 防格", "en": "BBG protection", "ru": "Защита BBG"}
+  input.use_ddk: {"zh": "DDK", "en": "DDK", "ru": "DDK"}
+  input.use_ntsync: {"zh": "NTSync", "en": "NTSync", "ru": "NTSync"}
+  input.use_networking: {"zh": "网络增强", "en": "Network enhancements", "ru": "Улучшения сети"}
+  input.use_kpm: {"zh": "KPM", "en": "KPM", "ru": "KPM"}
+  input.use_rekernel: {"zh": "Re-Kernel", "en": "Re-Kernel", "ru": "Re-Kernel"}
+  input.cancel_susfs: {"zh": "SUSFS", "en": "SUSFS", "ru": "SUSFS"}
+  input.supp_op: {"zh": "一加 8E 支持", "en": "OnePlus 8E support", "ru": "Поддержка OnePlus 8E"}
+  input.zram_full_algo: {"zh": "全部 ZRAM 算法", "en": "All ZRAM algorithms", "ru": "Все алгоритмы ZRAM"}
+  input.zram_extra_algos: {"zh": "额外 ZRAM 算法", "en": "Extra ZRAM algorithms", "ru": "Дополнительные алгоритмы ZRAM"}
+  input.kpm_password: {"zh": "KPM 密码", "en": "KPM password", "ru": "Пароль KPM"}
+  input.virtualization_support: {"zh": "虚拟化支持", "en": "Virtualization", "ru": "Виртуализация"}
+  input.custom_kernel_options: {"zh": "内核选项", "en": "Kernel options", "ru": "Параметры ядра"}
+  input.custom_ref: {"zh": "自定义引用", "en": "Custom reference", "ru": "Пользовательская ссылка"}
+  input.nyasu_modules: {"zh": "构建模块仓库", "en": "Module repositories", "ru": "Репозитории модулей"}
+  input.source_repo: {"zh": "源码仓库", "en": "Source repository", "ru": "Репозиторий исходников"}
+  input.source_ref: {"zh": "源码分支或版本", "en": "Source revision", "ru": "Ревизия исходников"}
+  input.source_private: {"zh": "私有源码", "en": "Private source", "ru": "Закрытые исходники"}
+  input.defconfigs: {"zh": "内核配置文件", "en": "Kernel configurations", "ru": "Конфигурации ядра"}
+  input.device_label: {"zh": "设备名称", "en": "Device name", "ru": "Имя устройства"}
+  input.version_overrides: {"zh": "版本覆盖", "en": "Version overrides", "ru": "Замены версий"}
+  input.cpu: {"zh": "处理器", "en": "Processor", "ru": "Процессор"}
+  input.device_manifest: {"zh": "设备清单", "en": "Device manifest", "ru": "Манифест устройства"}
+  input.enable_susfs: {"zh": "SUSFS", "en": "SUSFS", "ru": "SUSFS"}
+  input.use_lz4kd: {"zh": "LZ4KD", "en": "LZ4KD", "ru": "LZ4KD"}
+  input.use_bbr: {"zh": "BBR", "en": "BBR", "ru": "BBR"}
+  input.use_proxy_optimization: {"zh": "代理优化", "en": "Proxy optimization", "ru": "Оптимизация прокси"}
+  input.use_unicode_bypass: {"zh": "Unicode 兼容", "en": "Unicode compatibility", "ru": "Совместимость с Unicode"}
+  value.cancel_susfs.true: {"zh": "禁用", "en": "Disabled", "ru": "Отключено"}
+  value.cancel_susfs.false: {"zh": "启用", "en": "Enabled", "ru": "Включено"}
+  value.virtualization_support.off: {"zh": "禁用", "en": "Disabled", "ru": "Отключено"}
+  value.virtualization_support.on: {"zh": "启用", "en": "Enabled", "ru": "Включено"}
+  value.kernelsu_variant.None: {"zh": "无 Root", "en": "No root", "ru": "Без Root"}
+  value.ksu_variant.None: {"zh": "无 Root", "en": "No root", "ru": "Без Root"}
+  value.virtualization_support.678: {"zh": "槽位 6/7/8", "en": "Slots 6/7/8", "ru": "Слоты 6/7/8"}
+  value.virtualization_support.123: {"zh": "槽位 1/2/3", "en": "Slots 1/2/3", "ru": "Слоты 1/2/3"}
+  value.virtualization_support.345: {"zh": "槽位 3/4/5", "en": "Slots 3/4/5", "ru": "Слоты 3/4/5"}
+  step.target: {"zh": "选择构建目标", "en": "Choose a target", "ru": "Цель сборки"}
+  step.version: {"zh": "配置内核版本", "en": "Configure the kernel", "ru": "Версия ядра"}
+  step.root: {"zh": "选择 Root 方案", "en": "Choose a root method", "ru": "Способ root-доступа"}
+  step.features: {"zh": "选择内核功能", "en": "Choose features", "ru": "Функции ядра"}
+  step.extras: {"zh": "检查与定制", "en": "Review and customize", "ru": "Проверка и настройка"}
+  root.none: {"zh": "None（无 Root 方案）", "en": "None (no root scheme)", "ru": "None (без root)"}
+  root.nyasu: {"zh": "NyaSU", "en": "NyaSU", "ru": "NyaSU"}
+  root.nyasu_desc: {"zh": "使用 NyaSU SDK 注入 Root 支持。构建模块仓库可在检查和定制步骤中选择或填写。", "en": "Inject root support with the NyaSU SDK. Add build module repositories one per line in the review and customization step.", "ru": "Внедряет поддержку root с помощью SDK NyaSU. Добавьте репозитории модулей для сборки по одному в строке на шаге проверки и настройки."}
+  root.none_desc: {"zh": "不注入 Root 授权方案；仍可应用构建模块仓库中的 Linux 补丁，不处理 NyaSU 补丁。", "en": "Do not inject a root authorization scheme. Selected build module repositories can still contribute matching Linux patches.", "ru": "Не внедрять схему авторизации root. Выбранные репозитории модулей для сборки могут добавлять подходящие патчи Linux."}
+  root.oneplus_none: {"zh": "构建无 Root 的 OnePlus 内核；仍可应用构建模块仓库中的 Linux 补丁，不处理 NyaSU 补丁。", "en": "Build a OnePlus kernel without a root scheme. Selected build module repositories can still contribute matching Linux patches.", "ru": "Сборка ядра OnePlus без root-схемы. Выбранные репозитории модулей для сборки могут добавлять подходящие патчи Linux."}
+  input.version_overrides.os_patch_level: {zh: 安全补丁级别, en: Security patch level, ru: Уровень исправлений}
+  input.version_overrides.kernel_version_override: {zh: 内核版本, en: Kernel version, ru: Версия ядра}
+  error.required: {zh: 必填, en: Required, ru: Обязательное поле}

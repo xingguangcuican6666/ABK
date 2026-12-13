@@ -9,6 +9,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abk.kernel.data.model.FormNode
+import com.abk.kernel.data.model.ReviewItem
+import com.abk.kernel.R
+import androidx.compose.ui.res.stringResource
 import com.abk.kernel.data.model.FormSnapshot
 import kotlin.math.roundToInt
 
@@ -80,7 +83,7 @@ internal fun OverlayControls(
                         }
                     }
                 }
-                "review" -> InputReview(form.inputs)
+                "review" -> InputReview(form.review)
                 else -> native(node.type)
             }
             if (node.description.isNotBlank()) Text(node.description,
@@ -90,11 +93,31 @@ internal fun OverlayControls(
 }
 
 @Composable
-internal fun InputReview(inputs: Map<String, String>) {
-    inputs.forEach { (name, value) ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(if (name == "kpm_password" && value.isNotEmpty()) "••••••" else value.ifEmpty { "—" }, style = MaterialTheme.typography.bodyMedium)
+internal fun InputReview(items: List<ReviewItem>) {
+    val enabled = stringResource(R.string.build_feature_enabled)
+    val disabled = stringResource(R.string.build_feature_disabled)
+    items.forEach { item ->
+        val value = when (item.boolean) {
+            true -> enabled
+            false -> disabled
+            null -> item.value
+        }
+        val stacked = value.length > 24 || '\n' in value || item.label.length > 22
+        val labelStyle = MaterialTheme.typography.bodyMedium
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        if (stacked) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(item.label, style = labelStyle, color = muted)
+                Text(value, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(item.label, Modifier.weight(1f), style = labelStyle, color = muted)
+                Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    color = if (item.boolean == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
 }

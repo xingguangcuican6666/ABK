@@ -10,6 +10,10 @@
 ```yaml
 version: 2
 workflow: build-demo.yml
+i18n:
+  release.name: {zh: 版本名称, en: Version name, ru: Название версии}
+  input.debug_build: {zh: 调试构建, en: Debug build, ru: Отладочная сборка}
+  value.debug_build.false: {zh: 关闭, en: "Off", ru: Выключено}
 templates:
   flag:
     type: switch
@@ -24,7 +28,7 @@ steps:
         children:
           - type: text_input
             id: label
-            title: 版本名称
+            title: "@release.name"
             required: true
           - template: flag
             id: advanced
@@ -89,7 +93,18 @@ dispatch:
 | target_picker | 内置目标、仓库操作与构建计划 |
 | kernel_picker、source_picker | 根据当前目标显示版本、源码或机型配置 |
 | root_picker、features | 原生 Root 选择和功能模块，步骤级 modules 控制六项模块顺序 |
-| kernel_options、module_picker、stamp、summary | 内核参数、外部模块、版本信息、原生摘要 |
+| kernel_options、module_picker、stamp、summary | 内核参数、外部模块、版本信息、自动生成的摘要 |
+
+## 多语言与确认页
+
+在顶层 `i18n` 中为每条文案声明语言表。App 按当前语言标签（如 `zh-TW`）、语言（`zh`）、`default`、`en`、第一条翻译的顺序查找。步骤的 title、hint、next、confirm，控件的 title、description 和选项的 label 都可以写成带引号的 `"@翻译键"`。普通字符串保持原样。模板可复用相同的翻译键。YAML 中的 on、off、yes、no 等文本请加引号。
+
+确认页和 `review`、`summary` 使用同一份摘要。确认页自动生成，无需额外添加 review 步骤。翻译只影响展示，工作流继续接收原始值。
+
+- `input.工作流字段名` 指定摘要名称。未声明时复用绑定的控件标题，最后才将字段名转换成可读文本。
+- `value.工作流字段名.原始值` 指定值的显示文本。可以用它翻译枚举或反向布尔值。普通布尔开关使用 App 的启用和禁用文案，单选和多选复用选项标签。
+- `input.工作流字段名.子键` 让扁平 JSON 对象按子项显示。空值省略，KPM 密码遮挡。
+- 原生 Root 卡片使用 `root.none`、`root.none_desc`、`root.oneplus_none`、`root.nyasu`、`root.nyasu_desc`。六个模块复用对应的 input 文案，虚拟化选项复用 value 文案。必填错误可声明 `error.required`。
 
 ## 绑定与边界
 

@@ -369,7 +369,6 @@
     <string name="build_source_patch_month_placeholder">2025-09 or lts</string>
     <string name="build_source_patch_month_invalid">Patch month must be YYYY-MM or lts</string>
     <string name="build_section_kernel_desc">Match the Android version, KMI, and security patch date to the current system; use the device recommendation when unsure.</string>
-    <string name="build_section_ksu_desc">Choose None or NyaSU. Add SDK module repositories when using NyaSU.</string>
     <string name="build_section_features_desc">Enable only the module capabilities you need to keep debugging simpler.</string>
     <string name="build_section_zram_desc">Add extra kernel support for memory compression algorithms.</string>
     <string name="build_section_kpm_desc">Optional security parameter for KPM.</string>

@@ -369,7 +369,6 @@
     <string name="build_source_patch_month_placeholder">2025-09 или lts</string>
     <string name="build_source_patch_month_invalid">Месяц патча должен быть в формате YYYY-MM или lts</string>
     <string name="build_section_kernel_desc">Выберите Android, KMI и дату патча безопасности для текущей системы; если не уверены, используйте рекомендацию устройства.</string>
-    <string name="build_section_ksu_desc">Выберите None или NyaSU. Для NyaSU можно указать репозитории модулей SDK.</string>
     <string name="build_section_features_desc">Включайте только нужные возможности — чем меньше изменений, тем проще отлаживать.</string>
     <string name="build_section_zram_desc">Добавьте в ядро дополнительные алгоритмы сжатия памяти.</string>
     <string name="build_section_kpm_desc">Необязательный параметр безопасности для KPM.</string>
