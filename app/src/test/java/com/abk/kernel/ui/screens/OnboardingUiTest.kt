@@ -144,6 +144,22 @@ class OnboardingUiTest {
         compose.runOnIdle { assertEquals(1, calls) }
     }
 
+    @Test fun firstProjectOnlyShowsFieldsAfterCustomSelection() {
+        compose.setContent {
+            AbkTheme(themeMode = "dark", dynamicColorEnabled = false) {
+                WorkspaceSetupScreen(MainUiState(), false, {}, { _, _, _ -> }, { _, _ -> },
+                    { com.abk.kernel.data.repository.Result.Success(emptyList()) }, {}, {})
+            }
+        }
+        label(R.string.project_first).assertIsDisplayed()
+        label(R.string.project_quick).assertIsDisplayed()
+        label(R.string.repository_input).assertDoesNotExist()
+        label(R.string.project_custom).performScrollTo().performClick()
+        label(R.string.repository_input).performScrollTo().assertIsDisplayed()
+        label(R.string.back).performScrollTo().performClick()
+        label(R.string.repository_input).assertDoesNotExist()
+    }
+
     @Test fun workspaceSetupOffersSavedWorkspaceAndOptionalFork() {
         var result = ""
         compose.setContent {
@@ -161,7 +177,7 @@ class OnboardingUiTest {
         snapshot("workspace")
         compose.onNode(hasText("Daily") and hasClickAction()).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("example/kernel@dev", result) }
-        label(R.string.fork_action).performScrollTo().performClick()
+        label(R.string.project_quick).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("fork", result) }
         label(R.string.oobe_skip_for_now).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("skip", result) }

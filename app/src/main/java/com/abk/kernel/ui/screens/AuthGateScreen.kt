@@ -496,7 +496,9 @@ internal fun WorkspaceSetupScreen(
     val ready = !busy && !skipping
     val saved = state.workspaces
     val current = state.forkRepo?.takeIf { state.buildOverlay != null && saved.none { w -> w.label == state.buildRepositoryLabel } }
-    var editing by rememberSaveable(login) { mutableStateOf(saved.isEmpty() && current == null) }
+    val firstProject = saved.isEmpty() && current == null
+    var editing by rememberSaveable(login) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = editing && ready) { editing = false }
     var repo by rememberSaveable(login) { mutableStateOf(state.attemptedRepository.orEmpty()) }
     var branch by rememberSaveable(login) { mutableStateOf(state.attemptedBranch.orEmpty()) }
     var name by rememberSaveable(login) { mutableStateOf("") }
@@ -514,8 +516,14 @@ internal fun WorkspaceSetupScreen(
 
     AuthShell(step = 3) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.oobe_workspace_title), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.oobe_workspace_desc), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val title = when {
+                editing -> R.string.project_custom_title
+                firstProject -> R.string.project_first
+                else -> R.string.oobe_workspace_title
+            }
+            Text(stringResource(title), style = MaterialTheme.typography.headlineMedium)
+            if (!editing && !firstProject) Text(stringResource(R.string.oobe_workspace_desc),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             login?.let { Text("@$it", color = MaterialTheme.colorScheme.primary) }
         }
         if (busy) {
@@ -524,17 +532,6 @@ internal fun WorkspaceSetupScreen(
                 Text(stringResource(R.string.oobe_workspace_loading))
             }
         } else {
-            current?.let { repoInfo ->
-                val workspace = com.abk.kernel.data.model.BuildWorkspace("", repoInfo.fullName, state.buildBranch.orEmpty())
-                WorkspaceRow(workspace, true, onSelect = {
-                    if (ready) onSave(workspace.repository, workspace.branch, "")
-                })
-            }
-            saved.forEach { workspace ->
-                WorkspaceRow(workspace, state.buildRepositoryLabel == workspace.label, onSelect = {
-                    if (ready) onSelect(workspace.repository, workspace.branch)
-                })
-            }
             if (editing) {
                 AbkPanel {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -546,21 +543,53 @@ internal fun WorkspaceSetupScreen(
                         }
                     }
                 }
-            } else {
-                AppButton(onClick = { editing = true }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, null)
-                    Text(stringResource(R.string.oobe_workspace_new))
+                AppTextButton(onClick = { editing = false; onClearError() }, enabled = ready) {
+                    Text(stringResource(R.string.back))
                 }
+            } else {
+                current?.let { repoInfo ->
+                    val workspace = com.abk.kernel.data.model.BuildWorkspace("", repoInfo.fullName, state.buildBranch.orEmpty())
+                    WorkspaceRow(workspace, true, onSelect = {
+                        if (ready) onSave(workspace.repository, workspace.branch, "")
+                    })
+                }
+                saved.forEach { workspace ->
+                    WorkspaceRow(workspace, state.buildRepositoryLabel == workspace.label, onSelect = {
+                        if (ready) onSelect(workspace.repository, workspace.branch)
+                    })
+                }
+                ProjectChoice(R.string.project_quick, R.string.project_quick_desc, Icons.Default.RocketLaunch,
+                    primary = true, enabled = ready, onClick = onFork)
+                ProjectChoice(R.string.project_custom, R.string.project_custom_desc, Icons.Default.Tune,
+                    primary = false, enabled = ready, onClick = { onClearError(); editing = true })
             }
             state.error?.let { ErrorCard(it, onClearError) }
-            AppTextButton(onClick = onFork, enabled = ready) {
-                Icon(Icons.Default.ForkRight, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.fork_action))
-            }
         }
         AppTextButton(onClick = onSkip, enabled = ready) {
             Text(stringResource(R.string.oobe_skip_for_now))
+        }
+    }
+}
+
+@Composable
+private fun ProjectChoice(
+    title: Int, description: Int, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    primary: Boolean, enabled: Boolean, onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (primary) colors.primaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (primary) colors.onPrimaryContainer else colors.onSurface) {
+        Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(description), style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current.copy(alpha = 0.82f))
+            }
+            Icon(Icons.Default.ChevronRight, null)
         }
     }
 }

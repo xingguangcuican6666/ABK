@@ -1572,4 +1572,10 @@
     <string name="workspace_modified">当前 Fork 含有官方分支之外的提交</string>
     <string name="workspace_unverified">无法核验当前分支与官方仓库的差异</string>
     <string name="workspace_code_warning">恶意工作流可能泄露密钥，或在内核中植入恶意代码。请先审查源码和工作流，确认可信后再构建。</string>
+    <string name="project_first">创建第一个项目</string>
+    <string name="project_quick">快速开始</string>
+    <string name="project_quick_desc">使用已有的 ABK Fork。如果没有，将在你的 GitHub 账号下创建一个。</string>
+    <string name="project_custom">自定义</string>
+    <string name="project_custom_desc">选择自己的仓库和分支，使用 overlay.yaml 定义的构建流程。</string>
+    <string name="project_custom_title">自定义项目</string>
 </resources>

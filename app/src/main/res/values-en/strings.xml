@@ -1435,4 +1435,10 @@
     <string name="workspace_modified">This fork has commits outside the upstream branch</string>
     <string name="workspace_unverified">Could not verify this branch against upstream</string>
     <string name="workspace_code_warning">Malicious workflows can expose secrets or inject harmful code into the kernel. Review the source and workflows before building.</string>
+    <string name="project_first">Create your first project</string>
+    <string name="project_quick">Quick start</string>
+    <string name="project_quick_desc">Use your existing ABK fork or create one in your GitHub account if needed.</string>
+    <string name="project_custom">Custom</string>
+    <string name="project_custom_desc">Choose a repository and branch to load the build flow from overlay.yaml.</string>
+    <string name="project_custom_title">Custom project</string>
 </resources>

@@ -1362,4 +1362,10 @@
     <string name="workspace_modified">В форке есть изменения вне официальной ветки</string>
     <string name="workspace_unverified">Не удалось сравнить ветку с оригиналом</string>
     <string name="workspace_code_warning">Вредоносные сценарии могут раскрыть ключи или внедрить код в ядро. Перед сборкой проверьте исходники и сценарии.</string>
+    <string name="project_first">Создайте первый проект</string>
+    <string name="project_quick">Быстрый старт</string>
+    <string name="project_quick_desc">Используйте свой форк ABK. Если его нет, он будет создан в вашем аккаунте GitHub.</string>
+    <string name="project_custom">Своя конфигурация</string>
+    <string name="project_custom_desc">Выберите репозиторий и ветку для загрузки настроек сборки из overlay.yaml.</string>
+    <string name="project_custom_title">Настройка проекта</string>
 </resources>

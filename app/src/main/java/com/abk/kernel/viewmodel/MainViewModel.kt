@@ -1452,7 +1452,14 @@ class MainViewModel @JvmOverloads constructor(
         if (_uiState.value.repositoryLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null, repositoryLoading = true) }
-            val result = github.forkRepo(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)
+            val existing = github.getUserFork(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, owner)
+            if (readStateUserLogin() != owner) return@launch
+            val result: Result<GitHubRepo> = when (existing) {
+                is Result.Success -> existing.data?.let { Result.Success(it) }
+                    ?: github.forkRepo(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)
+                is Result.Error -> existing
+                Result.Loading -> Result.Loading
+            }
             if (readStateUserLogin() != owner) return@launch
             _uiState.update { it.copy(isLoading = false, repositoryLoading = false) }
             when (result) {
