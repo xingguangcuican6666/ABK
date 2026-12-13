@@ -54,6 +54,7 @@ class GitHubRepositoryNetworkTest {
         server.takeRequest()
         assertTrue(repo.belongsTo(com.abk.kernel.data.model.GitHubUser("oldlogin", 10, null, "", "")))
         server.enqueue(MockResponse().setBody(java.io.File("../overlay.yaml").readText()))
+        server.enqueue(MockResponse().setBody(java.io.File("../overlay-v2.yaml").readText()))
         assertTrue(repository.buildOverlay(repo) is Result.Success)
         assertEquals("/repos/NewLogin/Renamed/contents/overlay.yaml?ref=dev", server.takeRequest().path)
     }
@@ -83,8 +84,10 @@ class GitHubRepositoryNetworkTest {
         val repo = com.abk.kernel.data.model.GitHubRepo(1, "project", "me/project", false, false, "", "main")
         server.enqueue(MockResponse().setBody("""{"name":"$branch"}"""))
         server.enqueue(MockResponse().setBody(java.io.File("../overlay.yaml").readText()))
+        server.enqueue(MockResponse().setBody(java.io.File("../overlay-v2.yaml").readText()))
         assertTrue(repository.buildOverlay(repo, branch) is Result.Success)
         assertEquals("/repos/me/project/branches/codex%2Fabk-ui-build-flow", server.takeRequest().path)
+        assertEquals(branch, server.takeRequest().requestUrl?.queryParameter("ref"))
         assertEquals(branch, server.takeRequest().requestUrl?.queryParameter("ref"))
         server.enqueue(MockResponse().setResponseCode(204))
         assertTrue(repository.dispatchWorkflow("me", "project", 17, emptyMap(), branch) is Result.Success)

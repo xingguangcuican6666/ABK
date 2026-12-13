@@ -312,9 +312,21 @@ open class GitHubRepository(
             val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
-                val yaml = it.string()
+                val entry = it.string()
+                val extended = entry.lineSequence().firstOrNull()?.trim() == "# abk-overlay-v2: overlay-v2.yaml"
+                val yaml = if (extended) {
+                    val next = apiService.getFileRaw(owner, repo.name, "overlay-v2.yaml", branch)
+                    val file = next.body() ?: return@withContext Result.Error(
+                        "$path → overlay-v2.yaml · HTTP ${next.code()}", next.code())
+                    file.use { content ->
+                        require(!content.source().request(65537L)) { "overlay-v2.yaml > 64 KiB" }
+                        content.string()
+                    }
+                } else entry
                 try {
-                    Result.Success(BuildOverlay.parse(yaml))
+                    val parsed = BuildOverlay.parse(yaml)
+                    require(!extended || parsed.form != null) { "overlay-v2.yaml requires version 2" }
+                    Result.Success(parsed)
                 } catch (e: LinkageError) {
                     // Initializer failures and subsequent NoClassDefFoundError bypass catch (Exception).
                     Result.Error("$path · ${e.javaClass.simpleName}: ${(e.cause ?: e).message.orEmpty().take(240)}")

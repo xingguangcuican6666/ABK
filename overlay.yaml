@@ -1,3 +1,4 @@
+# abk-overlay-v2: overlay-v2.yaml
 # Developer guide and input reference: docs/build-overlay.md
 # Place this file at the root of each selectable build branch.
 # The app reads it and dispatches workflows on the same branch.

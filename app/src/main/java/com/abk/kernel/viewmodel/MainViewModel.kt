@@ -2018,8 +2018,22 @@ class MainViewModel @JvmOverloads constructor(
             _uiState.update { it.copy(error = text(R.string.repository_read_only)) }
             return
         }
-        val normalized = KernelSupport.normalize(config)
-        if (state.repositoryLoading || state.buildOverlay?.workflows?.containsKey(normalized.buildTarget) != true) {
+        val form = state.buildOverlay?.form
+        val repo = state.buildRepositoryLabel.orEmpty()
+        val onlyTarget = state.buildOverlay?.workflows?.keys?.singleOrNull()
+        val selected = if (form != null && onlyTarget != null) config.copy(buildTarget = onlyTarget) else config
+        val scope = form?.scope(repo)
+        val normalized = KernelSupport.normalize(selected).copy(
+            overlayScope = scope,
+            overlayValues = selected.overlayValues.takeIf { scope != null && scope == selected.overlayScope }
+        )
+        val invalid = form?.evaluate(normalized, repo, state.buildBranch.orEmpty(), normalized.toInputMap())
+            ?.errors?.values?.firstOrNull()
+        if (invalid != null) {
+            _uiState.update { it.copy(error = invalid) }
+            return
+        }
+        if (state.repositoryLoading || state.buildOverlay?.workflow(normalized.buildTarget) == null) {
             _uiState.update { it.copy(error = it.repositoryError ?: text(R.string.repository_overlay_required)) }
             return
         }
@@ -2224,7 +2238,18 @@ class MainViewModel @JvmOverloads constructor(
                     markBuildQueueItemFailed(next.id, reason)
                     return@launch
                 }
-                val workflowFile = overlay.workflows[next.config.buildTarget]
+                if (next.config.overlayScope != overlay.form?.scope(snapshot.buildRepositoryLabel.orEmpty())) {
+                    markBuildQueueItemFailed(next.id, text(R.string.repository_overlay_changed))
+                    return@launch
+                }
+                val baseInputs = next.config.toInputMap()
+                val form = overlay.form?.evaluate(next.config, snapshot.buildRepositoryLabel.orEmpty(), ref, baseInputs)
+                val invalid = form?.errors?.values?.firstOrNull()
+                if (invalid != null) {
+                    markBuildQueueItemFailed(next.id, invalid)
+                    return@launch
+                }
+                val workflowFile = overlay.workflow(next.config.buildTarget)
                 if (workflowFile == null) {
                     markBuildQueueItemFailed(next.id, text(R.string.repository_overlay_required))
                     return@launch
@@ -2257,7 +2282,7 @@ class MainViewModel @JvmOverloads constructor(
                     is Result.Success -> prior.data.firstOrNull()?.id
                     else -> null
                 }
-                when (val r = github.dispatchWorkflow(username, repoName, wfId, next.config.toInputMap(), ref)) {
+                when (val r = github.dispatchWorkflow(username, repoName, wfId, form?.inputs ?: baseInputs, ref)) {
                     is Result.Success -> {
                         _uiState.update {
                             it.copy(

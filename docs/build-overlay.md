@@ -1,3 +1,5 @@
+新版自定义控件与流程见 [Overlay SDK v2](build-overlay-v2.md)。本页保留 v1 接入说明。
+
 # ABK Overlay v1 开发者指南
 
 `overlay.yaml` 是 Android App 与构建仓库之间的配置协议。仓库维护者可以用它决定用户能选哪些构建目标、向导按什么顺序显示、何时要求确认，以及最后触发哪个 GitHub Actions 工作流。
@@ -255,7 +257,7 @@ v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客�
 如需显式配置该字段，请先升级 App，旧版会拒绝未知字段。
 `extras.sections` 中的 `modules` 仍用于管理外部模块仓库。
 
-```yaml
+```yml
   - id: features
     modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
 ```

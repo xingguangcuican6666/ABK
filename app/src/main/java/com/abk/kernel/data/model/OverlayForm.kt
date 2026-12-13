@@ -1,0 +1,228 @@
+package com.abk.kernel.data.model
+
+import java.security.MessageDigest
+
+data class FormOption(val label: String, val value: String, val visible: String?)
+data class FormNode(
+    val type: String, val id: String, val title: String, val description: String,
+    val initial: String, val options: List<FormOption>, val children: List<FormNode>,
+    val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int
+)
+data class FormInput(val source: String, val separator: String?, val literal: Boolean)
+data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
+data class FormSnapshot(
+    val pages: List<FormPage>, val values: Map<String, String>, val disabled: Set<String>,
+    val errors: Map<String, String>, val inputs: Map<String, String>
+)
+
+private val identifier = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
+private val condition = Regex("""\$?([\w.-]+)\s*(==|!=)\s*(.+)""")
+private val fields = setOf("switch", "checkbox", "text_input", "number_input", "slider", "select", "multi_select", "radio_card")
+private val native = setOf("target_picker", "kernel_picker", "source_picker", "root_picker", "features",
+    "kernel_options", "module_picker", "stamp", "summary", "review")
+private val builtins = setOf("build.target", "kernel.android_version", "kernel.kernel_version", "kernel.sub_level",
+    "kernel.os_patch_level", "root.variant", "repository.branch")
+
+private fun Any?.obj(at: String): Map<String, Any?> {
+    require(this is Map<*, *> && keys.all { it is String }) { "$at: expected mapping" }
+    return entries.associate { it.key as String to it.value }
+}
+private fun Any?.scalar(): String {
+    require(this is String || this is Number || this is Boolean) { "Expected scalar" }
+    return toString()
+}
+private fun Map<String, Any?>.only(vararg keys: String) {
+    require(this.keys.all { it in keys }) { "Unknown fields: ${this.keys - keys.toSet()}" }
+}
+private fun Map<String, Any?>.flag(name: String, default: Boolean = false): Boolean =
+    if (name !in this) default else this[name] as? Boolean ?: error("$name: expected boolean")
+
+data class OverlayForm(
+    val revision: String, val pages: List<FormPage>, val mappings: Map<String, FormInput>,
+    val inherit: Boolean, val single: Boolean
+) {
+    fun scope(repository: String) = "$repository@$revision"
+
+    fun evaluate(config: KernelBuildConfig, repository: String, branch: String,
+                 base: Map<String, String>): FormSnapshot {
+        val saved = config.overlayValues.takeIf { config.overlayScope == scope(repository) }.orEmpty()
+        val values = linkedMapOf("build.target" to config.buildTarget, "root.variant" to config.kernelsuVariant,
+            "kernel.android_version" to config.androidVersion, "kernel.kernel_version" to config.kernelVersion,
+            "kernel.sub_level" to config.subLevel, "kernel.os_patch_level" to config.osPatchLevel,
+            "repository.branch" to branch)
+        base.forEach { (k, v) -> if (k != "kpm_password") values["inputs.$k"] = v }
+        val errors = linkedMapOf<String, String>()
+        val disabled = mutableSetOf<String>()
+        fun matches(expr: String?): Boolean {
+            if (expr == null) return true
+            val (key, op, literal) = condition.matchEntire(expr)!!.destructured
+            val value = values[key] ?: return false
+            return (value == literal.trim().removeSurrounding("'").removeSurrounding("\"")) == (op == "==")
+        }
+        fun resolve(nodes: List<FormNode>, page: String): List<FormNode> = nodes.mapNotNull { node ->
+            if (!matches(node.visible)) return@mapNotNull null
+            val options = node.options.filter { matches(it.visible) }
+            if (node.type in fields) {
+                val active = matches(node.enabled)
+                if (!active) disabled.add(node.id)
+                val raw = if (active) saved[node.id] ?: node.initial else node.initial
+                val choices = options.map { it.value }
+                val value = when (node.type) {
+                    "multi_select" -> choices.filter { it in raw.split(',') }.joinToString(",")
+                    "select", "radio_card" -> raw.takeIf { it in choices } ?: node.initial.takeIf { it in choices }.orEmpty()
+                    "switch", "checkbox" -> (raw == "true").toString()
+                    else -> raw
+                }
+                values[node.id] = value
+                if (active && node.required && value.isBlank()) errors.putIfAbsent(page, "${node.title} · 必填")
+                if (node.type in setOf("number_input", "slider") && value.isNotEmpty() &&
+                    value.toIntOrNull()?.let { it in node.min..node.max } != true)
+                    errors.putIfAbsent(page, "${node.title} · ${node.min}–${node.max}")
+            }
+            node.copy(options = options, children = resolve(node.children, page))
+        }
+        val shown = pages.mapNotNull { page ->
+            if (!matches(page.visible) || (!page.stage.onePlus && config.buildTarget == BUILD_TARGET_ONEPLUS)) null
+            else page.copy(nodes = resolve(page.nodes, page.stage.id))
+        }
+        val inputs = linkedMapOf<String, String>()
+        if (inherit) inputs.putAll(base)
+        mappings.forEach { (key, mapping) ->
+            val value = if (mapping.literal) mapping.source else values[mapping.source]
+            if (value == null) inputs.remove(key)
+            else inputs[key] = mapping.separator?.let { value.split(',').joinToString(it) } ?: value
+        }
+        if (inputs.size > 25 || inputs.values.sumOf { it.toByteArray().size } > 65535)
+            errors[shown.first().stage.id] = "Workflow inputs exceed 25 fields or 65535 bytes"
+        return FormSnapshot(shown, values, disabled, errors, inputs)
+    }
+
+    companion object {
+        fun parse(root: Map<*, *>, source: String): BuildOverlay {
+            val doc = root.obj("overlay")
+            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch")
+            val dispatch = doc["dispatch"]?.obj("dispatch").orEmpty()
+            dispatch.only("workflow", "ref", "inputs", "inherit")
+            require(dispatch["ref"] == null || dispatch["ref"] == "\$repository.branch")
+            val file = doc["workflow"] ?: dispatch["workflow"]
+            require(listOfNotNull(doc["workflow"], dispatch["workflow"], doc["workflows"]).size == 1)
+            val workflows = (if (file != null) mapOf(BUILD_TARGET_GKI to file)
+                else doc["workflows"].obj("workflows")).mapValues { (target, name) ->
+                require(target in setOf(BUILD_TARGET_GKI, BUILD_TARGET_CUSTOM_SOURCE, BUILD_TARGET_ONEPLUS))
+                require(name is String && Regex("""[A-Za-z0-9_][A-Za-z0-9_.-]*\.ya?ml""").matches(name))
+                name
+            }
+            require(workflows.isNotEmpty())
+            val templates = doc["templates"]?.obj("templates").orEmpty()
+            val ids = mutableSetOf<String>()
+            val types = mutableMapOf<String, String>()
+            var count = 0
+            fun ref(key: String, page: String): String {
+                val qualified = if ('.' in key) key else "$page.$key"
+                require(qualified in builtins || qualified in types ||
+                    (qualified.startsWith("inputs.") && qualified != "inputs.kpm_password" &&
+                        identifier.matches(qualified.substringAfter('.')))) { "Unknown or forward reference: $key" }
+                return qualified
+            }
+            fun expression(raw: Any?, page: String): String? {
+                if (raw == null) return null
+                val (key, op, value) = condition.matchEntire(raw.scalar())?.destructured
+                    ?: error("Expected field == value or field != value")
+                return "${ref(key, page)} $op $value"
+            }
+            fun nodes(raw: Any?, page: String, depth: Int): List<FormNode> {
+                require(depth <= 6 && raw is List<*> && raw.isNotEmpty()) { "$page.components" }
+                return raw.map { item ->
+                    require(++count <= 160)
+                    val row = item.obj(page)
+                    val c = row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
+                    c.only("type","template","id","title","description","default","options","children",
+                        "visible_if","enabled_if","required","min","max")
+                    val type = c["type"].scalar()
+                    require(type in fields || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
+                    val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
+                    val title = c["title"]?.scalar() ?: id.substringAfter('.')
+                    val visible = expression(c["visible_if"], page)
+                    val enabled = expression(c["enabled_if"], page)
+                    require(enabled == null || type in fields)
+                    val options = (c["options"] as? List<*>).orEmpty().map { entry ->
+                        if (entry is Map<*, *>) {
+                            val o = entry.obj("option")
+                            o.only("label","value","visible_if")
+                            FormOption(o["label"].scalar(), o["value"].scalar(), expression(o["visible_if"], page))
+                        } else FormOption(entry.scalar(), entry.scalar(), null)
+                    }
+                    val choices = options.map { it.value }
+                    require(choices.distinct() == choices && choices.all { it.isNotBlank() && ',' !in it })
+                    require((type in setOf("select","radio_card","multi_select")) == options.isNotEmpty()) { "$id.options" }
+                    val min = c["min"]?.scalar()?.toInt() ?: 0
+                    val max = c["max"]?.scalar()?.toInt() ?: 100
+                    require(min < max && (type != "slider" || max.toLong() - min <= 10000))
+                    val initial = when (val v = c["default"]) {
+                        null -> when (type) {
+                            "switch","checkbox" -> "false"
+                            "slider" -> min.toString()
+                            else -> ""
+                        }
+                        is List<*> -> v.joinToString(",") { it.scalar() }
+                        else -> v.scalar()
+                    }
+                    if (type in setOf("switch","checkbox")) require(initial in setOf("true","false"))
+                    if (type == "slider") require(initial.toInt() in min..max && min >= -1000000 && max <= 1000000)
+                    if (type == "number_input" && initial.isNotEmpty()) require(initial.toInt() in min..max)
+                    if (choices.isNotEmpty() && initial.isNotBlank())
+                        require(if (type == "multi_select") initial.split(',').all { it in choices } else initial in choices)
+                    if (id.isNotEmpty()) require(id !in builtins && types.put(id, type) == null) { "Duplicate or reserved: $id" }
+                    val children = if (type in setOf("card","expandable")) nodes(c["children"], page, depth + 1)
+                        else emptyList()
+                    FormNode(type,id,title,c["description"]?.scalar().orEmpty(),initial,options,children,
+                        visible,enabled,c.flag("required"),min,max)
+                }
+            }
+            val steps = doc["steps"]
+            require(steps is List<*> && steps.size in 1..32)
+            val pages = steps.mapIndexed { i, item ->
+                val row = item.obj("step")
+                row.only("id","title","icon","hint","next","confirm","visible_if","components","type","spacing","oneplus","validate","layout","modules")
+                val id = row["id"].scalar()
+                require(id != "inputs" && identifier.matches(id) && ids.add(id)) { "Invalid or duplicate step: $id" }
+                val visible = expression(row["visible_if"], id)
+                val onePlus = row.flag("oneplus", true)
+                require(i != 0 || (visible == null && onePlus)) { "First step must always be visible" }
+                val gap = row["spacing"]?.scalar()?.toInt() ?: 12
+                require(gap in 0..48 && row["validate"] in listOf(null,"none","source"))
+                require(row["layout"] in listOf(null,"flat","cards"))
+                val modules = (row["modules"] as? List<*>)?.map { it.scalar() } ?: BuildStage.defaultModules
+                require(modules.distinct() == modules && modules.all { it in BuildStage.defaultModules })
+                val icon = row["icon"]?.scalar()
+                require(icon in listOf(null, "memory", "shield", "tune", "build", "check", "settings", "extension"))
+                val stage = BuildStage(id, row["title"]?.scalar() ?: id.takeUnless { it in BuildStage.ids },
+                    row["hint"]?.scalar(), row["next"]?.scalar(), gap, row["validate"] == "source",
+                    onePlus, flat = row["layout"] == "flat", confirm = row["confirm"]?.scalar(), modules = modules, icon = icon)
+                require(("components" in row) != ("type" in row)) { "$id: expected components or type" }
+                val components = row["components"] ?: listOf(mapOf("type" to row["type"]))
+                FormPage(stage, visible, nodes(components, id, 1))
+            }
+            if (workflows.size > 1) {
+                require(pages.first().nodes.any { it.type == "target_picker" && it.visible == null }) {
+                    "Multiple workflows require a target_picker on the first page"
+                }
+            }
+            val inputs = dispatch["inputs"]?.obj("inputs").orEmpty().mapValues { (key, spec) ->
+                require(identifier.matches(key))
+                val rule = if (spec is Map<*, *>) spec.obj(key) else emptyMap()
+                rule.only("from","transform","separator")
+                val value = if (spec is Map<*, *>) rule["from"].scalar() else spec.scalar()
+                require(rule["transform"] in listOf(null,"join"))
+                val join = if (rule["transform"] == "join") rule["separator"]?.scalar() ?: "," else null
+                val literal = !value.startsWith('$')
+                val name = if (literal) value else ref(value.drop(1), "")
+                require(join == null || types[name] == "multi_select")
+                require(spec !is Map<*, *> || !literal) { "$key.from must reference a field" }
+                FormInput(name, join, literal)
+            }
+            val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null))
+        }
+    }
+}

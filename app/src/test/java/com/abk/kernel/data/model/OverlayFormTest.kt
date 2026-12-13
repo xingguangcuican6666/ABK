@@ -1,0 +1,59 @@
+package com.abk.kernel.data.model
+
+import com.abk.kernel.viewmodel.toInputMap
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class OverlayFormTest {
+    private val root = listOf(File(".."), File(".")).first { it.resolve("overlay.yaml").isFile }
+    private val example = root.resolve("docs/build-overlay-v2.md").readText().replace("\r\n", "\n")
+        .substringAfter("```yaml\n").substringBefore("\n```")
+    private val repository = "owner/project@dev"
+
+    @Test fun guideFormHidesStepsAndMapsVisibleInputs() {
+        val form = requireNotNull(BuildOverlay.parse(example).form)
+        fun resolve(vararg fields: Pair<String, String>): FormSnapshot {
+            val config = KernelBuildConfig(overlayScope = form.scope(repository), overlayValues = mapOf(*fields))
+            return form.evaluate(config, repository, "dev", mapOf("ignored" to "value"))
+        }
+        assertTrue("options" in resolve().errors)
+        val hidden = resolve("options.label" to "weekly", "compression.level" to "9")
+        assertEquals(listOf("options", "check"), hidden.pages.map { it.stage.id })
+        assertEquals(mapOf("version" to "weekly", "debug_build" to "false"), hidden.inputs)
+        val visible = resolve("options.label" to "weekly", "options.advanced" to "true",
+            "compression.algorithms" to "zstd,debug,lz4")
+        assertTrue(visible.errors.isEmpty())
+        assertEquals("lz4|zstd", visible.inputs["algorithms"])
+        val disabled = resolve("options.advanced" to "true", "options.debug" to "true", "compression.level" to "9")
+        assertEquals("3", disabled.inputs["level"])
+        assertTrue("compression.level" in disabled.disabled)
+    }
+
+    @Test fun officialTargetsPreserveTheirNativeInputs() {
+        val overlay = BuildOverlay.parse(root.resolve("overlay-v2.yaml").readText())
+        val form = requireNotNull(overlay.form)
+        for (target in overlay.workflows.keys) {
+            val config = KernelSupport.normalize(KernelBuildConfig(buildTarget = target))
+            val base = config.toInputMap()
+            val snapshot = form.evaluate(config, repository, "dev", base)
+            assertEquals(base, snapshot.inputs)
+            assertTrue(snapshot.errors.toString(), snapshot.errors.isEmpty())
+            assertEquals(if (target == BUILD_TARGET_ONEPLUS) 4 else 5, snapshot.pages.size)
+        }
+    }
+
+    @Test fun staleValuesAndInvalidSchemasAreRejected() {
+        val form = requireNotNull(BuildOverlay.parse(example).form)
+        val saved = KernelBuildConfig(overlayScope = form.scope(repository), overlayValues = mapOf("options.label" to "old"))
+        assertTrue("options" in form.evaluate(saved, "owner/project@other", "other", emptyMap()).errors)
+        listOf(
+            example.replace("type: slider", "type: exec"),
+            example.replace("id: advanced", "id: label"),
+            example.replace("options.advanced ==", "missing.flag =="),
+            example.replace("build-demo.yml", "../demo.yml"),
+            example.replace("transform: join", "transform: eval"),
+            example.replace("\$repository.branch", "other")
+        ).forEach { assertTrue(runCatching { BuildOverlay.parse(it) }.isFailure) }
+    }
+}

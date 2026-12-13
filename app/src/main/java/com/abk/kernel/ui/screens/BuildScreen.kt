@@ -1,5 +1,6 @@
 package com.abk.kernel.ui.screens
 
+import com.abk.kernel.viewmodel.toInputMap
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -129,15 +130,23 @@ fun BuildScreen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val rawConfig = state.buildConfig
-    val config = remember(rawConfig) { KernelSupport.normalize(rawConfig) }
+    val definition = state.buildOverlay?.form
+    val repository = state.buildRepositoryLabel.orEmpty()
+    val onlyTarget = state.buildOverlay?.workflows?.keys?.singleOrNull()
+    val config = remember(rawConfig, definition, onlyTarget) {
+        KernelSupport.normalize(if (definition != null && onlyTarget != null) rawConfig.copy(buildTarget = onlyTarget) else rawConfig)
+    }
+    val form = remember(definition, config, repository) {
+        definition?.evaluate(config, repository, state.buildBranch.orEmpty(), config.toInputMap())
+    }
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
     val isCustomSourceBuild = config.buildTarget == BUILD_TARGET_CUSTOM_SOURCE
     val recommended = state.recommendedBuildConfig
     val motionScheme = MaterialTheme.motionScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val suggestedPlanName = remember(config) { vm.suggestedBuildPlanName(config) }
-    var showConfirmDialog by remember { mutableStateOf(false) }
-    var showDeviceTokenRiskDialog by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember(repository, definition?.revision) { mutableStateOf(false) }
+    var showDeviceTokenRiskDialog by remember(repository, definition?.revision) { mutableStateOf(false) }
     var customSourcePat by remember(state.forkRepo?.id) { mutableStateOf("") }
     var useDeviceFlowSourceToken by remember(state.forkRepo?.id) { mutableStateOf(false) }
     var sourceCredentialAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -333,9 +342,12 @@ fun BuildScreen(
             text = {
                 val enabledLabel = stringResource(R.string.build_feature_enabled)
                 val disabledLabel = stringResource(R.string.build_feature_disabled)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${state.buildRepositoryLabel} · ${state.buildOverlay?.workflows?.get(config.buildTarget)}")
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${state.buildRepositoryLabel} · ${state.buildOverlay?.workflow(config.buildTarget)}")
                     Text(stringResource(R.string.build_config_overview), fontWeight = FontWeight.SemiBold)
+                    if (form != null && definition?.inherit == false) {
+                        InputReview(form.inputs)
+                    } else {
                     if (isCustomSourceBuild) {
                         Text(stringResource(R.string.build_source_manifest_notice))
                         Text(stringResource(R.string.build_source_repo_line, config.sourceUrl))
@@ -462,6 +474,8 @@ fun BuildScreen(
                                 )
                             )
                         )
+                    }
+                    if (form != null && definition?.mappings?.isNotEmpty() == true) InputReview(form.inputs)
                     }
                     if (activeBuild || activeQueueCount > 0) {
                         Text(
@@ -872,13 +886,14 @@ fun BuildScreen(
         ) { topBarHeight ->
             val unsupported = stringResource(R.string.repository_overlay_required)
             BuildWizard(
-                stages = overlay.stagesFor(isOnePlusBuild),
-                repositoryId = state.buildRepositoryLabel.orEmpty(),
+                stages = form?.pages?.map { it.stage } ?: overlay.stagesFor(isOnePlusBuild),
+                fieldErrors = form?.errors.orEmpty(),
+                repositoryId = definition?.scope(repository) ?: repository,
                 modifier = Modifier.fillMaxSize().padding(top = topBarHeight, bottom = childPageBottomInset),
                 canGoBack = !childPageVisible,
                 busy = state.customSourceSecretOperationInFlight || state.repositoryLoading,
                 validate = { KernelSupport.validateCustomSource(config) },
-                targetSupported = config.buildTarget in overlay.workflows,
+                targetSupported = overlay.workflow(config.buildTarget) != null,
                 unsupportedMessage = unsupported,
                 review = {
                     val error = when {
@@ -890,10 +905,14 @@ fun BuildScreen(
                     if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                     else showConfirmDialog = true
                 }
-            ) { step ->
-                if (step == 0) {
-                    Text(state.buildRepositoryLabel.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            ) { index ->
+                val stage = LocalWizardStage.current
+                if (stage?.id == (form?.pages?.first()?.stage?.id ?: "target")) {
+                    Text(repository, style = MaterialTheme.typography.titleMedium)
                     BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
+                }
+                val nativePage: @Composable (Int) -> Unit = { step ->
+                if (step == 0) {
                     BuildTargetSelector(
                         targets = overlay.workflows.keys.toList(),
                         selected = config.buildTarget,
@@ -1203,6 +1222,29 @@ fun BuildScreen(
                                 "modules" -> BuildModuleRepositoryEditor(vm, state)
                                 "stamp" -> WizardStamp(config, vm::updateBuildConfig)
                             }
+                        }
+                    }
+                }
+                }
+                if (form == null || definition == null) {
+                    nativePage(index)
+                } else {
+                    val page = form.pages.first { it.stage.id == stage?.id }
+                    OverlayControls(page.nodes, form, { id, value ->
+                        val scope = definition.scope(repository)
+                        val fields = config.overlayValues.takeIf { config.overlayScope == scope }.orEmpty()
+                        vm.updateBuildConfig(config.copy(overlayScope = scope, overlayValues = fields + (id to value)))
+                    }) { type ->
+                        when (type) {
+                            "target_picker" -> nativePage(0)
+                            "kernel_picker", "source_picker" -> nativePage(1)
+                            "root_picker" -> nativePage(2)
+                            "features" -> nativePage(3)
+                            "module_picker" -> BuildModuleRepositoryEditor(vm, state)
+                            "stamp" -> WizardStamp(config, vm::updateBuildConfig)
+                            "summary" -> WizardSummary(config)
+                            "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
+                                buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
                         }
                     }
                 }
@@ -2394,13 +2436,14 @@ internal fun BuildWizard(
     repositoryId: String = "",
     targetSupported: Boolean = true,
     unsupportedMessage: String = "",
+    fieldErrors: Map<String, String> = emptyMap(),
     content: @Composable ColumnScope.(Int) -> Unit
 ) {
     val titles = listOf(R.string.wizard_target, R.string.wizard_version, R.string.wizard_root,
         R.string.wizard_features,
         R.string.wizard_extras)
-    var position by rememberSaveable(repositoryId, stages) { mutableIntStateOf(0) }
-    val step = if (targetSupported) position.coerceAtMost(stages.lastIndex) else 0
+    var position by rememberSaveable(repositoryId) { mutableIntStateOf(0) }
+    val step = if (targetSupported) position.coerceIn(0, stages.lastIndex) else 0
     val stage = stages[step]
     val last = step == stages.lastIndex
     val context = LocalContext.current
@@ -2438,6 +2481,19 @@ internal fun BuildWizard(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+            stage.icon?.let { name ->
+                val image = when (name) {
+                    "memory" -> Icons.Default.Memory
+                    "shield" -> Icons.Default.Shield
+                    "tune" -> Icons.Default.Tune
+                    "check" -> Icons.Default.Check
+                    "settings" -> Icons.Default.Settings
+                    "extension" -> Icons.Default.Extension
+                    else -> Icons.Default.Build
+                }
+                Icon(image, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+            }
             Text(stage.title ?: stringResource(titles[stage.index]), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold)
             Text("${step + 1} / ${stages.size}", style = MaterialTheme.typography.labelMedium,
@@ -2463,10 +2519,16 @@ internal fun BuildWizard(
             }
             AppButton(onClick = {
                 val error = if (stage.validateSource || last) validate() else null
+                val invalid = if (last) stages.firstOrNull { it.id in fieldErrors }
+                    else stage.takeIf { it.id in fieldErrors }
                 when {
                     !targetSupported -> Toast.makeText(context, unsupportedMessage, Toast.LENGTH_LONG).show()
+                    invalid != null -> {
+                        move(stages.indexOf(invalid))
+                        Toast.makeText(context, fieldErrors.getValue(invalid.id), Toast.LENGTH_LONG).show()
+                    }
                     error != null -> {
-                        move(stages.indexOfFirst { it.id == "version" })
+                        move(stages.indexOfFirst { it.validateSource || it.id == "version" }.coerceAtLeast(0))
                         Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                     }
                     stage.confirm != null -> confirming = true

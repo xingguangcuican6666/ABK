@@ -1,0 +1,47 @@
+# ABK Overlay SDK v2 · docs/build-overlay-v2.md
+version: 2
+workflows:
+  gki: kernel-custom.yml
+  custom_source: kernel-source.yml
+  oneplus: oneplus-custom.yml
+
+templates:
+  extensions:
+    type: module_picker
+
+steps:
+  - id: target
+    icon: build
+    components:
+      - type: target_picker
+  - id: version
+    icon: memory
+    validate: source
+    components:
+      - type: kernel_picker
+  - id: root
+    icon: shield
+    components:
+      - type: root_picker
+  - id: features
+    icon: tune
+    modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
+    components:
+      - type: features
+      - template: extensions
+        visible_if: build.target == oneplus
+  - id: extras
+    icon: extension
+    oneplus: false
+    components:
+      - type: summary
+      - type: kernel_options
+      - template: extensions
+      - type: stamp
+
+# Keep each target's existing input contract. Explicit bindings override defaults.
+dispatch:
+  ref: $repository.branch
+  inherit: true
+  inputs:
+    nyasu_modules: $inputs.nyasu_modules

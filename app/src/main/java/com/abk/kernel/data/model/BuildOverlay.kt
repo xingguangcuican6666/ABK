@@ -15,7 +15,8 @@ data class BuildStage(
     val sections: List<String> = emptyList(),
     val flat: Boolean = false,
     val confirm: String? = null,
-    val modules: List<String> = defaultModules
+    val modules: List<String> = defaultModules,
+    val icon: String? = null
 ) {
     val index get() = ids.indexOf(id)
     companion object {
@@ -24,7 +25,8 @@ data class BuildStage(
     }
 }
 
-data class BuildOverlay(val workflows: Map<String, String>, val stages: List<BuildStage>) {
+data class BuildOverlay(val workflows: Map<String, String>, val stages: List<BuildStage>, val form: OverlayForm? = null) {
+    fun workflow(target: String): String? = if (form?.single == true) workflows.values.single() else workflows[target]
     fun stagesFor(onePlus: Boolean) = stages.filter { !onePlus || it.onePlus }
 
     companion object {
@@ -42,6 +44,7 @@ data class BuildOverlay(val workflows: Map<String, String>, val stages: List<Bui
             }
             val root = Yaml(SafeConstructor(options)).load<Any?>(source) as? Map<*, *>
                 ?: error("Expected version, workflows, stages")
+            if (root["version"] == 2) return OverlayForm.parse(root, source)
             require(root.keys == setOf("version", "workflows", "stages") && root["version"] == 1) {
                 "Expected version: 1, workflows, stages"
             }
