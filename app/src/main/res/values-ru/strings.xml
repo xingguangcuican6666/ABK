@@ -740,7 +740,7 @@
     <string name="settings_dark_theme">Тёмная тема</string>
     <string name="settings_light_theme">Светлая тема</string>
     <string name="settings_fork_connected">Fork подключён</string>
-    <string name="settings_waiting_fork">Ожидание Fork</string>
+    <string name="settings_waiting_fork">Пространство не выбрано</string>
     <string name="settings_group_account_desc">Аккаунт GitHub, fork-репозиторий и выход.</string>
     <string name="settings_group_build_desc">Управление автоматикой после успешной сборки.</string>
     <string name="settings_group_notification_desc">Синхронизация статусов workflow с системными уведомлениями.</string>
@@ -1354,4 +1354,8 @@
     <string name="oobe_workspace_desc">Откройте сохранённое пространство или подключите репозиторий. Можно также создать форк ABK.</string>
     <string name="oobe_workspace_new">Добавить пространство</string>
     <string name="oobe_workspace_loading">Подготовка пространства…</string>
+    <string name="workspace_readonly">Только чтение</string>
+    <string name="workspace_active">Текущее пространство</string>
+    <string name="workspace_actions">Действия</string>
+    <string name="workspace_details">Параметры пространства</string>
 </resources>

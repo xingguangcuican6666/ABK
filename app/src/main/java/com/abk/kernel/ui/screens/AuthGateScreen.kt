@@ -524,21 +524,16 @@ internal fun WorkspaceSetupScreen(
                 Text(stringResource(R.string.oobe_workspace_loading))
             }
         } else {
-            current?.let {
-                AppOutlinedButton(onClick = { onSave(it.fullName, state.buildBranch.orEmpty(), "") },
-                    enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                    Text(state.buildRepositoryLabel.orEmpty())
-                }
+            current?.let { repoInfo ->
+                val workspace = com.abk.kernel.data.model.BuildWorkspace("", repoInfo.fullName, state.buildBranch.orEmpty())
+                WorkspaceRow(workspace, true, onSelect = {
+                    if (ready) onSave(workspace.repository, workspace.branch, "")
+                })
             }
             saved.forEach { workspace ->
-                AppOutlinedButton(onClick = { onSelect(workspace.repository, workspace.branch) },
-                    enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text(workspace.name)
-                        if (workspace.name != workspace.label) Text(workspace.label, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Icon(Icons.Default.ChevronRight, null)
-                }
+                WorkspaceRow(workspace, state.buildRepositoryLabel == workspace.label, onSelect = {
+                    if (ready) onSelect(workspace.repository, workspace.branch)
+                })
             }
             if (editing) {
                 AbkPanel {

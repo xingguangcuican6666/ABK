@@ -770,7 +770,7 @@
     <string name="settings_dark_theme">深色主题</string>
     <string name="settings_light_theme">浅色主题</string>
     <string name="settings_fork_connected">Fork 已连接</string>
-    <string name="settings_waiting_fork">等待 Fork</string>
+    <string name="settings_waiting_fork">未选择工作区</string>
     <string name="settings_group_account_desc">GitHub 账户、fork 仓库和退出登录。</string>
     <string name="settings_group_build_desc">控制构建成功后的自动化行为。</string>
     <string name="settings_group_security_desc">管理刷写包签名校验，以及当前 fork 的签名密钥对。</string>
@@ -1564,4 +1564,8 @@
     <string name="oobe_workspace_desc">打开已保存的工作区，或接入已有仓库。没有仓库时可以创建 ABK Fork。</string>
     <string name="oobe_workspace_new">添加工作区</string>
     <string name="oobe_workspace_loading">正在准备工作区…</string>
+    <string name="workspace_readonly">工作区只读</string>
+    <string name="workspace_active">当前工作区</string>
+    <string name="workspace_actions">工作区操作</string>
+    <string name="workspace_details">工作区详情</string>
 </resources>

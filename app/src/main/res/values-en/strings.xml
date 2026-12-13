@@ -742,7 +742,7 @@
     <string name="settings_dark_theme">Dark theme</string>
     <string name="settings_light_theme">Light theme</string>
     <string name="settings_fork_connected">Fork connected</string>
-    <string name="settings_waiting_fork">Waiting for fork</string>
+    <string name="settings_waiting_fork">No workspace selected</string>
     <string name="settings_group_account_desc">GitHub account, fork repository, and sign out.</string>
     <string name="settings_group_build_desc">Control automation after builds succeed.</string>
     <string name="settings_group_notification_desc">Sync workflow status to system notifications.</string>
@@ -1427,4 +1427,8 @@
     <string name="oobe_workspace_desc">Open a saved workspace or connect an existing repository. You can also fork ABK to get started.</string>
     <string name="oobe_workspace_new">Add workspace</string>
     <string name="oobe_workspace_loading">Preparing workspace…</string>
+    <string name="workspace_readonly">Read-only workspace</string>
+    <string name="workspace_active">Current workspace</string>
+    <string name="workspace_actions">Workspace actions</string>
+    <string name="workspace_details">Workspace details</string>
 </resources>

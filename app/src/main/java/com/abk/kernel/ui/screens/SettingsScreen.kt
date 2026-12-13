@@ -399,7 +399,7 @@ fun SettingsScreen(
                     showPanel = true
                 },
                 onLogin = vm::openLoginOobe,
-                repositorySwitch = { BuildRepositorySwitch(state, vm) },
+                repositorySwitch = { BuildRepositorySwitch(state, vm, showBanner = false) },
                 onLogout = { showLogoutDialog = true },
                 onTheme = ::openThemeSettings,
                 onLanguage = { showLanguage = true },
@@ -997,6 +997,7 @@ internal fun SettingsIndex(
                 onClick = onLogin
             )
         }
+        WorkspaceReadOnlyBanner(state)
         SettingsCategory(R.string.settings_section_general) {
             SettingsLink(R.string.settings_color_appearance, Icons.Default.Palette, onTheme,
                 "${themeModeLabel(state.themeMode)} · ${dynamicColorLabel(state.dynamicColorEnabled)}")
