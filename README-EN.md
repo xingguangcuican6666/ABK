@@ -30,6 +30,7 @@ The repository provides GitHub Actions kernel build workflows. The Android app h
 
 ## Quick Links
 
+- [Overlay v1 developer guide (Chinese)](docs/build-overlay.md) · [Build wizard template](overlay.yaml)
 - Repository: https://github.com/xingguangcuican6666/ABK
 - Releases: https://github.com/xingguangcuican6666/ABK/releases
 - Actions: https://github.com/xingguangcuican6666/ABK/actions
@@ -136,7 +137,7 @@ The ABK app follows a Material 3 Expressive design direction and targets an end-
 
 - Check root permission on startup.
 - Use GitHub Device Flow and ask the user to confirm authorization.
-- Check whether the user has forked this repository and create the fork if needed.
+- Select a repository and branch. The app loads [overlay.yaml](docs/build-overlay.md) from the branch root to configure the wizard.
 - Check whether the fork is behind upstream and prompt for sync.
 - Detect the current kernel version and prefill recommended build parameters.
 - Dispatch GitHub Actions workflows and sync progress.

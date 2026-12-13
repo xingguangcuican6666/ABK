@@ -30,6 +30,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 
 ## 快速入口
 
+- [Overlay v1 开发者指南](docs/build-overlay.md) · [构建向导配置模板](overlay.yaml)
 - 仓库主页：https://github.com/xingguangcuican6666/ABK
 - Releases：https://github.com/xingguangcuican6666/ABK/releases
 - Actions：https://github.com/xingguangcuican6666/ABK/actions
@@ -135,7 +136,7 @@ ABK App 使用 Material 3 Expressive 风格设计，面向手机端完成完整�
 
 - 启动后检查 Root 权限。
 - 使用 GitHub Device Flow 登录并请求用户确认授权。
-- 检查用户是否 fork 了本仓库，必要时创建 fork。
+- 选择构建仓库和分支，读取根目录的 [overlay.yaml](docs/build-overlay.md) 生成构建向导。
 - 检查 fork 是否落后上游，并提示同步。
 - 根据当前内核版本生成推荐构建参数。
 - 触发 GitHub Actions 工作流并同步进度。

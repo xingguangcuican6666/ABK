@@ -1,41 +1,249 @@
-# Android 构建仓库与 overlay.yaml
+# ABK Overlay v1 开发者指南
 
-在首次设置、设置页的 GitHub 账号区，或构建向导第一步点击「切换构建仓库」。输入仓库名、`所有者/仓库名` 或 GitHub 仓库地址。普通仓库和改名的 Fork 都可以使用。只填仓库名时使用当前登录账号。GitHub 改名或转移仓库后，应用使用 GitHub 返回的完整仓库名。可查看有读取权限的仓库及分支，提交构建需要相应的写入及 Actions 权限。私有源码凭据和签名密钥管理仅对自己的仓库开放。
+`overlay.yaml` 是 Android App 与构建仓库之间的配置协议。仓库维护者可以用它决定用户能选哪些构建目标、向导按什么顺序显示、何时要求确认，以及最后触发哪个 GitHub Actions 工作流。
 
-把 [overlay.yaml 模板](../overlay.yaml) 提交到目标仓库**所选分支根目录**，再切换或重新加载。首次没有选择时，应用仍会查找默认 ABK Fork。所有仓库都必须通过相同的检查。文件缺失、读取失败、格式不支持时会显示具体错误。切换失败不会覆盖原选择。任务队列按 GitHub 仓库 ID 和实际分支名分别保存。
+**第一次接入**可以从[根目录模板](../overlay.yaml)开始。已有兼容的 GKI 工作流时，直接复制下面的最小配置即可。维护自定义工作流时，请先核对[提交参数](#提交参数)。
 
-在「构建分支」中输入分支名，或点击下拉箭头从 GitHub 分支列表选择。留空会跟随默认分支。选中具体分支会记住该名称。当前测试分支为 `codex/abk-ui-build-flow`，可直接填入。配置读取、工作流提交和运行记录查询均使用所选分支。所选分支没有配置时不会回退至默认分支。
+[快速接入](#快速接入) · [完整示例](#完整示例) · [字段参考](#字段参考) · [提交参数](#提交参数) · [验证与发布](#验证与发布) · [排错](#排错)
 
-## 最小示例
+## 快速接入
 
-下例只显示 GKI，并将 Root 选择提前到版本选择之前。
+### 1. 准备仓库
+
+假设构建仓库为 `example/kernel-build`，要在 `release/6.1` 分支上构建。该分支至少要有以下文件，工作流引用的脚本、本地 Action 和可复用工作流也需要一并提供。
+
+```text
+example/kernel-build/
+├── overlay.yaml
+└── .github/
+    └── workflows/
+        └── kernel-custom.yml
+```
+
+- **已有 ABK Fork**：保留已有工作流，把模板放在每个要开放的分支根目录。文件名区分大小写，固定为 `overlay.yaml`。
+- **独立仓库**：准备支持 `workflow_dispatch` 的工作流。可以使用自己的文件名，但输入字段必须与所选目标匹配。App 不会替你复制工作流或脚本。
+- **非默认分支**：GitHub 要求手动触发的工作流存在于默认分支。请确保默认分支和所选分支都有对应的工作流文件。App 从所选分支读取 Overlay，并将该分支作为运行时的 `ref`。详见 [GitHub 手动运行工作流说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)。
+
+### 2. 创建最小配置
+
+将以下内容保存为 `overlay.yaml`，提交到所选分支。这个例子只开放 GKI，使用 App 内置的标题、间距和校验规则。
 
 ```yaml
 version: 1
 workflows:
-  gki: my-kernel.yml
+  gki: kernel-custom.yml
 stages:
   - id: target
-    title: 选择设备
-    hint: 本仓库仅提供 GKI
-    next: 选择 Root
+  - id: version
+  - id: root
+  - id: features
+  - id: extras
+```
+
+### 3. 在 App 中验证
+
+1. 登录 GitHub。在首次设置、设置页的 GitHub 账号区或构建向导第一步点击「切换构建仓库」。
+2. 输入 `example/kernel-build`，也可以粘贴 GitHub 仓库地址。只填 `kernel-build` 时，App 使用当前登录账号作为所有者。
+3. 在「构建分支」选择或输入 `release/6.1`。留空会跟随仓库默认分支，指定名称后重启仍使用该分支。
+4. 确认后，第一步应显示 `example/kernel-build@release/6.1`、一个 GKI 目标和五步进度。最后的检查弹窗应显示 `kernel-custom.yml`。只验证布局时，在这里取消即可，无需实际运行工作流。
+
+读取仓库和列出分支需要相应的读取权限。只读账号可以查看向导。提交构建需要仓库写入权限和 Actions 运行权限。私有源码凭据和签名密钥管理只对自己的仓库开放。不要把令牌、密钥或密码写进 Overlay。
+
+## 完整示例
+
+下面的配置把自定义源码排在第一张卡片，将 Root 选择提前到版本之前，在功能选择后增加确认，并让 OnePlus 也显示第五步。文件名与本仓库的三个工作流一致。
+
+```yaml
+version: 1
+workflows:
+  custom_source: kernel-source.yml
+  gki: kernel-custom.yml
+  oneplus: oneplus-custom.yml
+
+stages:
+  - id: target
+    title: "选择构建目标"
+    hint: "源码构建请准备 HTTPS 地址、源码分支和 defconfig。"
+    next: "选择 Root 方案"
+
   - id: root
     layout: flat
     spacing: 16
+
   - id: version
+    title: "版本与源码"
     validate: source
+
   - id: features
-    confirm: 确认当前功能选项？
+    layout: cards
+    confirm: "已核对所选功能与设备的兼容性？"
+
   - id: extras
-    sections: [summary, modules, kernel_options, stamp]
+    title: "模块与构建摘要"
+    oneplus: true
+    sections: [modules, summary]
+    next: "检查配置"
 ```
 
-## 版本 1
+在这个例子里，选择 OnePlus 后仍有五步。最后一步先显示外部模块，再显示摘要。去掉 `oneplus: true` 后，OnePlus 会在 `features` 结束，确认提示仍生效。GKI 和自定义源码仍然有五步。
 
-- `workflows` 至少包含一个目标。可用键为 `gki`、`custom_source`、`oneplus`，顺序决定目标卡片的顺序。值为 `.github/workflows/` 下的文件名。工作流需支持 `workflow_dispatch`，并接受对应 ABK 目标的构建参数。切换仓库不会复制工作流。
-- `stages` 必须包含上述五个 ID 各一次，`target` 排第一，其余可重排。阶段使用内置控件，配置文件不执行脚本。
-- 每个阶段可指定 `title`、`hint`、`next` 和 `confirm`。前三项控制标题、说明和前进按钮文案。设置 `confirm` 后，前进须确认该提示。缺省文案沿用应用语言。
-- `layout` 可选 `cards`（默认）或 `flat`，控制阶段面板的卡片背景。段间距 `spacing` 为 0 至 48 dp，默认 12。
-- `validate` 可选 `source` 或 `none`。默认在版本阶段检查自定义源码。最终检查与提交校验始终执行。
-- 仅 `extras` 可指定 `oneplus: true` 将该阶段用于 OnePlus（默认关），或用 `sections` 调整摘要、内核选项、外部模块和版本标记的顺序及显示范围。隐藏区块不会清除已保存的配置。
-- 文件上限为 64 KiB。未知字段、重复键、不支持的版本或目标均会报错。提交任务前应用会再次读取配置，若解析结果改变则停止本次提交，需重新加载并确认。
+## 字段参考
+
+### 文件与顶层字段
+
+使用单个 UTF-8 YAML 文档，文件最大 **65,536 字节**。只支持下表中的三个顶层字段，全部必填。字段名与枚举值区分大小写。解析器拒绝重复键，嵌套深度上限为 10，禁止集合别名。建议直接展开配置。
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `version` | 整数 | 固定为 `1`，不要写成字符串 `"1"` 或浮点数 `1.0` |
+| `workflows` | 映射 | 至少一个目标，按书写顺序显示卡片。删除某个键可隐藏该目标 |
+| `stages` | 列表 | 五个内置阶段各出现一次，`target` 必须排第一，其余可以重排 |
+
+### workflows
+
+| 目标键 | App 控件 | 参考工作流 |
+| --- | --- | --- |
+| `gki` | Android 版本、内核版本、补丁级别等 | [kernel-custom.yml](../.github/workflows/kernel-custom.yml) |
+| `custom_source` | 类 LOS 源码仓库、源码 ref、defconfig、版本覆盖等 | [kernel-source.yml](../.github/workflows/kernel-source.yml) |
+| `oneplus` | OnePlus/Oplus 平台、设备清单和专用功能 | [oneplus-custom.yml](../.github/workflows/oneplus-custom.yml) |
+
+值只填文件名，按正则 `[A-Za-z0-9_][A-Za-z0-9_.-]*\.ya?ml` 完整匹配。可以写 `build-6.1.yaml`，不能写 `.github/workflows/build-6.1.yaml`、URL 或工作流显示名。目标键决定控件和提交参数，改文件名不会改变参数格式。
+
+### stages
+
+| ID | 控制的内容 | 接入注意事项 |
+| --- | --- | --- |
+| `target` | 仓库切换、目标卡片、方案与队列 | 已保存的目标不在当前 `workflows` 中时，需要重新选择 |
+| `version` | 目标对应的版本、设备或源码字段 | 自定义源码校验失败时会定位到此阶段，即使它已被重排 |
+| `root` | 内置 Root 方案选择 | 可调整位置，方案选项由客户端提供 |
+| `features` | 当前目标支持的功能开关 | 控件是否可用仍受设备、内核版本等兼容性规则约束 |
+| `extras` | 构建摘要、内核选项、外部模块、版本标记 | 可调整区块显示及顺序，默认在 OnePlus 中跳过 |
+
+所有阶段共用一份列表。v1 使用 App 内置控件，不能声明新的目标、任意表单字段、脚本、网络回调或自定义提交参数。
+
+### 每个阶段的属性
+
+| 属性 | 类型 | 默认值 | 行为 |
+| --- | --- | --- | --- |
+| `id` | 字符串 | 必填 | 上表中的阶段 ID |
+| `title` | 字符串 | App 本地化标题 | 替换阶段标题 |
+| `hint` | 字符串 | 无 | 在阶段内容上方显示说明 |
+| `next` | 字符串 | 下一步或检查配置 | 只替换按钮文案。最后一步始终先进入构建检查 |
+| `confirm` | 字符串 | 无 | 前进时弹出确认框。取消会留在当前阶段 |
+| `layout` | 枚举 | `cards` | `flat` 会移除支持该布局的向导面板背景和外层内边距。独立控件仍可能保留自己的卡片样式 |
+| `spacing` | 整数 | `12` | 阶段内顶层内容间距，范围 0–48 dp。向导面板内部使用该值的一半，向下取整 |
+| `validate` | 枚举 | `version` 为 `source`，其余为 `none` | `source` 在前进前调用自定义源码校验，`none` 省略该阶段的提前校验 |
+
+`title`、`hint`、`next` 和 `confirm` 必须是非空白字符串，最长 240 个 UTF-16 代码单元。自定义文案按原样显示。想跟随系统语言时，省略对应字段。对包含 `:`、`#` 或形似布尔值的文案使用引号，例如 `next: "ON"`。不要用空字符串、`null` 或 `confirm: true` 关闭提示，直接删除字段。
+
+**前进顺序**：检查目标是否受支持，执行需要的校验，显示可选的确认提示，然后进入下一步或构建检查。最后一个可见阶段和实际提交时始终执行源码校验。设置 `validate: none` 无法跳过最终校验。把 `source` 放在用户填写源码之前可能导致用户被提前送到版本页。
+
+自定义源码需要 HTTPS 仓库地址、有效的源码 ref、补丁月份或 `lts`，以及包含 `gki_defconfig` 的配置列表。完整规则见 [KernelSupport.validateCustomSource](../app/src/main/java/com/abk/kernel/data/model/KernelSupport.kt)。
+
+### extras 专用属性
+
+- `oneplus` 为布尔值，默认 `false`。设为 `true` 时 OnePlus 也显示该阶段。即使设为 `false`，文件中仍必须定义 `extras`。
+- `sections` 为非空、无重复的列表。省略时按下表顺序显示全部区块。在其他阶段填写这两个属性会报错。
+
+| 区块 | 功能 | 对提交的影响 |
+| --- | --- | --- |
+| `summary` | 展示当前配置 | 只读 |
+| `kernel_options` | 编辑内核配置项 | GKI 和自定义源码发送 `custom_kernel_options` |
+| `modules` | 添加或移除外部模块 | 三种目标都发送 `nyasu_modules` |
+| `stamp` | 编辑版本标记和构建时间 | GKI 和自定义源码发送 `version`、`build_time` |
+
+**隐藏区块不会清空已有配置。** 例如删掉 `modules` 只会隐藏编辑入口，之前选择的模块仍可能随构建提交。OnePlus 即使打开 `extras` 也不会额外发送 `custom_kernel_options`、`version` 或 `build_time`。只面向 OnePlus 的仓库建议使用 `sections: [modules, summary]`。
+
+## 提交参数
+
+维护自定义工作流时，先复制对应参考工作流的 `on.workflow_dispatch.inputs`，再接入自己的构建步骤。App 会先规范化配置，再根据目标生成字符串映射。即使某项为空，键仍可能出现在请求中。只声明页面上可见的字段会导致接口不匹配。
+
+以下三组是**完整键名**。每个目标对应一组，换行仅用于阅读。默认值、类型和选项以各参考工作流为准。
+
+### GKI · 25 项
+
+```text
+android_version kernel_version sub_level os_patch_level revision
+kernelsu_variant kernelsu_branch custom_ref version build_time
+virtualization_support use_zram use_bbg use_ddk use_ntsync
+use_networking use_kpm use_rekernel cancel_susfs supp_op
+zram_full_algo zram_extra_algos kpm_password custom_kernel_options nyasu_modules
+```
+
+### 自定义源码 · 25 项
+
+```text
+source_repo source_ref source_private defconfigs device_label version_overrides
+kernelsu_variant kernelsu_branch custom_ref version build_time
+virtualization_support use_zram use_bbg use_ddk use_ntsync
+use_networking use_kpm use_rekernel cancel_susfs
+zram_full_algo zram_extra_algos kpm_password custom_kernel_options nyasu_modules
+```
+
+### OnePlus · 13 项
+
+```text
+cpu device_manifest android_version kernel_version ksu_variant
+enable_susfs use_kpm use_lz4kd use_bbg use_bbr
+use_proxy_optimization use_unicode_bypass nyasu_modules
+```
+
+### 容易接错的值
+
+| 内容 | 传输格式 |
+| --- | --- |
+| 构建分支与源码分支 | 工作流请求的 `ref` 为构建仓库所选分支。`inputs.source_ref` 只指定自定义内核源码的分支或提交，两者可不同 |
+| 布尔开关 | 字符串 `"true"` 或 `"false"`。OnePlus 使用 `enable_susfs`，另两个目标用 `cancel_susfs`，方向相反 |
+| Root 方案 | OnePlus 键名为 `ksu_variant`，另两个目标为 `kernelsu_variant` |
+| 模块与配置列表 | `nyasu_modules`、`defconfigs`、`custom_kernel_options` 均以换行分隔。内核配置行例如 `CONFIG_EXAMPLE=y` 或 `# CONFIG_EXAMPLE is not set` |
+| 版本覆盖 | 自定义源码用一个 JSON 字符串传入 `version_overrides`，例如 `{"os_patch_level":"2025-01","kernel_version_override":"6.1.75"}`。不要拆成两个独立 input |
+| 版本字段 | Overlay 顶层 `version: 1` 是协议版本。工作流 `inputs.version` 是用户设置的构建标记 |
+
+## 验证与发布
+
+### 本地检查
+
+在 ABK 源码根目录、已配置 Android SDK 和 Gradle 的环境中执行。第一条命令检查当前仓库模板、文档示例、无效配置和工作流字段。第二条可检查仓库外的文件，无需替换模板或登录 GitHub。
+
+```bash
+gradle :app:testDebugUnitTest --rerun --tests '*BuildOverlayTest'
+
+ABK_OVERLAY_FILE=/path/to/overlay.yaml gradle :app:testDebugUnitTest --rerun \
+  --tests '*BuildOverlayTest.validateExternalFile'
+```
+
+将第二条命令中的 `/path/to/overlay.yaml` 换成实际绝对路径。该命令使用 App 的解析器检查文件，不能证明远端分支、权限、工作流依赖或构建步骤可用。使用 `--rerun` 可避免 Gradle 沿用上次测试结果。
+
+### 上线前自测
+
+1. 在测试分支提交文件，切换到该分支。检查目标卡片顺序、标题、进度总数和最后一步。若已选中该分支，可以再次确认相同的仓库与分支以重新读取配置。
+2. 测试一次前进、返回、取消确认。若开放自定义源码，尝试无效的源码地址，确认向导回到 `version`。
+3. 核对最终检查框中的仓库、分支、工作流文件。需要端到端验证时，再提交一项测试构建并在 GitHub Actions 查看实际分支和结果。
+4. 确认后将文件连同工作流依赖一起发布到目标分支。回滚时恢复上一份已验证配置和对应的工作流。删除文件会使该分支无法加载。
+
+App 会按仓库 ID 和实际分支隔离队列。读取失败不会把候选仓库保存为新选择。任务即将提交时会再次读取所选分支的配置。若解析结果与向导加载时不同，当前任务会失败，需要重新加载并检查。注释和空白不参与比较。
+
+## 排错
+
+| 现象 | 首先检查 |
+| --- | --- |
+| 列得出分支，但提示缺少 `overlay.yaml` | 在 GitHub 切到同一分支，检查根目录、文件名大小写和扩展名。不会回退到默认分支 |
+| 仓库或分支找不到 | 核对完整仓库名、账号可见性和分支名。仓库改名后以 GitHub 返回的正式名称为准 |
+| `Expected version: 1, workflows, stages` | 顶层只能有这三个键，协议版本必须为整数 1 |
+| `Invalid workflow for …` | 检查目标键和文件名，去掉 `.github/workflows/` 前缀 |
+| `Expected target first …` | 检查五个 ID 是否齐全、唯一，确认 `target` 在第一位 |
+| `Unknown field in …` 或 `extras.sections` | 检查缩进、字段归属、空列表、拼写和重复区块 |
+| `root.title`、`version.spacing` 等 | 检查点号后字段的类型与范围，例如 `spacing: 12`，不要写成 `"12dp"` |
+| 页面能打开，提交时报工作流错误 | 检查默认分支和所选分支上的文件、Actions 状态、账号权限，以及该目标的完整 input 列表 |
+| 提示配置已更改 | 重新加载分支，确认配置与工作流匹配后重新提交 |
+| 只读仓库无法提交 | 切换到有写入权限的仓库或自己的 Fork，并把配置和依赖放到实际构建分支 |
+
+## 实现与兼容性
+
+- [BuildOverlay.kt](../app/src/main/java/com/abk/kernel/data/model/BuildOverlay.kt) 定义 v1 字段、默认值和解析限制。
+- [BuildScreen.kt](../app/src/main/java/com/abk/kernel/ui/screens/BuildScreen.kt) 实现阶段导航、校验时机和布局。
+- [GitHubRepository.kt](../app/src/main/java/com/abk/kernel/data/repository/GitHubRepository.kt) 读取仓库、分支和配置。
+- [MainViewModel.kt](../app/src/main/java/com/abk/kernel/viewmodel/MainViewModel.kt) 的 `processBuildQueue` 和 `KernelBuildConfig.toInputMap` 决定实际提交行为。
+- [BuildOverlayTest.kt](../app/src/test/java/com/abk/kernel/data/model/BuildOverlayTest.kt) 覆盖模板、示例和格式校验。
+
+v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客户端，再更新仓库配置。需要兼容旧客户端时，保留仍使用旧格式的分支。

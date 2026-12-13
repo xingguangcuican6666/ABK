@@ -1,3 +1,4 @@
+# Developer guide and input reference: docs/build-overlay.md
 # Place this file at the root of each selectable build branch.
 # The app reads it and dispatches workflows on the same branch.
 # For this test branch, choose codex/abk-ui-build-flow in the repository dialog.

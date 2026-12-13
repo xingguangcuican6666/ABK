@@ -1,11 +1,57 @@
 package com.abk.kernel.data.model
 
+import com.abk.kernel.viewmodel.toInputMap
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
 class BuildOverlayTest {
-    private val template = listOf(File("../overlay.yaml"), File("overlay.yaml")).first { it.isFile }.readText()
+    private val root = listOf(File(".."), File(".")).first { it.resolve("overlay.yaml").isFile }
+    private val template = root.resolve("overlay.yaml").readText()
+    private val guide = root.resolve("docs/build-overlay.md").readText().replace("\r\n", "\n")
+
+    @Test fun validateExternalFile() {
+        val input = System.getenv("ABK_OVERLAY_FILE") ?: root.resolve("overlay.yaml").absolutePath
+        val file = File(input)
+        require(file.isAbsolute && file.isFile) { "ABK_OVERLAY_FILE must be an absolute file path: $input" }
+        require(file.length() <= 65536) { "overlay.yaml > 64 KiB" }
+        BuildOverlay.parse(file.readText())
+    }
+
+    @Test fun guideExamplesUseSupportedStagesAndTargets() {
+        val examples = Regex("""```yaml\n([\s\S]*?)\n```""").findAll(guide)
+            .map { BuildOverlay.parse(it.groupValues[1]) }.toList()
+        assertEquals(2, examples.size)
+        assertEquals(listOf(BUILD_TARGET_GKI), examples.first().workflows.keys.toList())
+        val full = examples.last()
+        assertEquals(listOf(BUILD_TARGET_CUSTOM_SOURCE, BUILD_TARGET_GKI, BUILD_TARGET_ONEPLUS),
+            full.workflows.keys.toList())
+        assertEquals(listOf("target", "root", "version", "features", "extras"),
+            full.stagesFor(true).map { it.id })
+        assertEquals(listOf("modules", "summary"), full.stages.last().sections)
+        assertEquals(BuildOverlay.parse(template).workflows, full.workflows)
+    }
+
+    @Test fun guideInputsMatchAppAndWorkflowDeclarations() {
+        val tables = Regex("""```text\n([a-z0-9_\s]+)\n```""").findAll(guide)
+            .map { it.groupValues[1].trim().split(Regex("\\s+")) }.toList()
+        val targets = listOf(BUILD_TARGET_GKI, BUILD_TARGET_CUSTOM_SOURCE, BUILD_TARGET_ONEPLUS)
+        assertEquals(targets.size, tables.size)
+        val workflows = BuildOverlay.parse(template).workflows
+        targets.zip(tables).forEach { (target, documented) ->
+            val actual = KernelBuildConfig(buildTarget = target).toInputMap().keys
+            assertEquals(target, actual.size, documented.size)
+            assertEquals(target, actual, documented.toSet())
+            val file = root.resolve(".github/workflows").resolve(workflows.getValue(target))
+            val yaml = org.yaml.snakeyaml.Yaml(org.yaml.snakeyaml.constructor.SafeConstructor(
+                org.yaml.snakeyaml.LoaderOptions()))
+            val workflow = yaml.load<Map<*, *>>(file.readText())
+            // SnakeYAML interprets the unquoted YAML 1.1 key "on" as a boolean.
+            val triggers = (workflow["on"] ?: workflow[true]) as Map<*, *>
+            val dispatch = triggers["workflow_dispatch"] as Map<*, *>
+            assertEquals(target, actual, (dispatch["inputs"] as Map<*, *>).keys)
+        }
+    }
 
     @Test fun templatePreservesOriginalFlow() {
         val overlay = BuildOverlay.parse(template)
