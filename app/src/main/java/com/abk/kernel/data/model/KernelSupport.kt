@@ -330,17 +330,22 @@ object KernelSupport {
             version = if (isOnePlus) "" else config.version,
             buildTime = if (isOnePlus) "" else config.buildTime,
             useZram = if (isOnePlus) false else config.useZram,
+            useBbg = config.useBbg && (isOnePlus || bbgSupported(line.androidVersion, line.kernelVersion)),
             useDdk = false,
-            useNtsync = false,
-            useNetworking = false,
-            useRekernel = false,
+            useNtsync = !isOnePlus && config.useNtsync,
+            useNetworking = !isOnePlus && config.useNetworking,
+            useRekernel = !isOnePlus && config.useRekernel,
             useKpm = false,
             cancelSusfs = true,
             kpmPassword = "",
-            virtualizationSupport = "off",
+            virtualizationSupport = config.virtualizationSupport.orEmpty().takeIf {
+                !isOnePlus && it in virtualizationSupportOptions(line.kernelVersion)
+            } ?: "off",
             suppOp = false,
-            zramFullAlgo = false,
-            zramExtraAlgos = "",
+            zramFullAlgo = !isOnePlus && config.useZram && config.zramFullAlgo,
+            zramExtraAlgos = if (isOnePlus || !config.useZram || config.zramFullAlgo) "" else
+                config.zramExtraAlgos.orEmpty().split(",").map { it.trim().lowercase() }
+                    .filter { it in zramAlgorithms(line.kernelVersion) }.distinct().joinToString(","),
             customKernelOptions = if (isOnePlus) {
                 emptyList()
             } else {
@@ -519,6 +524,11 @@ object KernelSupport {
 
     @Suppress("UNUSED_PARAMETER")
     fun isSusfsSelectable(ksuVariant: String): Boolean = false
+
+    fun zramAlgorithms(kernelVersion: String): List<String> =
+        listOf("lzo", "lz4", "lz4hc", "deflate", "842", "zstd") +
+            if (kernelVersion in setOf("6.12", "6.18")) emptyList()
+            else listOf("lz4k", "lz4kd", "lz4k_oplus")
 
     fun virtualizationSupportOptions(kernelVersion: String): List<String> =
         if (kernelVersion == "6.12" || kernelVersion == "6.18") listOf("off", "on") else listOf("off", "678", "123", "345")

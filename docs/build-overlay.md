@@ -247,3 +247,29 @@ App 会按仓库 ID 和实际分支隔离队列。读取失败不会把候选仓
 - [BuildOverlayTest.kt](../app/src/test/java/com/abk/kernel/data/model/BuildOverlayTest.kt) 覆盖模板、示例和格式校验。
 
 v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客户端，再更新仓库配置。需要兼容旧客户端时，保留仍使用旧格式的分支。
+
+## 内置构建模块
+
+新版 App 支持在 `features` 阶段设置 `modules`。按数组顺序显示，模块名不可重复。
+省略该字段时新版 App 按下方顺序显示六项。旧版 App 仍显示原有选项。
+如需显式配置该字段，请先升级 App，旧版会拒绝未知字段。
+`extras.sections` 中的 `modules` 仍用于管理外部模块仓库。
+
+```yaml
+  - id: features
+    modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
+```
+
+| 模块目录 | 构建参数 | 适配 |
+|---|---|---|
+| zram | use_zram、zram_full_algo、zram_extra_algos | 6.12 和 6.18 使用新后端，隐藏旧 LZ4K 系列 |
+| bbg | use_bbg | Android 17 / 6.18 不支持 |
+| ntsync | use_ntsync | 按内核版本检查原生驱动或兼容补丁 |
+| networking | use_networking | IPSet 和 BBR |
+| rekernel | use_rekernel | 内置 Re-Kernel |
+| virtualization | virtualization_support | 5.10 至 6.6 选择 678、123 或 345，6.12 和 6.18 选择 on，关闭为 off |
+
+这些目录位于 ABK 的 `build-modules/` 下。GKI 和自定义源码构建沿用工作流的补丁应用顺序，
+不根据界面顺序调整执行顺序。OnePlus 沿用专用工作流。NyaSU 的构建清单记录选中的内置模块，
+不能据此推断自定义源码的可选补丁一定成功。Droidspaces 的配置与补丁参考
+[上游 GKI 指南](https://github.com/ravindu644/Droidspaces-OSS/blob/v7.5.0/Documentation/Kernel-Configuration.md)。

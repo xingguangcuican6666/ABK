@@ -75,9 +75,12 @@ class KernelSupportTest {
     }
 
     @Test
-    fun removedMoreFeaturesCannotReturnFromSavedConfiguration() {
+    fun onlySupportedBuildModulesReturnFromSavedConfiguration() {
         val normalized = KernelSupport.normalize(
             KernelBuildConfig(
+                androidVersion = "android14",
+                kernelVersion = "6.1",
+                useZram = true,
                 useDdk = true,
                 useNtsync = true,
                 useNetworking = true,
@@ -93,14 +96,14 @@ class KernelSupportTest {
         )
 
         assertFalse(normalized.useDdk)
-        assertFalse(normalized.useNtsync)
-        assertFalse(normalized.useNetworking)
-        assertFalse(normalized.useRekernel)
+        assertTrue(normalized.useNtsync)
+        assertTrue(normalized.useNetworking)
+        assertTrue(normalized.useRekernel)
         assertFalse(normalized.useKpm)
         assertTrue(normalized.cancelSusfs)
-        assertEquals("off", normalized.virtualizationSupport)
+        assertEquals("678", normalized.virtualizationSupport)
         assertFalse(normalized.suppOp)
-        assertFalse(normalized.zramFullAlgo)
+        assertTrue(normalized.zramFullAlgo)
         assertEquals("", normalized.zramExtraAlgos)
         assertEquals("", normalized.kpmPassword)
     }

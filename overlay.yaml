@@ -28,6 +28,8 @@ stages:
     spacing: 12
     validate: none
   - id: features
+    # Default order. Uncomment to customize after updating older clients.
+    # modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
     layout: cards
     spacing: 12
     validate: none

@@ -3220,16 +3220,71 @@ internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfi
                 update(config.copy(onePlusUseUnicodeBypass = it))
             }
         } else {
-            val bbgSupported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
-            SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
-                update(config.copy(useZram = it))
-            }
-            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg && bbgSupported, enabled = bbgSupported) {
-                update(config.copy(useBbg = it))
+            val modules = LocalWizardStage.current?.modules ?: BuildStage.defaultModules
+            modules.forEach { module ->
+                key(module) {
+                    when (module) {
+                        "zram" -> ZramModuleOptions(config, update)
+                        "bbg" -> {
+                            val supported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
+                            SwitchRow(stringResource(R.string.build_enable_bbg), config.useBbg, enabled = supported) {
+                                update(config.copy(useBbg = it))
+                            }
+                        }
+                        "ntsync" -> SwitchRow(stringResource(R.string.build_enable_ntsync), config.useNtsync) {
+                            update(config.copy(useNtsync = it))
+                        }
+                        "networking" -> SwitchRow(stringResource(R.string.build_enable_networking), config.useNetworking) {
+                            update(config.copy(useNetworking = it))
+                        }
+                        "rekernel" -> SwitchRow(stringResource(R.string.build_enable_rekernel), config.useRekernel) {
+                            update(config.copy(useRekernel = it))
+                        }
+                        "virtualization" -> {
+                            val options = KernelSupport.virtualizationSupportOptions(config.kernelVersion)
+                            val labels = options.map { virtualizationSupportLabel(it) }
+                            DropdownField(
+                                label = "Droidspaces · " + stringResource(R.string.build_virtualization_support),
+                                value = config.virtualizationSupport,
+                                options = options,
+                                optionLabel = { labels.getOrNull(options.indexOf(it)) ?: it }
+                            ) { update(config.copy(virtualizationSupport = it)) }
+                        }
+                        else -> Unit
+                    }
+                }
             }
         }
     }
 
+}
+
+@Composable
+private fun ZramModuleOptions(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
+    SwitchRow(stringResource(R.string.build_enable_zram), config.useZram) {
+        update(config.copy(useZram = it))
+    }
+    if (!config.useZram) return
+    SwitchRow(stringResource(R.string.build_zram_full_algo), config.zramFullAlgo) {
+        update(config.copy(zramFullAlgo = it))
+    }
+    if (config.zramFullAlgo) return
+    val selected = config.zramExtraAlgos.split(",").filter(String::isNotBlank).toSet()
+    Text(stringResource(R.string.build_zram_custom_algo), style = MaterialTheme.typography.labelLarge)
+    KernelSupport.zramAlgorithms(config.kernelVersion).chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { algo ->
+                FilterChip(
+                    selected = algo in selected,
+                    onClick = {
+                        val next = if (algo in selected) selected - algo else selected + algo
+                        update(config.copy(zramExtraAlgos = next.joinToString(",")))
+                    },
+                    label = { Text(algo) }
+                )
+            }
+        }
+    }
 }
 
 @Composable

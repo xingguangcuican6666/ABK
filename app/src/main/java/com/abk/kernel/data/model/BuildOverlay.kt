@@ -14,10 +14,12 @@ data class BuildStage(
     val onePlus: Boolean = id != "extras",
     val sections: List<String> = emptyList(),
     val flat: Boolean = false,
-    val confirm: String? = null
+    val confirm: String? = null,
+    val modules: List<String> = defaultModules
 ) {
     val index get() = ids.indexOf(id)
     companion object {
+        val defaultModules = listOf("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization")
         val ids = listOf("target", "version", "root", "features", "extras")
     }
 }
@@ -56,7 +58,11 @@ data class BuildOverlay(val workflows: Map<String, String>, val stages: List<Bui
                 val row = raw as? Map<*, *> ?: error("stages[$index]")
                 val id = row["id"] as? String ?: error("stages[$index].id")
                 val allowed = setOf("id", "title", "hint", "next", "spacing", "validate", "layout", "confirm") +
-                    if (id == "extras") setOf("oneplus", "sections") else emptySet()
+                    when (id) {
+                        "extras" -> setOf("oneplus", "sections")
+                        "features" -> setOf("modules")
+                        else -> emptySet()
+                    }
                 require(row.keys.all { it in allowed }) { "Unknown field in $id" }
                 fun label(key: String): String? {
                     if (key !in row) return null
@@ -75,9 +81,12 @@ data class BuildOverlay(val workflows: Map<String, String>, val stages: List<Bui
                 val parts = if ("sections" in row) row["sections"] else sections
                 require(parts is List<*> && parts.isNotEmpty() && parts.all { it in sections } &&
                     parts.distinct().size == parts.size) { "$id.sections" }
+                val modules = if ("modules" in row) row["modules"] else BuildStage.defaultModules
+                require(modules is List<*> && modules.all { it is String && it in BuildStage.defaultModules } &&
+                    modules.distinct().size == modules.size) { "features.modules" }
                 BuildStage(id, label("title"), label("hint"), label("next"), gap,
                     validation == "source", include, if (id == "extras") parts.map { it as String } else emptyList(),
-                    flat = layout == "flat", confirm = label("confirm"))
+                    flat = layout == "flat", confirm = label("confirm"), modules = modules.map { it as String })
             }
             require(stages.map { it.id }.sorted() == BuildStage.ids.sorted() && stages.first().id == "target") {
                 "Expected target first and each stage exactly once: ${BuildStage.ids}"

@@ -557,7 +557,6 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
                 raise BuildPreparationError("模块清单包含非法分隔符")
             rows.append("\t".join(values) + "\n")
     manifest = work / "control.tsv"
-    manifest.write_text("".join(rows), encoding="utf-8")
     env = dict(os.environ, CUSTOM_EXTERNAL_MODULES_MANIFEST=str(manifest),
                ABK_BUILD_KSU_VARIANT="NyaSU", ABK_BUILD_KSU_BRANCH="main",
                ABK_BUILD_KERNEL_VERSION=kernel_version, ABK_BUILD_SUB_LEVEL=sublevel,
@@ -570,6 +569,18 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
         env["ABK_BUILD_BUILD_TIME"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
         env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
+    # Built-in modules are selected by the workflow, independently of nyasu_modules.
+    module_root = Path(__file__).resolve().parents[2] / "build-modules"
+    repository = env.get("GITHUB_REPOSITORY", "NawaMochi/ABK")
+    revision = env.get("GITHUB_SHA", "codex/abk-ui-build-flow")
+    for key in ("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization"):
+        enabled = env.get("ABK_FEATURE_USE_" + key.upper(), "").lower() == "true"
+        if key == "virtualization":
+            enabled = env.get("ABK_BUILD_VIRTUALIZATION_SUPPORT", "off") in {"678", "345", "123", "on"}
+        if enabled:
+            url = f"https://github.com/{repository}/tree/{revision}/build-modules/{key}"
+            rows.append(f"before_build\t{module_root / key}\t{url}\tmodule\t{url}\t\n")
+    manifest.write_text("".join(rows), encoding="utf-8")
     control = nyasu / "kernel/abk_control"
     generated = control / "build_manifest.c"
     subprocess.run(["bash", str(control / "manifest.sh"), str(generated)], env=env, check=True)
