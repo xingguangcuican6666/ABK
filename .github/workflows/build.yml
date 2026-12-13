@@ -1048,6 +1048,9 @@ jobs:
           NYASU_MODULES: ${{ inputs.nyasu_modules }}
           NYASU_KERNEL_VERSION: ${{ inputs.kernel_version }}
           NYASU_SUB_LEVEL: ${{ inputs.sub_level }}
+          ABK_INPUT_ANDROID_VERSION: ${{ inputs.source_mode == 'custom_git' && inputs.source_android_version || inputs.android_version }}
+          ABK_INPUT_SUB_LEVEL: ${{ inputs.sub_level }}
+          ABK_INPUT_OS_PATCH_LEVEL: ${{ inputs.os_patch_level }}
           ROOT_SOLUTION: ${{ inputs.ksu_variant }}
         shell: bash
         run: |

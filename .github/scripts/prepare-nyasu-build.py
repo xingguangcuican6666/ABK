@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -29,6 +30,7 @@ class ModulePack:
     module_id: str
     repository_url: str
     sdk_enabled: bool = True
+    declarative: bool = False
 
 
 def run(command: list[str], *, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -100,6 +102,12 @@ def discover_packs(
         has_module_prop = (path / "module.prop").is_file()
         has_hooks = (path / "hooks.toml").is_file()
         has_patches = (path / "patches").is_dir()
+        if (path / "patchpack.json").is_file():
+            if not has_module_prop:
+                raise BuildPreparationError(f"声明式模块缺少 module.prop: {path}")
+            if root_solution != "NyaSU":
+                raise BuildPreparationError(f"声明式补丁包需要选择 NyaSU: {path}")
+            return True, has_patches
         if has_module_prop and has_hooks:
             return True, has_patches
         if has_hooks and not has_module_prop:
@@ -129,7 +137,10 @@ def discover_packs(
             module_id = read_module_id(root)
         else:
             module_id = safe_name(root.name)
-        packs.append(ModulePack(root, repository_root, module_id, repository_url, sdk_enabled))
+        packs.append(ModulePack(
+            root, repository_root, module_id, repository_url, sdk_enabled,
+            declarative=(root / "patchpack.json").is_file(),
+        ))
 
     if not packs:
         if root_solution == "None" and found_module_root:
@@ -400,6 +411,38 @@ def prepare_module_worktrees(
         merge_module_commit(kernel_repo, commit, module_id, "Linux")
 
 
+def apply_patchpacks(
+    nyasu: Path, kernel: Path, packs: list[ModulePack], kernel_version: str,
+    worktree_root: Path,
+) -> None:
+    """Expose ABK's separate clones in the layout expected by the NyaSU SDK."""
+    sdk = nyasu / "sdk"
+    if not (sdk / "ksuhook" / "patchpack.py").is_file():
+        raise BuildPreparationError("当前 NyaSU SDK 不支持 patchpack.json")
+    android = os.environ.get("ABK_INPUT_ANDROID_VERSION") or os.environ.get("ANDROID_VERSION")
+    if not android:
+        raise BuildPreparationError("声明式补丁包缺少 Android 版本")
+    worktree_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sdk-", dir=worktree_root) as tmp:
+        root = Path(tmp)
+        (root / "common").symlink_to(kernel.resolve(), target_is_directory=True)
+        (root / "KernelSU").symlink_to(nyasu.resolve(), target_is_directory=True)
+        manifest = root / "modules.tsv"
+        rows = ["index\tdir\trepo\tref\thead_sha"]
+        for index, pack in enumerate(packs, 1):
+            sha = git(pack.repository_root, "rev-parse", "HEAD")
+            print(f"NyaSU SDK: {pack.module_id} @ {sha[:12]}")
+            rows.append(f"{index}\t{pack.root.resolve()}\t{pack.repository_url}\tmain\t{sha}")
+        manifest.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        result = run([
+            sys.executable, "-B", "-m", "ksuhook.orchestrator", "apply",
+            "--manifest", str(manifest), "--kernel-root", str(root),
+            "--sdk", str(sdk.resolve()), "--workroot", str(root / "work"),
+            "--android-version", android, "--kernel-version", kernel_version,
+        ], cwd=sdk)
+        print(result.stdout, end="")
+
+
 def prepare_build(
     *,
     root_solution: str,
@@ -444,18 +487,25 @@ def prepare_build(
 
     kernel_repo = find_kernel_repo(kernel_root)
     current_sublevel = sub_level or read_sublevel(kernel_root)
-    sdk_patch = worktree_root / "nyasu-sdk-aggregate.patch"
-    if active_nyasu_root is not None:
-        run_sdk(active_nyasu_root, packs, sdk_patch)
-    prepare_module_worktrees(
-        nyasu_root=active_nyasu_root,
-        kernel_repo=kernel_repo,
-        packs=packs,
-        sdk_patch=sdk_patch,
-        kernel_version=kernel_version,
-        sub_level=current_sublevel,
-        worktree_root=worktree_root,
-    )
+    # Keep dependencies between declarative and function-hook packs in one SDK run.
+    use_orchestrator = any(pack.declarative for pack in packs)
+    sdk_packs = [pack for pack in packs if use_orchestrator and pack.sdk_enabled]
+    legacy = [pack for pack in packs if pack not in sdk_packs]
+    if legacy:
+        sdk_patch = worktree_root / "nyasu-sdk-aggregate.patch"
+        if active_nyasu_root is not None:
+            run_sdk(active_nyasu_root, legacy, sdk_patch)
+        prepare_module_worktrees(
+            nyasu_root=active_nyasu_root,
+            kernel_repo=kernel_repo,
+            packs=legacy,
+            sdk_patch=sdk_patch,
+            kernel_version=kernel_version,
+            sub_level=current_sublevel,
+            worktree_root=worktree_root,
+        )
+    if sdk_packs and active_nyasu_root is not None:
+        apply_patchpacks(active_nyasu_root, kernel_repo, sdk_packs, kernel_version, worktree_root)
     if active_nyasu_root is not None:
         integrate_nyasu(kernel_repo, active_nyasu_root)
         print(
