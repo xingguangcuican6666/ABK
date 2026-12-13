@@ -1051,6 +1051,21 @@ jobs:
           ABK_INPUT_ANDROID_VERSION: ${{ inputs.source_mode == 'custom_git' && inputs.source_android_version || inputs.android_version }}
           ABK_INPUT_SUB_LEVEL: ${{ inputs.sub_level }}
           ABK_INPUT_OS_PATCH_LEVEL: ${{ inputs.os_patch_level }}
+          ABK_BUILD_VERSION: ${{ inputs.version }}
+          ABK_BUILD_REVISION: ${{ inputs.revision }}
+          ABK_BUILD_BUILD_TIME: ${{ inputs.build_time }}
+          ABK_BUILD_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
+          ABK_BUILD_ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos }}
+          ABK_FEATURE_USE_ZRAM: ${{ inputs.use_zram }}
+          ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
+          ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
+          ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
+          ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
+          ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
+          ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
+          ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
+          ABK_FEATURE_USE_KPM: "false"
+          ABK_FEATURE_ENABLE_SUSFS: "false"
           ROOT_SOLUTION: ${{ inputs.ksu_variant }}
         shell: bash
         run: |

@@ -105,10 +105,8 @@ def discover_packs(
         if (path / "patchpack.json").is_file():
             if not has_module_prop:
                 raise BuildPreparationError(f"声明式模块缺少 module.prop: {path}")
-            if root_solution != "NyaSU":
-                raise BuildPreparationError(f"声明式补丁包需要选择 NyaSU: {path}")
-            return True, has_patches
-        if has_module_prop and has_hooks:
+            return True, True
+        if has_module_prop and (has_hooks or has_patches):
             return True, has_patches
         if has_hooks and not has_module_prop:
             raise BuildPreparationError(f"NyaSU SDK 模块缺少 module.prop: {path}")
@@ -412,35 +410,179 @@ def prepare_module_worktrees(
 
 
 def apply_patchpacks(
-    nyasu: Path, kernel: Path, packs: list[ModulePack], kernel_version: str,
-    worktree_root: Path,
-) -> None:
-    """Expose ABK's separate clones in the layout expected by the NyaSU SDK."""
-    sdk = nyasu / "sdk"
+    nyasu: Path | None, kernel: Path, packs: list[ModulePack], kernel_version: str,
+    sublevel: str, worktree_root: Path,
+) -> list[tuple[ModulePack, list[str]]]:
+    """Plan Linux and NyaSU edits together, keeping each dependency group isolated."""
+    worktree_root.mkdir(parents=True, exist_ok=True)
+    sdk_root = nyasu or worktree_root / "sdk-only"
+    if not nyasu and not sdk_root.exists():
+        run(["git", "clone", "--depth", "1", "--branch", "main", "--filter=blob:none",
+             "--sparse", NYASU_REPOSITORY, str(sdk_root)])
+        git(sdk_root, "sparse-checkout", "set", "sdk")
+    sdk = sdk_root / "sdk"
     if not (sdk / "ksuhook" / "patchpack.py").is_file():
         raise BuildPreparationError("当前 NyaSU SDK 不支持 patchpack.json")
     android = os.environ.get("ABK_INPUT_ANDROID_VERSION") or os.environ.get("ANDROID_VERSION")
-    if not android:
-        raise BuildPreparationError("声明式补丁包缺少 Android 版本")
-    worktree_root.mkdir(parents=True, exist_ok=True)
+    if not android or not re.fullmatch(r"android[0-9]+", android):
+        raise BuildPreparationError("缺少 Android 版本")
+    sys.path.insert(0, str(sdk))
+    try:
+        from ksuhook import orchestrator as engine, patchpack
+    finally:
+        sys.path.pop(0)
+
+    repos = {"common": kernel}
+    if nyasu:
+        repos["KernelSU"] = nyasu
+    by_root = {p.root: p for p in packs}
+    applied = []
     with tempfile.TemporaryDirectory(prefix="sdk-", dir=worktree_root) as tmp:
         root = Path(tmp)
         (root / "common").symlink_to(kernel.resolve(), target_is_directory=True)
-        (root / "KernelSU").symlink_to(nyasu.resolve(), target_is_directory=True)
-        manifest = root / "modules.tsv"
-        rows = ["index\tdir\trepo\tref\thead_sha"]
-        for index, pack in enumerate(packs, 1):
-            sha = git(pack.repository_root, "rev-parse", "HEAD")
-            print(f"NyaSU SDK: {pack.module_id} @ {sha[:12]}")
-            rows.append(f"{index}\t{pack.root.resolve()}\t{pack.repository_url}\tmain\t{sha}")
-        manifest.write_text("\n".join(rows) + "\n", encoding="utf-8")
-        result = run([
-            sys.executable, "-B", "-m", "ksuhook.orchestrator", "apply",
-            "--manifest", str(manifest), "--kernel-root", str(root),
-            "--sdk", str(sdk.resolve()), "--workroot", str(root / "work"),
-            "--android-version", android, "--kernel-version", kernel_version,
-        ], cwd=sdk)
-        print(result.stdout, end="")
+        try:
+            modules = engine.discover_modules([p.root for p in packs if p.sdk_enabled])
+            modules.extend(engine.ModuleInfo(p.root, p.module_id, 50, ())
+                           for p in packs if not p.sdk_enabled)
+            cycle = engine.detect_cycle(modules)
+            if cycle:
+                raise BuildPreparationError(f"模块依赖成环: {cycle}")
+            plans = []
+            for group in engine.group_modules(modules):
+                edits = {}
+                for module in sorted(group.modules, key=lambda m: (-m.priority, m.id)):
+                    pack = by_root[module.root]
+                    children = []
+                    before = sum(map(len, edits.values()))
+                    if pack.declarative:
+                        for repo, action in patchpack.plan(pack.root, root, android, kernel_version, print):
+                            if repo not in repos:
+                                continue
+                            edits.setdefault(repo, []).append(action)
+                            child = action[1].get("child")
+                            if child and child not in children:
+                                children.append(child)
+                    for path in matching_patch_files(pack, kernel_version, sublevel):
+                        edits.setdefault("common", []).append(path)
+                    for path in module.patches_for(android, kernel_version):
+                        if path.is_symlink() or not path.resolve().is_relative_to(pack.root.resolve()):
+                            raise BuildPreparationError(f"非法补丁路径: {path}")
+                        for repo, body in engine.route_patch(path.read_text(encoding="utf-8")).items():
+                            if repo in repos:
+                                edits.setdefault(repo, []).append(body)
+                    if sum(map(len, edits.values())) > before or (nyasu and (pack.root / "hooks.toml").is_file()):
+                        applied.append((pack, children))
+                    print(f"{module.id}: {sum(map(len, edits.values())) - before} 个补丁步骤")
+                plans.append((group.name, edits))
+
+            states = {}
+            for name, repo in repos.items():
+                configure_git_identity(repo)
+                states[name] = engine.RepoState(name, repo, engine.snapshot_base(repo))
+            pending = []
+            for name, state in states.items():
+                merged = root / "merged" / name
+                state.worktree(merged)
+                try:
+                    for index, (label, edits) in enumerate(plans):
+                        if not edits.get(name):
+                            continue
+                        tree = root / str(index) / name
+                        state.worktree(tree)
+                        try:
+                            for item in edits[name]:
+                                if isinstance(item, Path):
+                                    apply_patch_file(tree, item, label)
+                                elif isinstance(item, str):
+                                    patch = root / "routed.patch"
+                                    patch.write_text(item, encoding="utf-8")
+                                    run(["git", "apply", "-p2", str(patch)], cwd=tree)
+                                else:
+                                    patchpack.apply_step(tree, item, run)
+                            delta = state.diff(tree)
+                        finally:
+                            state.drop_worktree(tree)
+                        if delta:
+                            patch = root / "group.patch"
+                            patch.write_text(delta, encoding="utf-8")
+                            apply_patch_file(merged, patch, label)
+                    if name == "KernelSU":
+                        engine.configure_nyasu_manager(
+                            merged, os.environ.get("ABK_MANAGER_CERT_SIZE", "1407"),
+                            os.environ.get("ABK_MANAGER_CERT_SHA256", "34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16"),
+                        )
+                        hooks = [p for p in packs if p.sdk_enabled and (p.root / "hooks.toml").is_file()]
+                        if hooks:
+                            patch = root / "hooks.patch"
+                            run_sdk(merged, hooks, patch)
+                            apply_patch_file(merged, patch, "SDK")
+                    delta = state.diff(merged)
+                    if delta:
+                        patch = root / f"{name}.patch"
+                        patch.write_text(delta, encoding="utf-8")
+                        run(["git", "apply", "--check", str(patch)], cwd=state.path)
+                        pending.append((state.path, patch))
+                finally:
+                    state.drop_worktree(merged)
+            for repo, patch in pending:
+                run(["git", "apply", str(patch)], cwd=repo)
+        except (engine.PatchError, OSError, ValueError, KeyError, TypeError) as exc:
+            raise BuildPreparationError(f"模块编排失败: {exc}") from exc
+    return applied
+
+
+def prepare_control(nyasu, applied, kernel_version, sublevel, work):
+    """Freeze metadata before Kleaf or a clean build strips the runner environment."""
+    work.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for index, (pack, children) in enumerate(applied):
+        directory = pack.root
+        if not (directory / "module.conf").is_file():
+            directory = work / f"metadata-{index}"
+            directory.mkdir(exist_ok=True)
+            props = {}
+            prop = pack.root / "module.prop"
+            if prop.is_file():
+                for line in prop.read_text(encoding="utf-8").splitlines():
+                    key, _, value = line.partition("=")
+                    props[key.strip()] = value.strip()
+            fields = {"ID": pack.module_id, "NAME": props.get("name") or pack.module_id,
+                      "VERSION": props.get("version", ""), "DESCRIPTION": props.get("description", "")}
+            (directory / "module.conf").write_text(
+                "".join(f"ABK_MODULE_{key}={value}\n" for key, value in fields.items()), encoding="utf-8")
+        for child in children or [""]:
+            values = ["after_patch", str(directory), pack.repository_url,
+                      "module_set_child" if child else "module", pack.repository_url, child]
+            if any(re.search(r"[\t\r\n]", v) for v in values):
+                raise BuildPreparationError("模块清单包含非法分隔符")
+            rows.append("\t".join(values) + "\n")
+    manifest = work / "control.tsv"
+    manifest.write_text("".join(rows), encoding="utf-8")
+    env = dict(os.environ, CUSTOM_EXTERNAL_MODULES_MANIFEST=str(manifest),
+               ABK_BUILD_KSU_VARIANT="NyaSU", ABK_BUILD_KSU_BRANCH="main",
+               ABK_BUILD_KERNEL_VERSION=kernel_version, ABK_BUILD_SUB_LEVEL=sublevel,
+               ABK_BUILD_ANDROID_VERSION=os.getenv("ABK_INPUT_ANDROID_VERSION") or os.getenv("ANDROID_VERSION", ""),
+               ABK_BUILD_OS_PATCH_LEVEL=os.getenv("ABK_INPUT_OS_PATCH_LEVEL", ""))
+    if not env.get("ABK_BUILD_VERSION"):
+        env["ABK_BUILD_VERSION"] = f"{kernel_version}.{sublevel}"
+    if not env.get("ABK_BUILD_BUILD_TIME"):
+        from datetime import datetime, timezone
+        env["ABK_BUILD_BUILD_TIME"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
+        env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
+    control = nyasu / "kernel/abk_control"
+    generated = control / "build_manifest.c"
+    subprocess.run(["bash", str(control / "manifest.sh"), str(generated)], env=env, check=True)
+    # Use the precomputed source even when the kernel build runs in a sandbox.
+    kbuild = nyasu / "kernel/Kbuild"
+    text = kbuild.read_text(encoding="utf-8")
+    anchor = 'cmd_abk_manifest = bash "$<" "$@"'
+    if text.count(anchor) != 1:
+        raise BuildPreparationError("NyaSU 缺少预期的 ABK Control 清单生成规则")
+    text = text.replace(anchor, 'cmd_abk_manifest = cp "$<" "$@"').replace(
+        "$(KSU_KERNEL_DIR)/abk_control/manifest.sh FORCE", "$(KSU_KERNEL_DIR)/abk_control/build_manifest.c FORCE")
+    kbuild.write_text(text, encoding="utf-8")
+    print(f"ABK Control 清单已生成，共 {len(rows)} 条记录")
 
 
 def prepare_build(
@@ -487,26 +629,22 @@ def prepare_build(
 
     kernel_repo = find_kernel_repo(kernel_root)
     current_sublevel = sub_level or read_sublevel(kernel_root)
-    # Keep dependencies between declarative and function-hook packs in one SDK run.
-    use_orchestrator = any(pack.declarative for pack in packs)
-    sdk_packs = [pack for pack in packs if use_orchestrator and pack.sdk_enabled]
-    legacy = [pack for pack in packs if pack not in sdk_packs]
-    if legacy:
-        sdk_patch = worktree_root / "nyasu-sdk-aggregate.patch"
-        if active_nyasu_root is not None:
-            run_sdk(active_nyasu_root, legacy, sdk_patch)
+    applied = []
+    android = os.getenv("ABK_INPUT_ANDROID_VERSION") or os.getenv("ANDROID_VERSION", "")
+    needs_sdk = any(p.sdk_enabled or (p.root / "patches" / f"{android}-{kernel_version}").is_dir()
+                    for p in packs)
+    if packs and (active_nyasu_root or needs_sdk):
+        applied = apply_patchpacks(active_nyasu_root, kernel_repo, packs, kernel_version,
+                                   current_sublevel, worktree_root)
+    elif packs:
+        # Plain Linux patches need no SDK checkout for rootless builds.
         prepare_module_worktrees(
-            nyasu_root=active_nyasu_root,
-            kernel_repo=kernel_repo,
-            packs=legacy,
-            sdk_patch=sdk_patch,
-            kernel_version=kernel_version,
-            sub_level=current_sublevel,
-            worktree_root=worktree_root,
+            nyasu_root=None, kernel_repo=kernel_repo, packs=packs,
+            sdk_patch=worktree_root / "unused.patch", kernel_version=kernel_version,
+            sub_level=current_sublevel, worktree_root=worktree_root,
         )
-    if sdk_packs and active_nyasu_root is not None:
-        apply_patchpacks(active_nyasu_root, kernel_repo, sdk_packs, kernel_version, worktree_root)
     if active_nyasu_root is not None:
+        prepare_control(active_nyasu_root, applied, kernel_version, current_sublevel, worktree_root)
         integrate_nyasu(kernel_repo, active_nyasu_root)
         print(
             f"NyaSU 已接入 {kernel_repo}; modules={len(packs)}, "
@@ -541,7 +679,7 @@ def main(argv: list[str] | None = None) -> int:
             sub_level=args.sub_level.strip() or None,
             worktree_root=args.worktree_root.resolve(),
         )
-    except BuildPreparationError as exc:
+    except (BuildPreparationError, subprocess.CalledProcessError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     return 0
