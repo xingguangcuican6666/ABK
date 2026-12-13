@@ -389,15 +389,16 @@ fun FlashScreen(
     }
     // Summary prefetch is only needed when an active filter depends on summary
     // data. Avoiding eager log fetches keeps the workflow list smooth.
-    LaunchedEffect(visibleWorkflowGroups.map { it.runId }, shouldPrefetchWorkflowSummaries) {
+    LaunchedEffect(allWorkflowGroups.map { it.runId }, shouldPrefetchWorkflowSummaries) {
         if (!shouldPrefetchWorkflowSummaries) return@LaunchedEffect
         delay(200)
-        visibleWorkflowGroups.forEach { group ->
+        // Unresolved builds may already be hidden by the selected root filter.
+        allWorkflowGroups.forEach { group ->
             val run = recentRunById[group.runId]
-            if (group.shouldShowParameterDetails(run)) {
+            if (group.shouldShowParameterDetails(run) && group.runId !in state.buildParameterSummaries) {
                 vm.loadBuildParameterSummary(group.runId)
+                delay(150)
             }
-            delay(150)
         }
     }
     val selectedGroup = selectedRunId?.let { id -> allWorkflowGroups.firstOrNull { it.runId == id } }

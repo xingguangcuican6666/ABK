@@ -1,6 +1,5 @@
 package com.abk.kernel.ui.screens.flash
 
-import com.abk.kernel.ui.components.AppCheckbox
 import com.abk.kernel.ui.components.AppOutlinedButton
 import androidx.annotation.StringRes
 import androidx.compose.animation.fadeIn
@@ -11,7 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -127,13 +126,14 @@ internal fun flashFilterToMap(f: FlashFilter): Map<String, String> = mapOf(
 )
 
 internal fun flashFilterFromMap(m: Map<String, String?>): FlashFilter = FlashFilter(
-    kernelEnabled = m["ke"]?.toBooleanStrictOrNull() ?: true,
+    kernelEnabled = true,
     kernelKinds = m["kk"]?.takeIf { it.isNotBlank() }?.split(",")
         ?.mapNotNull { runCatching { FlashFilterKernelKind.valueOf(it) }.getOrNull() }
-        ?.toSet() ?: emptySet(),
+        ?.filter { it == FlashFilterKernelKind.NyaSu || it == FlashFilterKernelKind.None }
+        ?.take(1)?.toSet() ?: emptySet(),
     workflowStates = m["ws"]?.takeIf { it.isNotBlank() }?.split(",")
         ?.mapNotNull { runCatching { FlashFilterWorkflowState.valueOf(it) }.getOrNull() }
-        ?.toSet() ?: emptySet(),
+        ?.take(1)?.toSet() ?: emptySet(),
 )
 
 internal val FlashFilterSaver = androidx.compose.runtime.saveable.Saver<FlashFilter, Map<String, String>>(
@@ -189,6 +189,9 @@ internal fun manifestNoticeCandidates(
 internal fun WorkflowRun?.workflowState(): FlashFilterWorkflowState? = when {
     this == null -> null
     this.isActiveFlashRun() -> FlashFilterWorkflowState.Running
+    this.conclusion == "success" -> FlashFilterWorkflowState.Success
+    this.conclusion == "cancelled" -> FlashFilterWorkflowState.Cancelled
+    this.conclusion in setOf("failure", "timed_out", "action_required", "startup_failure") -> FlashFilterWorkflowState.Failed
     else -> FlashFilterWorkflowState.Finished
 }
 
@@ -251,14 +254,16 @@ internal fun limitWorkflowGroupsForDisplay(
 
 @StringRes
 internal fun FlashFilterKernelKind.labelRes() = when (this) {
+    FlashFilterKernelKind.NyaSu -> R.string.build_ksu_nyasu
     FlashFilterKernelKind.BakaSu -> R.string.flash_filter_kernel_bakasu
     FlashFilterKernelKind.SukiSu -> R.string.flash_filter_kernel_sukisu
     FlashFilterKernelKind.Official -> R.string.flash_filter_kernel_official
-    FlashFilterKernelKind.None -> R.string.flash_filter_kernel_none
+    FlashFilterKernelKind.None -> R.string.build_ksu_none
 }
 
 @StringRes
 internal fun FlashFilterKernelKind.shortLabelRes() = when (this) {
+    FlashFilterKernelKind.NyaSu -> R.string.build_ksu_nyasu
     FlashFilterKernelKind.BakaSu -> R.string.flash_kernel_bakasu
     FlashFilterKernelKind.SukiSu -> R.string.flash_kernel_sukisu
     FlashFilterKernelKind.Official -> R.string.flash_kernel_official
@@ -267,6 +272,9 @@ internal fun FlashFilterKernelKind.shortLabelRes() = when (this) {
 
 @StringRes
 internal fun FlashFilterWorkflowState.labelRes() = when (this) {
+    FlashFilterWorkflowState.Success -> R.string.build_success
+    FlashFilterWorkflowState.Failed -> R.string.flash_build_failed_chip
+    FlashFilterWorkflowState.Cancelled -> R.string.status_cancelled_label
     FlashFilterWorkflowState.Running -> R.string.flash_filter_workflow_running
     FlashFilterWorkflowState.Finished -> R.string.flash_filter_workflow_finished
 }
@@ -297,60 +305,51 @@ internal fun FlashFilterButton(
             onDismissRequest = { onExpandedChange(false) },
             modifier = Modifier.widthIn(min = 240.dp)
         ) {
-            FilterCheckRow(
-                label = stringResource(R.string.flash_filter_kernel),
-                checked = filter.kernelEnabled,
-                onCheckedChange = { onFilterChange(filter.copy(kernelEnabled = it)) }
-            )
-            FlashFilterKernelKind.entries.forEach { kind ->
-                FilterCheckRow(
-                    label = stringResource(kind.labelRes()),
-                    checked = kind in filter.kernelKinds,
-                    indent = true,
-                    onCheckedChange = { add ->
-                        onFilterChange(
-                            filter.copy(
-                                kernelKinds = if (add) filter.kernelKinds + kind else filter.kernelKinds - kind
-                            )
-                        )
-                    }
-                )
+            FilterHeading(stringResource(R.string.build_kernelsu_variant))
+            FilterChoice(stringResource(R.string.build_external_modules_all), filter.kernelKinds.isEmpty()) {
+                onFilterChange(filter.copy(kernelKinds = emptySet()))
+            }
+            listOf(FlashFilterKernelKind.NyaSu, FlashFilterKernelKind.None).forEach { kind ->
+                FilterChoice(stringResource(kind.labelRes()), kind in filter.kernelKinds) {
+                    onFilterChange(filter.copy(kernelKinds = setOf(kind)))
+                }
             }
             HorizontalDivider()
-            // No top-level "Workflow" toggle — only Running/Finished sub-filters.
-            FlashFilterWorkflowState.entries.forEach { st ->
-                FilterCheckRow(
-                    label = stringResource(st.labelRes()),
-                    checked = st in filter.workflowStates,
-                    onCheckedChange = { add ->
-                        onFilterChange(
-                            filter.copy(
-                                workflowStates = if (add) filter.workflowStates + st else filter.workflowStates - st
-                            )
-                        )
-                    }
-                )
+            FilterHeading(stringResource(R.string.flash_filter_build_state))
+            FilterChoice(stringResource(R.string.build_external_modules_all), filter.workflowStates.isEmpty()) {
+                onFilterChange(filter.copy(workflowStates = emptySet()))
             }
+            FlashFilterWorkflowState.entries.forEach { state ->
+                FilterChoice(stringResource(state.labelRes()), state in filter.workflowStates) {
+                    onFilterChange(filter.copy(workflowStates = setOf(state)))
+                }
+            }
+            HorizontalDivider()
+            androidx.compose.material3.TextButton(
+                onClick = { onFilterChange(FlashFilter()) },
+                enabled = filter != FlashFilter(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.extension_reset_action)) }
         }
     }
 }
 
 @Composable
-internal fun FilterCheckRow(
-    label: String,
-    checked: Boolean,
-    indent: Boolean = false,
-    onCheckedChange: (Boolean) -> Unit
-) {
+private fun FilterHeading(label: String) {
+    Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun FilterChoice(label: String, checked: Boolean, onSelect: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(start = if (indent) 32.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().selectable(
+            selected = checked, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onSelect
+        ).height(48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppCheckbox(checked = checked, onCheckedChange = onCheckedChange)
-        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.RadioButton(selected = checked, onClick = null)
+        Spacer(Modifier.width(12.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

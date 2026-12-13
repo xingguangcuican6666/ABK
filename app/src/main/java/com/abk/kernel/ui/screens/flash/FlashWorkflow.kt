@@ -15,7 +15,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,6 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkflowRunCard(
     group: WorkflowArtifactGroup,
@@ -285,12 +287,13 @@ internal fun WorkflowRunCard(
                         } else {
                             stringResource(R.string.flash_delete_workflow)
                         },
-                        tint = if (failedGhost) Color.White else colorScheme.onSurfaceVariant
+                        tint = if (failedGhost) colorScheme.error else colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Kernel kind chip only renders once we know the variant —

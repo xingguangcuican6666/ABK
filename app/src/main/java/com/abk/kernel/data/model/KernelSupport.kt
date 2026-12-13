@@ -488,6 +488,7 @@ object KernelSupport {
         val lower = value.orEmpty().lowercase()
         if (lower.isBlank()) return null
         return when {
+            "nyasu" in lower || "nya-su" in lower || "nya_su" in lower -> KSU_VARIANT_NYASU
             "bakasu" in lower || "baka-su" in lower || "baka_su" in lower -> KSU_VARIANT_BAKASU
             KSU_VARIANT_LEGACY_ALIASES.any { it in lower } -> KSU_VARIANT_BAKASU
             // Shorter pre-rename spelling ("ReSuki") that survives in old build logs and

@@ -434,6 +434,7 @@
     <string name="flash_delete_remote_workflow">同时删除远程 GitHub Actions 工作流记录</string>
     <string name="flash_refresh_artifacts">联网刷新构建产物</string>
     <string name="flash_refreshing_artifacts">正在刷新构建产物</string>
+    <string name="flash_filter_build_state">构建状态</string>
     <string name="flash_filter_title">筛选</string>
     <string name="flash_chip_building">正在构建</string>
     <string name="flash_build_failed_chip">构建失败</string>

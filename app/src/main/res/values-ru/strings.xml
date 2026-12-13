@@ -408,6 +408,7 @@
     <string name="flash_delete_workflow_msg">Кэшированные в ABK записи об артефактах этого workflow и локально скачанные файлы будут удалены.\n\nWorkflow %1$s</string>
     <string name="flash_delete_remote_workflow">Также удалить удалённую запись workflow в GitHub Actions</string>
     <string name="flash_refresh_artifacts">Обновить артефакты сборки</string>
+    <string name="flash_filter_build_state">Статус сборки</string>
     <string name="flash_filter_title">Фильтр</string>
     <string name="flash_chip_building">Сборка идёт</string>
     <string name="flash_build_failed_chip">Ошибка сборки</string>

@@ -4572,9 +4572,9 @@ class MainViewModel @JvmOverloads constructor(
                         title = "SukiSU",
                         items = buildSukiSuSettings()
                     )
-                    manager.isOfficialKernelSu() -> ManagerSettingsLoad(
+                    manager.runtimeKsuFamily() == KSU_VARIANT_NYASU || manager.isOfficialKernelSu() -> ManagerSettingsLoad(
                         backend = "kernelsu",
-                        title = "KernelSU",
+                        title = "KernelSU/NyaSU",
                         items = buildOfficialKernelSuSettings()
                     )
                     else -> ManagerSettingsLoad(
@@ -4746,7 +4746,7 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun buildOfficialKernelSuSettings(): List<ManagerSettingItem> =
         buildKernelSuFamilySettings(
-            backendTitle = "KernelSU",
+            backendTitle = "KernelSU/NyaSU",
             includeTools = false,
             includeKpm = true,
             includeSelinuxHide = true,
