@@ -1543,7 +1543,7 @@
     <string name="wizard_stamp">版本与时间</string>
     <string name="wizard_defaults">跟随默认设置</string>
     <string name="repository_switch">切换构建仓库</string>
-    <string name="repository_help">输入仓库名、所有者/仓库名或 GitHub 地址。所选分支根目录必须包含 overlay.yaml。</string>
+    <string name="repository_help">分支根目录需包含 overlay.yaml</string>
     <string name="repository_read_only">当前账号对该仓库只有读取权限，无法提交构建。</string>
     <string name="repository_private_owner">私有源码凭据只能用于自己的构建仓库。</string>
     <string name="repository_input">仓库名或地址</string>

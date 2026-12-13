@@ -1406,7 +1406,7 @@
     <string name="wizard_stamp">Version and time</string>
     <string name="wizard_defaults">Use defaults</string>
     <string name="repository_switch">Switch build repository</string>
-    <string name="repository_help">Enter a repository name, owner/repository or GitHub URL. The selected branch must contain overlay.yaml at the root.</string>
+    <string name="repository_help">Branch root must contain overlay.yaml</string>
     <string name="repository_read_only">This repository is read-only for your account. You cannot submit builds.</string>
     <string name="repository_private_owner">Private source credentials require a repository you own.</string>
     <string name="repository_input">Repository name or URL</string>

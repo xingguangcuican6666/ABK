@@ -200,14 +200,15 @@ internal fun WorkspaceFields(
             }
         }
     }
-    Text(stringResource(R.string.repository_help))
     OutlinedTextField(value = input, onValueChange = { onInput(it) },
         label = { Text(stringResource(R.string.repository_input)) },
+        placeholder = { Text("owner/repository") },
         singleLine = true, modifier = Modifier.fillMaxWidth())
     Box {
         OutlinedTextField(
             value = branch, onValueChange = { onBranch(it) },
             label = { Text(stringResource(R.string.repository_branch)) },
+            supportingText = { Text(stringResource(R.string.repository_help)) },
             placeholder = { Text(stringResource(R.string.repository_default_branch)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             trailingIcon = {
