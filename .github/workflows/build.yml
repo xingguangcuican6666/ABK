@@ -1072,14 +1072,15 @@ jobs:
           fi
           echo "ABK_CUSTOM_SOURCE_BASELINE=$(git -C "$KERNEL_ROOT/common" rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: 备份基准 defconfig
+        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
+
       - name: 设置模块构建 Python
-        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
-      - name: 准备 Root 方案与外部模块补丁
-        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
+      - name: 准备 Root 方案与 SDK 构建模块
         env:
           NYASU_MODULES: ${{ inputs.nyasu_modules }}
           NYASU_KERNEL_VERSION: ${{ inputs.kernel_version }}
@@ -1098,6 +1099,8 @@ jobs:
           ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
           ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
           ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
+          ABK_DROIDSPACES_REF: ${{ vars.ABK_DROIDSPACES_REF || '' }}
+          ABK_TARGET: ${{ inputs.source_mode == 'custom_git' && 'custom_source' || 'gki' }}
           ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
           ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
           ABK_FEATURE_USE_KPM: "false"
@@ -1182,11 +1185,6 @@ jobs:
               fi
             fi
           fi
-
-      - name: 添加一加 8E 处理器支持
-        if: inputs.supp_op
-        working-directory: ${{ env.KERNEL_ROOT }}/common/drivers
-        run: source "$GITHUB_WORKSPACE/build-modules/oneplus_8e/apply.sh"
 
       - name: 添加 KernelSU
         if: inputs.ksu_variant == 'Official' || inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU'
@@ -2770,54 +2768,6 @@ jobs:
             echo "已为 ${{ inputs.android_version }}-${{ inputs.kernel_version }} 2024-11 补充 vm_flags_clear helper"
           fi
 
-      - name: 备份基准 defconfig
-        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
-
-      - name: 应用 NTsync 补丁
-        if: ${{ inputs.use_ntsync }}
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: ntsync
-          ABK_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: source "$GITHUB_WORKSPACE/build-modules/ntsync/apply.sh"
-
-      - name: 应用 Networking 增强 (IPSet + BBR)
-        if: ${{ inputs.use_networking }}
-        env:
-          ABK_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: networking
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Networking enhancement failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: source "$GITHUB_WORKSPACE/build-modules/networking/apply.sh"
-
-      - name: 克隆虚拟化支持补丁仓库
-        if: inputs.virtualization_support != 'off'
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: virtualization
-          ABK_FEATURE_END: "false"
-          ABK_FEATURE_FAILURE_MESSAGE: "Virtualization patch download failed"
-          ABK_DROIDSPACES_REF: ${{ vars.ABK_DROIDSPACES_REF || '' }}
-          ABK_DROIDSPACES_DEFAULT_REF: v7.5.0
-        run: source "$GITHUB_WORKSPACE/build-modules/virtualization/fetch.sh"
-
-      - name: 集成虚拟化支持
-        if: inputs.virtualization_support != 'off'
-        env:
-          ABK_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: virtualization
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Virtualization integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: source "$GITHUB_WORKSPACE/build-modules/virtualization/apply.sh"
-
       - name: 应用 Unicode 绕过修复
         if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
@@ -2831,17 +2781,6 @@ jobs:
           else
             patch -p1 --forward < "$ACTION_BUILD/patches/unicode_bypass_fix_6.1+.patch" || true
           fi
-
-      - name: 配置 ZRAM 补丁栈
-        if: ${{ inputs.use_zram }}
-        env:
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: zram
-          ABK_FEATURE_END: "false"
-          ABK_FEATURE_FAILURE_MESSAGE: "ZRAM patch stack failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: source "$GITHUB_WORKSPACE/build-modules/zram/apply.sh"
 
       - name: 修复 6.6 WiFi/蓝牙兼容性（三星 + 小米）
         if: inputs.kernel_version == '6.6'
@@ -2889,29 +2828,6 @@ jobs:
 
           ensure_line_once "$XIAOMI_SYMBOL_LIST" "device_find_any_child"
 
-      - name: 配置 ZRAM 选项
-        if: ${{ inputs.use_zram }}
-        env:
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: zram
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "ZRAM configuration failed"
-        run: source "$GITHUB_WORKSPACE/build-modules/zram/configure.sh"
-
-      - name: 添加 BBG 防格机补丁
-        if: inputs.use_bbg
-        env:
-          ABK_SUB_LEVEL: ${{ inputs.sub_level }}
-          ABK_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: bbg
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "BBG integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: source "$GITHUB_WORKSPACE/build-modules/bbg/apply.sh"
-
       - name: 添加 DDK 防格机 LSM
         if: inputs.use_ddk
         env:
@@ -2925,16 +2841,6 @@ jobs:
           bash "$ZZH_PATCHES/ddk/setup.sh"
           test -f common/include/linux/xingguang_ddk.h
           grep -q '^CONFIG_XINGGUANG_DDK=y$' "$DEFCONFIG" || echo "CONFIG_XINGGUANG_DDK=y" >> "$DEFCONFIG"
-
-      - name: 应用 Re-Kernel
-        if: inputs.use_rekernel
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: rekernel
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Re-Kernel integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: source "$GITHUB_WORKSPACE/build-modules/rekernel/apply.sh"
 
       - name: 配置内核选项
         working-directory: ${{ env.KERNEL_ROOT }}

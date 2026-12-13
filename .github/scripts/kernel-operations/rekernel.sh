@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 echo "Integrating Re-Kernel..."
-TMP_REKERNEL=/tmp/rekernel
+TMP_REKERNEL="$RUNNER_TEMP/rekernel"
 rm -rf "$TMP_REKERNEL"
 git clone --depth 1 https://github.com/Sakion-Team/Re-Kernel.git "$TMP_REKERNEL"
 

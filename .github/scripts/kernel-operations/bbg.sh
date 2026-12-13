@@ -1,7 +1,38 @@
 #!/usr/bin/env bash
-curl -fsSL --retry 3 https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh -o "$RUNNER_TEMP/setup-bbg.sh"
-bash "$RUNNER_TEMP/setup-bbg.sh"
-BBG_MAKEFILE="Baseband-guard/Makefile"
+set -euo pipefail
+# Only import the BBG sources. Integration runs from the build host.
+security=common/security
+test -f "$security/Makefile"
+test -f "$security/Kconfig"
+test -f common/include/linux/lsm_hooks.h
+test ! -e "$security/baseband-guard"
+git clone --depth 1 https://github.com/vc-teahouse/Baseband-guard.git "$RUNNER_TEMP/bbg"
+mkdir "$security/baseband-guard"
+git -C "$RUNNER_TEMP/bbg" archive HEAD | tar -x -C "$security/baseband-guard"
+test -f "$security/baseband-guard/Makefile"
+test -f "$security/baseband-guard/Kconfig"
+if ! grep -qF 'baseband-guard/' "$security/Makefile"; then
+  printf '\nobj-$(CONFIG_BBG) += baseband-guard/\n' >> "$security/Makefile"
+fi
+python3 - <<'PY'
+from pathlib import Path
+path = Path("common/security/Kconfig")
+text = path.read_text()
+entry = 'source "security/baseband-guard/Kconfig"'
+if entry not in text:
+    offset = text.rfind("\nendmenu")
+    if offset < 0:
+        offset = len(text)
+    path.write_text(text[:offset] + "\n" + entry + "\n" + text[offset:])
+PY
+if ! grep -Eq '#define[[:space:]]+DEFINE_LSM\(' common/include/linux/lsm_hooks.h; then
+  cat "$security/baseband-guard/sepatch.txt" >> "$security/selinux/Makefile"
+  sed -i '/#include "avc.h"/a #ifndef BBG_USE_DEFINE_LSM\n#include "bbg_tracing.h"\n#endif' "$security/selinux/include/objsec.h"
+  sed -i '/u32 sockcreate_sid;/a #ifndef BBG_USE_DEFINE_LSM\n\tstruct bbg_cred_security_struct bbg_cred;\n#endif' "$security/selinux/include/objsec.h"
+  ln -s ../../baseband-guard/tracing/tracing.h "$security/selinux/include/bbg_tracing.h"
+fi
+if [ "$ABK_TARGET" = oneplus ]; then exit 0; fi
+BBG_MAKEFILE="common/security/baseband-guard/Makefile"
 if { { [ "${ABK_ANDROID_VERSION}" = "android12" ] && \
        [ "${ABK_KERNEL_VERSION}" = "5.10" ]; } || \
      { [ "${ABK_ANDROID_VERSION}" = "android13" ] && \

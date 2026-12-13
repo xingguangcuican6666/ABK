@@ -1,0 +1,7 @@
+id=abk_virtualization
+name=Droidspaces
+version=7.5.0
+description=集成虚拟化支持
+versionCode=70500
+priority=50
+abkTargets=gki,custom_source

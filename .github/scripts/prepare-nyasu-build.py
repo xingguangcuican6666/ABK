@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
+from functools import partial
 import subprocess
 import sys
 import tempfile
@@ -409,6 +411,81 @@ def prepare_module_worktrees(
         merge_module_commit(kernel_repo, commit, module_id, "Linux")
 
 
+def builtin_repositories():
+    """Select sources only. Both origins go through discover_packs and SDK planning."""
+    root = Path(__file__).resolve().parents[2] / "build-modules"
+    repo = os.getenv("GITHUB_REPOSITORY", "NawaMochi/ABK")
+    revision = os.getenv("GITHUB_SHA", "codex/abk-ui-build-flow")
+    for directory in sorted(root.iterdir()):
+        key = directory.name
+        flag = "ABK_FEATURE_SUPP_OP" if key == "oneplus_8e" else "ABK_FEATURE_USE_" + key.upper()
+        enabled = os.getenv(flag, "false").lower() == "true"
+        if key == "virtualization":
+            enabled = os.getenv("ABK_BUILD_VIRTUALIZATION_SUPPORT") in {"678", "345", "123", "on"}
+        if enabled:
+            yield directory, f"https://github.com/{repo}/tree/{revision}/build-modules/{key}"
+
+
+def host_operations(android, kernel, sublevel, operations, workspace):
+    """Only build-host code is executable. No script path or argument comes from a pack."""
+    scripts = Path(__file__).resolve().parent / "kernel-operations"
+    checkout = scripts.parents[2]
+    oplus = os.getenv("ABK_TARGET") == "oneplus"
+    allowed = {"bbg", "oplus_zram", "oplus_lz4kd", "oplus_unicode"} if oplus else {
+        "bbg", "networking", "zram", "ntsync", "virtualization", "rekernel"
+    }
+    unknown = operations - allowed
+    if unknown:
+        raise BuildPreparationError(f"构建目标不支持宿主操作: {sorted(unknown)}")
+
+    def execute(name, tree):
+        tree = tree.resolve()
+        tmp = tree.parent / "resources"
+        tmp.mkdir(exist_ok=True)
+        config = tree / "arch/arm64/configs/gki_defconfig"
+        slot = os.getenv("ABK_BUILD_VIRTUALIZATION_SUPPORT", "on")
+        env = dict(os.environ, KERNEL_ROOT=str(tree.parent), COMMON_ROOT=str(tree),
+                   DEFCONFIG=str(config), DEFCONFIG_PATH=str(config), RUNNER_TEMP=str(tmp),
+                   WORKSPACE=str(workspace), GITHUB_WORKSPACE=str(checkout),
+                   ABK_TARGET="oneplus" if oplus else "gki", ABK_ANDROID_VERSION=android,
+                   ABK_KERNEL_VERSION=kernel, KERNEL_VERSION=kernel, ABK_SUB_LEVEL=sublevel,
+                   ABK_VIRTUALIZATION_SUPPORT="on" if slot == "off" else slot,
+                   ABK_DROIDSPACES_DEFAULT_REF="v7.5.0",
+                   EFFECTIVE_USE_LZ4KD="true" if "oplus_lz4kd" in operations else "false",
+                   GITHUB_ENV=str(tmp / "outputs"))
+        env.pop("BASH_ENV", None)
+
+        def script(filename, cwd=tree):
+            subprocess.run(["bash", "-euo", "pipefail", str(scripts / (filename + ".sh"))],
+                           cwd=cwd, env=env, check=True)
+
+        if name in {"oplus_zram", "oplus_unicode"} and not (workspace / "kernel_patches").exists():
+            run(["git", "clone", "--depth=1", "https://github.com/Xiaomichael/kernel_patches.git",
+                 str(workspace / "kernel_patches")])
+        if name == "virtualization":
+            # .orig is often gitignored and absent from a detached worktree.
+            shutil.copyfile(config, tmp / "defconfig.orig")
+            env["ABK_DEFCONFIG_BASE"] = str(tmp / "defconfig.orig")
+            script("virtualization_fetch")
+            if os.getenv("GITHUB_ENV"):
+                with Path(os.environ["GITHUB_ENV"]).open("a") as output:
+                    for line in (tmp / "outputs").read_text().splitlines():
+                        if line.startswith(("VIRTUALIZATION_PATCHES_REF=", "VIRTUALIZATION_PATCHES_SHA=")):
+                            print(line, file=output)
+            env["VIRTUALIZATION_SUPPORT_PATCHES"] = str(
+                tmp / "virtualization-support-patches/Documentation/resources/kernel-patches/GKI")
+        if name == "bbg":
+            script("bbg", tree.parent)
+            if oplus:
+                script("oplus_bbg_config")
+            return
+        script(name, tree.parent if name == "rekernel" else tree)
+        if name == "zram":
+            script("zram_config", tree.parent)
+
+    return {name: partial(execute, name) for name in allowed}
+
+
 def apply_patchpacks(
     nyasu: Path | None, kernel: Path, packs: list[ModulePack], kernel_version: str,
     sublevel: str, worktree_root: Path,
@@ -432,6 +509,8 @@ def apply_patchpacks(
     finally:
         sys.path.pop(0)
 
+    if not hasattr(patchpack, "ConfigMerge") or not hasattr(engine, "ordered_modules"):
+        raise BuildPreparationError("当前 NyaSU SDK 缺少配置合并和模块依赖排序，请升级 SDK")
     repos = {"common": kernel}
     if nyasu:
         repos["KernelSU"] = nyasu
@@ -448,9 +527,10 @@ def apply_patchpacks(
             if cycle:
                 raise BuildPreparationError(f"模块依赖成环: {cycle}")
             plans = []
+            operations = set()
             for group in engine.group_modules(modules):
                 edits = {}
-                for module in sorted(group.modules, key=lambda m: (-m.priority, m.id)):
+                for module in engine.ordered_modules(group.modules):
                     pack = by_root[module.root]
                     children = []
                     before = sum(map(len, edits.values()))
@@ -458,6 +538,11 @@ def apply_patchpacks(
                         for repo, action in patchpack.plan(pack.root, root, android, kernel_version, print):
                             if repo not in repos:
                                 continue
+                            if action[1]["op"] == "host":
+                                operation = action[1]["name"]
+                                if operation in operations:
+                                    raise BuildPreparationError(f"重复的宿主操作: {operation}")
+                                operations.add(operation)
                             edits.setdefault(repo, []).append(action)
                             child = action[1].get("child")
                             if child and child not in children:
@@ -475,6 +560,7 @@ def apply_patchpacks(
                     print(f"{module.id}: {sum(map(len, edits.values())) - before} 个补丁步骤")
                 plans.append((group.name, edits))
 
+            handlers = host_operations(android, kernel_version, sublevel, operations, root)
             states = {}
             for name, repo in repos.items():
                 configure_git_identity(repo)
@@ -484,12 +570,17 @@ def apply_patchpacks(
                 merged = root / "merged" / name
                 state.worktree(merged)
                 try:
+                    configs = patchpack.ConfigMerge()
+                    driver_lines = []
                     for index, (label, edits) in enumerate(plans):
                         if not edits.get(name):
                             continue
                         tree = root / str(index) / name
                         state.worktree(tree)
                         try:
+                            original = patchpack.config_snapshot(tree) if name == "common" else None
+                            makefile = tree / "drivers/Makefile"
+                            initial = makefile.read_bytes() if name == "common" and makefile.is_file() else None
                             for item in edits[name]:
                                 if isinstance(item, Path):
                                     apply_patch_file(tree, item, label)
@@ -498,7 +589,15 @@ def apply_patchpacks(
                                     patch.write_text(item, encoding="utf-8")
                                     run(["git", "apply", "-p2", str(patch)], cwd=tree)
                                 else:
-                                    patchpack.apply_step(tree, item, run)
+                                    patchpack.apply_step(tree, item, run, handlers=handlers,
+                                                         configs=configs, label=label)
+                            if original is not None:
+                                configs.collect(tree, original, label)
+                            if initial and makefile.is_file() and not makefile.is_symlink():
+                                updated = makefile.read_bytes()
+                                if updated.startswith(initial) and updated != initial:
+                                    driver_lines.extend(updated[len(initial):].splitlines(keepends=True))
+                                    makefile.write_bytes(initial)
                             delta = state.diff(tree)
                         finally:
                             state.drop_worktree(tree)
@@ -506,6 +605,14 @@ def apply_patchpacks(
                             patch = root / "group.patch"
                             patch.write_text(delta, encoding="utf-8")
                             apply_patch_file(merged, patch, label)
+                    if name == "common":
+                        configs.write(merged)
+                        if driver_lines:
+                            makefile = merged / "drivers/Makefile"
+                            if makefile.is_symlink() or not makefile.is_file():
+                                raise BuildPreparationError("drivers/Makefile 合并冲突")
+                            with makefile.open("ab") as stream:
+                                stream.writelines(dict.fromkeys(driver_lines))
                     if name == "KernelSU":
                         engine.configure_nyasu_manager(
                             merged, os.environ.get("ABK_MANAGER_CERT_SIZE", "1407"),
@@ -526,7 +633,7 @@ def apply_patchpacks(
                     state.drop_worktree(merged)
             for repo, patch in pending:
                 run(["git", "apply", str(patch)], cwd=repo)
-        except (engine.PatchError, OSError, ValueError, KeyError, TypeError) as exc:
+        except (engine.PatchError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
             raise BuildPreparationError(f"模块编排失败: {exc}") from exc
     return applied
 
@@ -569,19 +676,6 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
         env["ABK_BUILD_BUILD_TIME"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
         env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
-    # Built-in modules are selected by the workflow, independently of nyasu_modules.
-    module_root = Path(__file__).resolve().parents[2] / "build-modules"
-    repository = env.get("GITHUB_REPOSITORY", "NawaMochi/ABK")
-    revision = env.get("GITHUB_SHA", "codex/abk-ui-build-flow")
-    for key in ("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization",
-                "oneplus_8e", "oplus_zram", "oplus_lz4kd", "oplus_bbr", "oplus_proxy", "oplus_unicode"):
-        flag = "ABK_FEATURE_SUPP_OP" if key == "oneplus_8e" else "ABK_FEATURE_USE_" + key.upper()
-        enabled = env.get(flag, "").lower() == "true"
-        if key == "virtualization":
-            enabled = env.get("ABK_BUILD_VIRTUALIZATION_SUPPORT", "off") in {"678", "345", "123", "on"}
-        if enabled:
-            url = f"https://github.com/{repository}/tree/{revision}/build-modules/{key}"
-            rows.append(f"before_build\t{module_root / key}\t{url}\tmodule\t{url}\t\n")
     manifest.write_text("".join(rows), encoding="utf-8")
     control = nyasu / "kernel/abk_control"
     generated = control / "build_manifest.c"
@@ -626,11 +720,23 @@ def prepare_build(
         run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", url, str(destination)])
         module_repositories.append((destination, url))
 
+    module_repositories.extend(builtin_repositories())
     packs = [
         pack
         for repository_root, url in module_repositories
         for pack in discover_packs(repository_root, url, root_solution=root_solution)
     ]
+    target = os.getenv("ABK_TARGET", "gki")
+    for pack in packs:
+        if not pack.sdk_enabled:
+            continue
+        props = dict(line.split("=", 1) for line in (pack.root / "module.prop").read_text().splitlines()
+                     if "=" in line and not line.startswith("#"))
+        if "abkTargets" in props and target not in props["abkTargets"].split(","):
+            raise BuildPreparationError(f"{pack.module_id} 不适用于 {target}")
+        excluded = props.get("abkExcludeCpuPrefix")
+        if excluded and os.getenv("CPU", "").startswith(excluded):
+            raise BuildPreparationError(f"{pack.module_id} 不支持 {excluded} 系列 CPU")
     ids = [pack.module_id for pack in packs]
     duplicates = sorted({module_id for module_id in ids if ids.count(module_id) > 1})
     if duplicates:

@@ -1,0 +1,7 @@
+id=abk_oplus_zram
+name=Oplus ZRAM
+version=1.0
+description=Oplus 基础压缩补丁
+versionCode=100
+priority=50
+abkTargets=oneplus

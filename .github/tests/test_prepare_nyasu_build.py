@@ -423,3 +423,71 @@ def test_conflict_reports_module_name_and_conflicting_path(tmp_path: Path) -> No
         )
     assert "::error::" not in str(exc_info.value)
     assert git(kernel, "status", "--porcelain") == ""
+
+
+def test_builtin_and_exported_packs_have_identical_discovery(tmp_path):
+    root = SCRIPT.parents[2] / "build-modules"
+    packs = prepare.discover_packs(root, "local")
+    assert len(packs) == len({p.module_id for p in packs}) == 12
+    for pack in packs:
+        assert pack.declarative and pack.sdk_enabled
+        exported = tmp_path / pack.module_id
+        shutil.copytree(pack.root, exported)
+        for solution in ("None", "NyaSU"):
+            external, = prepare.discover_packs(exported, "external", root_solution=solution)
+            assert external.module_id == pack.module_id
+
+
+def test_sdk_applies_combined_packs_and_rejects_conflict(tmp_path, monkeypatch):
+    sdk = SCRIPT.parents[3] / "NyaSU" / "sdk"
+    if not sdk.exists():
+        pytest.skip("Requires a sibling NyaSU checkout")
+    monkeypatch.setenv("ABK_INPUT_ANDROID_VERSION", "android14")
+    kernel = tmp_path / "common"
+    config = "arch/arm64/configs/gki_defconfig"
+    init_repo(kernel, {"drivers/Makefile": "# drivers\n", config: "CONFIG_BASE=y\n",
+                       "net/ipv4/Kconfig": "config TCP_CONG_BIC\n"})
+    work = tmp_path / "work"
+    (work / "sdk-only").mkdir(parents=True)
+    (work / "sdk-only/sdk").symlink_to(sdk)
+    monkeypatch.setenv("ABK_FEATURE_SUPP_OP", "true")
+    monkeypatch.setenv("ABK_FEATURE_USE_NETWORKING", "true")
+    packs = [prepare.discover_packs(path, url)[0] for path, url in prepare.builtin_repositories()]
+    assert {p.module_id for p in packs} == {"abk_oneplus_8e", "abk_networking"}
+    external = tmp_path / "external"
+    shutil.copytree(SCRIPT.parents[2] / "build-modules/oplus_bbr", external)
+    conflicting = prepare.discover_packs(external, "external")
+    with pytest.raises(prepare.BuildPreparationError, match="CONFIG_TCP_CONG"):
+        prepare.apply_patchpacks(None, kernel, packs + conflicting, "6.1", "118", work)
+    assert not git(kernel, "status", "--porcelain")
+    applied = prepare.apply_patchpacks(None, kernel, packs, "6.1", "118", work)
+    assert len(applied) == 2
+    assert (kernel / "drivers/hmbird_patch.c").is_file()
+    assert "obj-y += hmbird_patch.o" in (kernel / "drivers/Makefile").read_text()
+    assert "CONFIG_TCP_CONG_BBR=y" in (kernel / config).read_text()
+
+
+def test_rootless_oplus_uses_sdk_without_external_urls(tmp_path, monkeypatch):
+    sdk = SCRIPT.parents[3] / "NyaSU" / "sdk"
+    if not sdk.exists():
+        pytest.skip("Requires a sibling NyaSU checkout")
+    work = tmp_path / "work"
+    (work / "sdk-only").mkdir(parents=True)
+    (work / "sdk-only/sdk").symlink_to(sdk)
+    config = "arch/arm64/configs/gki_defconfig"
+    kernel = tmp_path / "common"
+    init_repo(kernel, {"drivers/Makefile": "# drivers\n", config: "CONFIG_BASE=y\n"})
+    monkeypatch.setenv("ABK_TARGET", "oneplus")
+    monkeypatch.setenv("ANDROID_VERSION", "android14")
+    monkeypatch.setenv("ABK_FEATURE_USE_OPLUS_PROXY", "true")
+    monkeypatch.setenv("ABK_FEATURE_USE_OPLUS_BBR", "true")
+    args = dict(root_solution="None", kernel_root=tmp_path, nyasu_root=tmp_path / "unused",
+                modules_input="", kernel_version="6.1", sub_level="118", worktree_root=work)
+    monkeypatch.setenv("CPU", "mt6991")
+    with pytest.raises(prepare.BuildPreparationError, match="abk_oplus_proxy"):
+        prepare.prepare_build(**args)
+    monkeypatch.setenv("CPU", "sm8650")
+    prepare.prepare_build(**args)
+    text = (kernel / config).read_text()
+    assert "CONFIG_TCP_CONG_BBR=y" in text and "CONFIG_IP_SET_MAX=65534" in text
+    assert not (tmp_path / "unused").exists()

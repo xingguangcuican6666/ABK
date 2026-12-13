@@ -1,0 +1,7 @@
+id=abk_oplus_unicode
+name=Unicode
+version=1.0
+description=Unicode 零宽绕过修复
+versionCode=100
+priority=50
+abkTargets=oneplus

@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "op": "host",
+      "path": "common/.",
+      "name": "oplus_lz4kd"
+    },
+    {
+      "op": "config",
+      "path": "common/arch/arm64/configs/gki_defconfig",
+      "values": {
+        "CONFIG_CRYPTO_LZ4KD": "y",
+        "CONFIG_CRYPTO_LZ4K_OPLUS": "y",
+        "CONFIG_ZRAM_WRITEBACK": "y"
+      }
+    }
+  ],
+  "kernels": [
+    "5.10",
+    "5.15",
+    "6.1",
+    "6.6"
+  ]
+}

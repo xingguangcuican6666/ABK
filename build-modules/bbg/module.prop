@@ -1,0 +1,7 @@
+id=abk_bbg
+name=BBG
+version=1.0
+description=添加 BBG 防格机补丁
+versionCode=100
+priority=50
+abkTargets=gki,custom_source,oneplus

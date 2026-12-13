@@ -19,13 +19,14 @@ if [ "${EFFECTIVE_ZRAM_LEGACY_LZ4K:-true}" = "true" ]; then
   for zram_patch_name in lz4kd.patch lz4k_oplus.patch; do
     zram_patch_file="$SUKISU_PATCHES/other/zram/zram_patch/${ABK_KERNEL_VERSION}/$zram_patch_name"
     if [ ! -f "$zram_patch_file" ]; then
-      echo "::warning::$zram_patch_name 不存在，跳过 ${ABK_KERNEL_VERSION} 的 SukiSU ZRAM 集成补丁"
-      continue
+      echo "::error::$zram_patch_name 不存在"
+      exit 1
     fi
 
     cp "$zram_patch_file" ./
     if ! patch -p1 -F 3 < "$zram_patch_name"; then
-      echo "::warning::$zram_patch_name 应用失败，可能已应用或上下文不匹配"
+      echo "::error::$zram_patch_name 应用失败"
+      exit 1
     fi
   done
 else

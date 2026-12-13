@@ -65,6 +65,8 @@ jobs:
     timeout-minutes: 120
 
     env:
+      ABK_TARGET: oneplus
+      ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
       CPU: ${{ inputs.cpu }}
       DEVICE_MANIFEST: ${{ inputs.device_manifest }}
       ANDROID_VERSION: ${{ inputs.android_version }}
@@ -344,13 +346,11 @@ jobs:
           repo_sync_retry
 
       - name: 设置模块构建 Python
-        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
-      - name: 准备 Root 方案与外部模块补丁
-        if: inputs.ksu_variant == 'NyaSU' || inputs.nyasu_modules != ''
+      - name: 准备 Root 方案与 SDK 构建模块
         shell: bash
         run: |
           set -euo pipefail
@@ -403,30 +403,21 @@ jobs:
 
           cd "$WORKSPACE"
           rm -rf kernel_patches SukiSU_patch susfs4oki
-          git clone https://github.com/Xiaomichael/kernel_patches.git --depth=1
           if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             git clone https://github.com/cctv18/susfs4oki.git \
               -b "oki-${ANDROID_VERSION}-${KERNEL_VERSION}" \
               --depth=1
           fi
 
-          if [ "$USE_BBG" = "true" ] && [ "$EFFECTIVE_KPM" = "false" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/bbg/oplus.sh"
-          fi
-
-          source "$GITHUB_WORKSPACE/build-modules/oplus_zram/prepare.sh"
-
           cd "$KERNEL_ROOT"
           MANUAL_HOOK_PATCH_NAME=""
-          if [ "$EFFECTIVE_USE_LZ4KD" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_lz4kd/prepare.sh"
-          fi
 
           if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             cp "$WORKSPACE/susfs4oki/kernel_patches/50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" "$COMMON_ROOT/" || true
             cp "$WORKSPACE"/susfs4oki/kernel_patches/fs/* "$COMMON_ROOT/fs/" || true
             cp "$WORKSPACE"/susfs4oki/kernel_patches/include/linux/* "$COMMON_ROOT/include/linux/" || true
           elif [ "$KSU_VARIANT" = "SukiSU" ] || [ "$KSU_VARIANT" = "BakaSU" ]; then
+            git clone https://github.com/Xiaomichael/kernel_patches.git --depth=1 "$WORKSPACE/kernel_patches"
             case "$KSU_VARIANT" in
               BakaSU)
                 MANUAL_HOOK_PATCH_NAME="scope_min_manual_hooks_v1.9.patch"
@@ -457,14 +448,6 @@ jobs:
           cd "$COMMON_ROOT"
           if [ -n "$MANUAL_HOOK_PATCH_NAME" ]; then
             patch -p1 < "$MANUAL_HOOK_PATCH_NAME" || true
-          fi
-          if [ "$USE_UNICODE_BYPASS" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_unicode/apply.sh"
-          fi
-          if [ "$EFFECTIVE_USE_LZ4KD" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_lz4kd/apply.sh"
-          else
-            source "$GITHUB_WORKSPACE/build-modules/oplus_zram/apply.sh"
           fi
           if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ] && [ "$KSU_VARIANT" != "NyaSU" ]; then
             [ -f "50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" ] && \
@@ -1135,20 +1118,8 @@ jobs:
               echo "检测到 KPM Kconfig，已显式关闭 CONFIG_KPM。"
             fi
           fi
-          if [ "$USE_BBG" = "true" ] && [ "$EFFECTIVE_KPM" = "false" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/bbg/oplus-configure.sh"
-          fi
-          if [ "$USE_BBR" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_bbr/apply.sh"
-          fi
-          if [ "$EFFECTIVE_USE_LZ4KD" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_lz4kd/configure.sh"
-          fi
           if [ "$KERNEL_VERSION" = "6.1" ] || [ "$KERNEL_VERSION" = "6.6" ] || [ "$KERNEL_VERSION" = "6.12" ]; then
             echo "CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y" >> "$DEFCONFIG_PATH"
-          fi
-          if [ "$EFFECTIVE_PROXY_OPTIMIZATION" = "true" ]; then
-            source "$GITHUB_WORKSPACE/build-modules/oplus_proxy/apply.sh"
           fi
           if [ "$KERNEL_VERSION" = "5.10" ] || [ "$KERNEL_VERSION" = "5.15" ]; then
             sed -i 's/^CONFIG_LTO=n/CONFIG_LTO=y/' "$DEFCONFIG_PATH" || true

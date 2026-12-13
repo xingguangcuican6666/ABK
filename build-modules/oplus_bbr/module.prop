@@ -1,0 +1,7 @@
+id=abk_oplus_bbr
+name=Oplus BBR
+version=1.0
+description=BBR 和 FQ
+versionCode=100
+priority=50
+abkTargets=oneplus

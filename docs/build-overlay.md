@@ -270,16 +270,25 @@ v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客�
 | networking | use_networking | IPSet 和 BBR |
 | rekernel | use_rekernel | 内置 Re-Kernel |
 | virtualization | virtualization_support | 5.10 至 6.6 选择 678、123 或 345，6.12 和 6.18 选择 on，关闭为 off |
-| oneplus_8e | supp_op | 仅 GKI，Android 17 / 6.18 禁用。使用当前工作区仓库根目录的 hmbird_patch.c |
+| oneplus_8e | supp_op | 仅 GKI，Android 17 / 6.18 禁用。使用模块自带的 files/hmbird_patch.c |
 | oplus_lz4kd | use_lz4kd | OnePlus 5.10、5.15、6.1、6.6，替换基础压缩补丁的应用步骤 |
 | oplus_bbr | use_bbr | OnePlus BBR 和 FQ |
 | oplus_proxy | use_proxy_optimization | OnePlus 非 MTK 设备 |
 | oplus_unicode | use_unicode_bypass | OnePlus Unicode 零宽绕过修复 |
 
-OnePlus 会自动准备 `oplus_zram` 的基础压缩资源，不需要在 Overlay 中添加开关。未启用 LZ4KD 时，6.1 应用 LZ4 和 Zstd 补丁，6.6 应用 LZ4 补丁。BBG 使用 `bbg/oplus.sh` 和 `bbg/oplus-configure.sh`。
-自定义构建与矩阵构建共用 `oneplus-build.yml`。补丁资源仍来自原上游，内建模块负责下载、应用和配置。
+OnePlus 会自动准备 `oplus_zram` 的基础压缩资源，不需要在 Overlay 中添加开关。未启用 LZ4KD 时，6.1 应用 LZ4 和 Zstd 补丁，6.6 应用 LZ4 补丁。BBG 按构建目标选择配置。
+自定义构建与矩阵构建共用 `oneplus-build.yml`。
 
-这些目录位于 ABK 的 `build-modules/` 下。GKI 和自定义源码构建沿用工作流的补丁应用顺序，
-不根据界面顺序调整执行顺序。OnePlus 沿用专用工作流。NyaSU 的构建清单记录选中的内置模块，
-不能据此推断自定义源码的可选补丁一定成功。Droidspaces 的配置与补丁参考
+### 将内建模块移到外部仓库
+
+复制 `build-modules/<目录名>/` 的全部内容到新仓库的 main 分支根目录。模块集可在根目录下放多个这样的子目录。关闭原内建开关，再将新仓库 URL 加入构建模块列表。同一 ID 同时出现两次会报错。OnePlus 自动选择基础包 `oplus_zram`，若要用外部包替换它，在自己的工作流中关闭 `ABK_FEATURE_USE_OPLUS_ZRAM`。
+
+- `module.prop` 定义 SDK 的 id、版本、priority 和可选的 depends。ABK 另支持可选的 `abkTargets=gki,custom_source,oneplus` 和 `abkExcludeCpuPrefix=mt`。选择不兼容的包会报错。
+- `patchpack.json` 声明文件、版本限制和配置。纯声明式示例见 `oneplus_8e` 和 `oplus_bbr`。None 只应用 Linux 步骤，NyaSU 还会处理 KernelSU 步骤。
+- `module.conf` 保留 ABK Control 展示信息。构建清单根据实际编排的模块生成。
+- `host` 步骤依赖 ABK 构建端的 `.github/scripts/kernel-operations/`。外部模块只能请求预注册的操作名，无法指定脚本或执行命令。其他构建器需要注册相同操作。部分操作会从原上游下载补丁资源。
+
+界面顺序不影响编排。依赖组使用独立工作树，组内依赖优先，再按优先级降序和 ID 升序处理。冲突会终止构建。声明式配置使用 `config` 操作，路径为 `common/arch/arm64/configs/gki_defconfig`，`values` 中的配置值均为字符串。
+
+Droidspaces 的配置与补丁参考
 [上游 GKI 指南](https://github.com/ravindu644/Droidspaces-OSS/blob/v7.5.0/Documentation/Kernel-Configuration.md)。

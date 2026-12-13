@@ -271,9 +271,9 @@ enable_config_if_defined CONFIG_TMPFS_POSIX_ACL
 # 原厂厂商模块会拒绝加载导致 bootloop。ABK 只产出 boot.img，无法同时重刷
 # vendor_boot / vendor_dlkm / system_dlkm，因此这两项一律不由本步骤开启。
 # (android16-6.12 与 android17-6.18 的 stock gki_defconfig 自带这两项，属上游基线，保持原样。)
-[ -f "$DEFCONFIG.orig" ] || fail "缺少 defconfig 基线 $DEFCONFIG.orig，无法校验虚拟化配置是否破坏 kABI"
+[ -f "$ABK_DEFCONFIG_BASE" ] || fail "缺少 defconfig 基线 $ABK_DEFCONFIG_BASE，无法校验虚拟化配置是否破坏 kABI"
 for forbidden in CONFIG_CFS_BANDWIDTH CONFIG_CGROUP_PIDS; do
-  if ! grep -qxF "${forbidden}=y" "$DEFCONFIG.orig" && grep -qxF "${forbidden}=y" "$DEFCONFIG"; then
+  if ! grep -qxF "${forbidden}=y" "$ABK_DEFCONFIG_BASE" && grep -qxF "${forbidden}=y" "$DEFCONFIG"; then
     fail "虚拟化支持拒绝开启 ${forbidden}: GKI 上无 kABI 补丁覆盖，会导致厂商模块拒绝加载并 bootloop"
   fi
 done
