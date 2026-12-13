@@ -430,7 +430,7 @@ class MainViewModel @JvmOverloads constructor(
                     if (cancelling && status != "completed") {
                         it.copy(recentRuns = it.recentRuns.replaceRun(run))
                     } else {
-                        it.withBuildRunDisplay(
+                        it.copy(recentRuns = it.recentRuns.replaceRun(run)).withBuildRunDisplay(
                             run = run,
                             status = bs,
                             progress = progress,
@@ -475,18 +475,8 @@ class MainViewModel @JvmOverloads constructor(
             onRunPolled = { raw ->
                 val run = _uiState.value.workspaceRun(raw)
                 updateWithGhostPersist { state ->
-                    var next = state.copy(recentRuns = state.recentRuns.replaceRun(run))
-                    val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
-                        (run.isFailedFlashRun() && run.id !in state.dismissedFailedRunIds)
-                    if (trackDisplay) {
-                        next = next.withBuildRunDisplay(
-                            run = run,
-                            status = run.toBuildStatus(),
-                            progress = state.buildProgressByRunId[run.id]
-                                ?: BuildProgressUtils.defaultFor(run),
-                        )
-                    }
-                    next
+                    state.copy(recentRuns = state.recentRuns.replaceRun(run))
+                        .withRefreshedRun(run, trackFailure = true)
                 }
                 syncBuildQueueWithRun(run, run.toBuildStatus())
             },
@@ -2512,20 +2502,7 @@ class MainViewModel @JvmOverloads constructor(
                         _uiState.update { it.copy(recentRuns = runs) }
                         runs.forEach { run ->
                             syncBuildQueueWithRun(run, run.toBuildStatus())
-                            val state = _uiState.value
-                            val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
-                                (run.isFailedFlashRun() && run.id !in state.dismissedFailedRunIds &&
-                                    (run.id in state.sessionGhostFailedRuns ||
-                                        state.buildQueue.any { it.runId == run.id }))
-                            if (trackDisplay) {
-                                updateWithGhostPersist {
-                                    it.withBuildRunDisplay(
-                                        run = run,
-                                        status = run.toBuildStatus(),
-                                        progress = it.buildProgressByRunId[run.id] ?: BuildProgressUtils.defaultFor(run)
-                                    )
-                                }
-                            }
+                            updateWithGhostPersist { it.withRefreshedRun(run) }
                         }
                         if (!lightweight && state.canSubmitBuild) {
                             autoMonitorRunningCustomBuild(username, repoName, runs)
@@ -2864,14 +2841,14 @@ class MainViewModel @JvmOverloads constructor(
             if (runId !in _uiState.value.cancellingWorkflowRunIds) return
             when (val r = github.getWorkflowRun(owner, repoName, runId)) {
                 is Result.Success -> {
-                    val run = r.data
+                    val run = _uiState.value.workspaceRun(r.data)
                     if (run.status == "completed") {
                         monitoredRunIds.remove(runId)
-                        _uiState.update { state ->
+                        updateWithGhostPersist { state ->
                             state.copy(
                                 cancellingWorkflowRunIds = state.cancellingWorkflowRunIds - runId,
                                 recentRuns = state.recentRuns.replaceRun(run)
-                            )
+                            ).withRefreshedRun(run)
                         }
                         processBuildQueue()
                         return
@@ -3205,6 +3182,24 @@ class MainViewModel @JvmOverloads constructor(
                     if (it.deletingWorkflowRunId == runId) it.copy(deletingWorkflowRunId = null) else it
                 }
             }
+        }
+    }
+
+    // A historical failure can update the flash placeholder without replacing a live build.
+    private fun MainUiState.withRefreshedRun(run: WorkflowRun, trackFailure: Boolean = false): MainUiState {
+        if (activeBuildRuns.any { it.id == run.id }) {
+            return withBuildRunDisplay(
+                run, run.toBuildStatus(), buildProgressByRunId[run.id] ?: BuildProgressUtils.defaultFor(run)
+            )
+        }
+        val saved = run.id in sessionGhostFailedRuns
+        return when {
+            saved && !run.isFailedFlashRun() ->
+                copy(sessionGhostFailedRuns = sessionGhostFailedRuns - run.id)
+            run.isFailedFlashRun() && run.id !in dismissedFailedRunIds &&
+                (trackFailure || saved || buildQueue.any { it.runId == run.id }) ->
+                copy(sessionGhostFailedRuns = sessionGhostFailedRuns + (run.id to run))
+            else -> this
         }
     }
 
