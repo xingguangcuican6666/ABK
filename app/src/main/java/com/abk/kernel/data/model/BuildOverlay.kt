@@ -20,7 +20,10 @@ data class BuildStage(
 ) {
     val index get() = ids.indexOf(id)
     companion object {
-        val defaultModules = listOf("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization")
+        val defaultModules = listOf(
+            "zram", "oplus_lz4kd", "bbg", "ntsync", "networking", "rekernel", "virtualization",
+            "oneplus_8e", "oplus_bbr", "oplus_proxy", "oplus_unicode"
+        )
         val ids = listOf("target", "version", "root", "features", "extras")
     }
 }

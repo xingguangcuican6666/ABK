@@ -30,7 +30,7 @@ stages:
     validate: none
   - id: features
     # Default order. Uncomment to customize after updating older clients.
-    # modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
+    # modules: [zram, oplus_lz4kd, bbg, ntsync, networking, rekernel, virtualization, oneplus_8e, oplus_bbr, oplus_proxy, oplus_unicode]
     layout: cards
     spacing: 12
     validate: none

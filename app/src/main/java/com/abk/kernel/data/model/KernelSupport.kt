@@ -341,7 +341,7 @@ object KernelSupport {
             virtualizationSupport = config.virtualizationSupport.orEmpty().takeIf {
                 !isOnePlus && it in virtualizationSupportOptions(line.kernelVersion)
             } ?: "off",
-            suppOp = false,
+            suppOp = target == BUILD_TARGET_GKI && config.suppOp && suppOpSupported(line.androidVersion, line.kernelVersion),
             zramFullAlgo = !isOnePlus && config.useZram && config.zramFullAlgo,
             zramExtraAlgos = if (isOnePlus || !config.useZram || config.zramFullAlgo) "" else
                 config.zramExtraAlgos.orEmpty().split(",").map { it.trim().lowercase() }

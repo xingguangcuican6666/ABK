@@ -194,7 +194,7 @@ jobs:
       use_networking: ${{ inputs.use_networking || false }}
       use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel || false }}
-      supp_op: false
+      supp_op: ${{ inputs.supp_op && !(inputs.android_version == 'android17' && inputs.kernel_version == '6.18') }}
       enable_susfs: false
       virtualization_support: ${{ inputs.virtualization_support || 'off' }}
       zram_full_algo: ${{ inputs.zram_full_algo || false }}

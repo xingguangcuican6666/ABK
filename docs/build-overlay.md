@@ -253,13 +253,13 @@ v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客�
 ## 内置构建模块
 
 新版 App 支持在 `features` 阶段设置 `modules`。按数组顺序显示，模块名不可重复。
-省略该字段时新版 App 按下方顺序显示六项。旧版 App 仍显示原有选项。
+省略该字段时，客户端按下方顺序显示适用于当前目标的开关。BBG 由三个目标共用。显式列表会替换默认列表，隐藏开关不会清除已保存的参数。
 如需显式配置该字段，请先升级 App，旧版会拒绝未知字段。
 `extras.sections` 中的 `modules` 仍用于管理外部模块仓库。
 
 ```yml
   - id: features
-    modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
+    modules: [zram, oplus_lz4kd, bbg, ntsync, networking, rekernel, virtualization, oneplus_8e, oplus_bbr, oplus_proxy, oplus_unicode]
 ```
 
 | 模块目录 | 构建参数 | 适配 |
@@ -270,6 +270,14 @@ v1 严格拒绝未知字段。扩展协议时应先发布支持新字段的客�
 | networking | use_networking | IPSet 和 BBR |
 | rekernel | use_rekernel | 内置 Re-Kernel |
 | virtualization | virtualization_support | 5.10 至 6.6 选择 678、123 或 345，6.12 和 6.18 选择 on，关闭为 off |
+| oneplus_8e | supp_op | 仅 GKI，Android 17 / 6.18 禁用。使用当前工作区仓库根目录的 hmbird_patch.c |
+| oplus_lz4kd | use_lz4kd | OnePlus 5.10、5.15、6.1、6.6，替换基础压缩补丁的应用步骤 |
+| oplus_bbr | use_bbr | OnePlus BBR 和 FQ |
+| oplus_proxy | use_proxy_optimization | OnePlus 非 MTK 设备 |
+| oplus_unicode | use_unicode_bypass | OnePlus Unicode 零宽绕过修复 |
+
+OnePlus 会自动准备 `oplus_zram` 的基础压缩资源，不需要在 Overlay 中添加开关。未启用 LZ4KD 时，6.1 应用 LZ4 和 Zstd 补丁，6.6 应用 LZ4 补丁。BBG 使用 `bbg/oplus.sh` 和 `bbg/oplus-configure.sh`。
+自定义构建与矩阵构建共用 `oneplus-build.yml`。补丁资源仍来自原上游，内建模块负责下载、应用和配置。
 
 这些目录位于 ABK 的 `build-modules/` 下。GKI 和自定义源码构建沿用工作流的补丁应用顺序，
 不根据界面顺序调整执行顺序。OnePlus 沿用专用工作流。NyaSU 的构建清单记录选中的内置模块，

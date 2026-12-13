@@ -33,7 +33,8 @@ steps:
   - id: features
     title: "@step.features"
     icon: tune
-    modules: [zram, bbg, ntsync, networking, rekernel, virtualization]
+    # Use client defaults so older clients can still load this overlay.
+    # modules: [zram, oplus_lz4kd, bbg, ntsync, networking, rekernel, virtualization, oneplus_8e, oplus_bbr, oplus_proxy, oplus_unicode]
     components:
       - type: features
       - template: extensions

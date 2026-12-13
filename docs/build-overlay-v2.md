@@ -92,7 +92,7 @@ dispatch:
 | review | 展示本次实际发送的字段 |
 | target_picker | 内置目标、仓库操作与构建计划 |
 | kernel_picker、source_picker | 根据当前目标显示版本、源码或机型配置 |
-| root_picker、features | 原生 Root 选择和功能模块，步骤级 modules 控制六项模块顺序 |
+| root_picker、features | 原生 Root 选择和功能模块，步骤级 modules 设置各个目标的[内建模块顺序](build-overlay.md#内置构建模块) |
 | kernel_options、module_picker、stamp、summary | 内核参数、外部模块、版本信息、自动生成的摘要 |
 
 ## 多语言与确认页
@@ -104,7 +104,7 @@ dispatch:
 - `input.工作流字段名` 指定摘要名称。未声明时复用绑定的控件标题，最后才将字段名转换成可读文本。
 - `value.工作流字段名.原始值` 指定值的显示文本。可以用它翻译枚举或反向布尔值。普通布尔开关使用 App 的启用和禁用文案，单选和多选复用选项标签。
 - `input.工作流字段名.子键` 让扁平 JSON 对象按子项显示。空值省略，KPM 密码遮挡。
-- 原生 Root 卡片使用 `root.none`、`root.none_desc`、`root.oneplus_none`、`root.nyasu`、`root.nyasu_desc`。六个模块复用对应的 input 文案，虚拟化选项复用 value 文案。必填错误可声明 `error.required`。
+- 原生 Root 卡片使用 `root.none`、`root.none_desc`、`root.oneplus_none`、`root.nyasu`、`root.nyasu_desc`。内建模块复用对应的 input 文案，虚拟化选项复用 value 文案。必填错误可声明 `error.required`。
 
 ## 绑定与边界
 

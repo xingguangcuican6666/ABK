@@ -573,8 +573,10 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
     module_root = Path(__file__).resolve().parents[2] / "build-modules"
     repository = env.get("GITHUB_REPOSITORY", "NawaMochi/ABK")
     revision = env.get("GITHUB_SHA", "codex/abk-ui-build-flow")
-    for key in ("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization"):
-        enabled = env.get("ABK_FEATURE_USE_" + key.upper(), "").lower() == "true"
+    for key in ("zram", "bbg", "ntsync", "networking", "rekernel", "virtualization",
+                "oneplus_8e", "oplus_zram", "oplus_lz4kd", "oplus_bbr", "oplus_proxy", "oplus_unicode"):
+        flag = "ABK_FEATURE_SUPP_OP" if key == "oneplus_8e" else "ABK_FEATURE_USE_" + key.upper()
+        enabled = env.get(flag, "").lower() == "true"
         if key == "virtualization":
             enabled = env.get("ABK_BUILD_VIRTUALIZATION_SUPPORT", "off") in {"678", "345", "123", "on"}
         if enabled:

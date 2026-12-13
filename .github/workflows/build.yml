@@ -1186,10 +1186,7 @@ jobs:
       - name: 添加一加 8E 处理器支持
         if: inputs.supp_op
         working-directory: ${{ env.KERNEL_ROOT }}/common/drivers
-        run: |
-          echo "下载一加 8E 支持补丁..."
-          curl -LSs "https://github.com/xingguangcuican6666/ABK/raw/refs/heads/dev/hmbird_patch.c" -o hmbird_patch.c
-          echo "obj-y += hmbird_patch.o" >> Makefile
+        run: source "$GITHUB_WORKSPACE/build-modules/oneplus_8e/apply.sh"
 
       - name: 添加 KernelSU
         if: inputs.ksu_variant == 'Official' || inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU'

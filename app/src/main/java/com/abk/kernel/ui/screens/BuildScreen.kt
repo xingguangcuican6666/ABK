@@ -3160,86 +3160,75 @@ private fun WizardRootChoice(
 
 @Composable
 internal fun WizardFeatures(config: KernelBuildConfig, update: (KernelBuildConfig) -> Unit) {
-    val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
+    val isOnePlus = config.buildTarget == BUILD_TARGET_ONEPLUS
+    val modules = LocalWizardStage.current?.modules ?: BuildStage.defaultModules
+    val labels = LocalOverlayStrings.current
     WizardPanel {
-        if (isOnePlusBuild) {
-            val proxyAllowed = !config.onePlusCpu.startsWith("mt")
-            val onePlusLz4kdSupported = KernelSupport.onePlusLz4kdSupported(config.kernelVersion)
-            SwitchRow(
-                stringResource(R.string.build_oneplus_lz4kd),
-                config.onePlusUseLz4kd && onePlusLz4kdSupported,
-                enabled = onePlusLz4kdSupported
-            ) {
-                update(KernelSupport.normalize(config.copy(onePlusUseLz4kd = it)))
-            }
-            if (!onePlusLz4kdSupported) {
-                Text(
-                    text = stringResource(R.string.build_oneplus_lz4kd_unsupported),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            SwitchRow(LocalOverlayStrings.current["input.use_bbg"] ?: stringResource(R.string.build_enable_bbg), config.useBbg) {
-                update(config.copy(useBbg = it))
-            }
-            SwitchRow(stringResource(R.string.build_oneplus_bbr), config.onePlusUseBbr) {
-                update(config.copy(onePlusUseBbr = it))
-            }
-            SwitchRow(
-                stringResource(R.string.build_oneplus_proxy_optimization),
-                config.onePlusUseProxyOptimization,
-                enabled = proxyAllowed
-            ) {
-                update(KernelSupport.normalize(config.copy(onePlusUseProxyOptimization = it)))
-            }
-            if (!proxyAllowed) {
-                Text(
-                    text = stringResource(R.string.build_oneplus_proxy_mtk_disabled),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            SwitchRow(stringResource(R.string.build_oneplus_unicode_bypass), config.onePlusUseUnicodeBypass) {
-                update(config.copy(onePlusUseUnicodeBypass = it))
-            }
-        } else {
-            val modules = LocalWizardStage.current?.modules ?: BuildStage.defaultModules
-            modules.forEach { module ->
-                key(module) {
-                    when (module) {
-                        "zram" -> ZramModuleOptions(config, update)
-                        "bbg" -> {
-                            val supported = KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
-                            SwitchRow(LocalOverlayStrings.current["input.use_bbg"] ?: stringResource(R.string.build_enable_bbg), config.useBbg, enabled = supported) {
-                                update(config.copy(useBbg = it))
-                            }
+        modules.forEach { module ->
+            if (module != "bbg" && module.startsWith("oplus_") != isOnePlus) return@forEach
+            if (module == "oneplus_8e" && config.buildTarget != BUILD_TARGET_GKI) return@forEach
+            key(module) {
+                when (module) {
+                    "zram" -> ZramModuleOptions(config, update)
+                    "bbg" -> {
+                        val supported = isOnePlus || KernelSupport.bbgSupported(config.androidVersion, config.kernelVersion)
+                        SwitchRow(labels["input.use_bbg"] ?: stringResource(R.string.build_enable_bbg), config.useBbg, enabled = supported) {
+                            update(config.copy(useBbg = it))
                         }
-                        "ntsync" -> SwitchRow(LocalOverlayStrings.current["input.use_ntsync"] ?: stringResource(R.string.build_enable_ntsync), config.useNtsync) {
-                            update(config.copy(useNtsync = it))
-                        }
-                        "networking" -> SwitchRow(LocalOverlayStrings.current["input.use_networking"] ?: stringResource(R.string.build_enable_networking), config.useNetworking) {
-                            update(config.copy(useNetworking = it))
-                        }
-                        "rekernel" -> SwitchRow(LocalOverlayStrings.current["input.use_rekernel"] ?: stringResource(R.string.build_enable_rekernel), config.useRekernel) {
-                            update(config.copy(useRekernel = it))
-                        }
-                        "virtualization" -> {
-                            val options = KernelSupport.virtualizationSupportOptions(config.kernelVersion)
-                            val labels = options.map { LocalOverlayStrings.current["value.virtualization_support.$it"] ?: virtualizationSupportLabel(it) }
-                            DropdownField(
-                                label = LocalOverlayStrings.current["input.virtualization_support"] ?: "Droidspaces · " + stringResource(R.string.build_virtualization_support),
-                                value = config.virtualizationSupport,
-                                options = options,
-                                optionLabel = { labels.getOrNull(options.indexOf(it)) ?: it }
-                            ) { update(config.copy(virtualizationSupport = it)) }
-                        }
-                        else -> Unit
                     }
+                    "ntsync" -> SwitchRow(labels["input.use_ntsync"] ?: stringResource(R.string.build_enable_ntsync), config.useNtsync) {
+                        update(config.copy(useNtsync = it))
+                    }
+                    "networking" -> SwitchRow(labels["input.use_networking"] ?: stringResource(R.string.build_enable_networking), config.useNetworking) {
+                        update(config.copy(useNetworking = it))
+                    }
+                    "rekernel" -> SwitchRow(labels["input.use_rekernel"] ?: stringResource(R.string.build_enable_rekernel), config.useRekernel) {
+                        update(config.copy(useRekernel = it))
+                    }
+                    "virtualization" -> {
+                        val options = KernelSupport.virtualizationSupportOptions(config.kernelVersion)
+                        val optionLabels = options.map { labels["value.virtualization_support.$it"] ?: virtualizationSupportLabel(it) }
+                        DropdownField(
+                            label = labels["input.virtualization_support"] ?: "Droidspaces · " + stringResource(R.string.build_virtualization_support),
+                            value = config.virtualizationSupport,
+                            options = options,
+                            optionLabel = { optionLabels.getOrNull(options.indexOf(it)) ?: it }
+                        ) { update(config.copy(virtualizationSupport = it)) }
+                    }
+                    "oneplus_8e" -> {
+                        val supported = KernelSupport.suppOpSupported(config.androidVersion, config.kernelVersion)
+                        SwitchRow(labels["input.supp_op"] ?: stringResource(R.string.build_enable_oneplus_8e),
+                            config.suppOp && supported, enabled = supported) {
+                            update(config.copy(suppOp = it))
+                        }
+                    }
+                    "oplus_lz4kd" -> {
+                        val supported = KernelSupport.onePlusLz4kdSupported(config.kernelVersion)
+                        SwitchRow(labels["input.use_lz4kd"] ?: stringResource(R.string.build_oneplus_lz4kd),
+                            config.onePlusUseLz4kd && supported, enabled = supported) {
+                            update(KernelSupport.normalize(config.copy(onePlusUseLz4kd = it)))
+                        }
+                        if (!supported) Text(stringResource(R.string.build_oneplus_lz4kd_unsupported),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    "oplus_bbr" -> SwitchRow(labels["input.use_bbr"] ?: stringResource(R.string.build_oneplus_bbr),
+                        config.onePlusUseBbr) { update(config.copy(onePlusUseBbr = it)) }
+                    "oplus_proxy" -> {
+                        val supported = !config.onePlusCpu.startsWith("mt")
+                        SwitchRow(labels["input.use_proxy_optimization"] ?: stringResource(R.string.build_oneplus_proxy_optimization),
+                            config.onePlusUseProxyOptimization && supported, enabled = supported) {
+                            update(KernelSupport.normalize(config.copy(onePlusUseProxyOptimization = it)))
+                        }
+                        if (!supported) Text(stringResource(R.string.build_oneplus_proxy_mtk_disabled),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    "oplus_unicode" -> SwitchRow(labels["input.use_unicode_bypass"] ?: stringResource(R.string.build_oneplus_unicode_bypass),
+                        config.onePlusUseUnicodeBypass) { update(config.copy(onePlusUseUnicodeBypass = it)) }
+                    else -> Unit
                 }
             }
         }
     }
-
 }
 
 @Composable
