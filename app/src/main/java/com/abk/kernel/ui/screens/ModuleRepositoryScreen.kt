@@ -122,10 +122,6 @@ import kotlinx.coroutines.withContext
 
 private const val RUNTIME_MODULE_DOWNLOAD_RUN_ID = -2_000_000_001L
 
-enum class ModuleRepositoryMode {
-    RUNTIME_STANDARD
-}
-
 private data class ModuleListComputation<T>(
     val items: List<T> = emptyList(),
     val loading: Boolean = false
@@ -135,11 +131,34 @@ private data class ModuleListComputation<T>(
 @Composable
 fun ModuleRepositoryScreen(
     vm: MainViewModel,
-    mode: ModuleRepositoryMode,
     outerPadding: PaddingValues = PaddingValues(0.dp),
     onRepositoryPageVisibleChange: (Boolean) -> Unit = {}
 ) {
     val state by vm.uiState.collectAsState()
+    if (!state.runtimeNavigationEnabled) {
+        BlurScreenScaffold(
+            blurConfig = state.blurConfig,
+            containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
+            topBar = {
+                AppTopBar(
+                    title = stringResource(R.string.build_external_modules_title),
+                    enableBlur = state.blurEnabled
+                )
+            }
+        ) { topBarHeight ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = AbkScreenHorizontalPadding),
+                contentPadding = PaddingValues(
+                    top = topBarHeight + 10.dp,
+                    bottom = outerPadding.calculateBottomPadding() + 24.dp
+                )
+            ) {
+                item { BuildModuleRepositoryEditor(vm, state) }
+            }
+        }
+        return
+    }
+
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()

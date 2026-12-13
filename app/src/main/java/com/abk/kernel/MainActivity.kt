@@ -476,7 +476,7 @@ private fun AbkMainScaffold(
     )
     val childPageVisible = when (activeTab) {
         AbkTab.Build -> buildPlanPageVisible
-        AbkTab.Modules -> moduleRepositoryPageVisible
+        AbkTab.Modules -> state.runtimeNavigationEnabled && moduleRepositoryPageVisible
         AbkTab.Flash -> flashDetailPageVisible
         AbkTab.Settings -> settingsChildPageVisible
         AbkTab.RootAuth -> rootAuthDetailPageVisible
@@ -703,7 +703,6 @@ private fun AbkMainScaffold(
                         )
                         AbkTab.Modules -> ModuleRepositoryScreen(
                             vm = vm,
-                            mode = com.abk.kernel.ui.screens.ModuleRepositoryMode.RUNTIME_STANDARD,
                             outerPadding = contentPadding,
                             onRepositoryPageVisibleChange = { moduleRepositoryPageVisible = it }
                         )

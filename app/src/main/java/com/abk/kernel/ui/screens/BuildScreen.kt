@@ -1160,17 +1160,7 @@ fun BuildScreen(
                     WizardSummary(config)
                     WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                         buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
-                    ExternalModuleRepositoryEditor(
-                        config = config,
-                        update = vm::updateBuildConfig,
-                        catalogRepositories = state.buildModuleRepositories,
-                        refreshingRepositoryIds = state.refreshingBuildModuleRepositoryIds,
-                        onAddRepository = vm::addBuildModuleRepository,
-                        onRefreshRepository = vm::refreshBuildModuleRepository,
-                        onRefreshAll = vm::refreshAllBuildModuleRepositories,
-                        onDeleteRepository = vm::deleteBuildModuleRepository,
-                        onLoadModuleSetChildren = vm::fetchBuildModuleSetChildren
-                    )
+                    BuildModuleRepositoryEditor(vm, state)
 
                     WizardStamp(config, vm::updateBuildConfig)
                 }
@@ -3282,6 +3272,22 @@ internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}
+
+@Composable
+internal fun BuildModuleRepositoryEditor(vm: MainViewModel, state: com.abk.kernel.viewmodel.MainUiState) {
+    val config = remember(state.buildConfig) { KernelSupport.normalize(state.buildConfig) }
+    ExternalModuleRepositoryEditor(
+        config = config,
+        update = vm::updateBuildConfig,
+        catalogRepositories = state.buildModuleRepositories,
+        refreshingRepositoryIds = state.refreshingBuildModuleRepositoryIds,
+        onAddRepository = vm::addBuildModuleRepository,
+        onRefreshRepository = vm::refreshBuildModuleRepository,
+        onRefreshAll = vm::refreshAllBuildModuleRepositories,
+        onDeleteRepository = vm::deleteBuildModuleRepository,
+        onLoadModuleSetChildren = vm::fetchBuildModuleSetChildren
+    )
 }
 
 @Composable
