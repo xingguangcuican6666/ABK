@@ -49,22 +49,6 @@ internal fun BuildRepositorySwitch(
         onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.workspace_title)) },
         text = {
-            var expanded by remember(input) { mutableStateOf(false) }
-            var branches by remember(input) { mutableStateOf<List<String>?>(null) }
-            var error by remember(input) { mutableStateOf<String?>(null) }
-            LaunchedEffect(expanded, input) {
-                if (expanded && branches == null) {
-                    error = null
-                    when (val result = vm.buildBranches(input.trim())) {
-                        is Result.Success -> branches = result.data
-                        is Result.Error -> {
-                            error = result.message
-                            expanded = false
-                        }
-                        Result.Loading -> Unit
-                    }
-                }
-            }
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 state.workspaces.forEach { saved ->
                     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -80,39 +64,8 @@ internal fun BuildRepositorySwitch(
                         AppTextButton(onClick = { vm.forgetWorkspace(saved) }) { Text(stringResource(R.string.workspace_forget)) }
                     }
                 }
-                Text(stringResource(R.string.repository_help))
-                OutlinedTextField(value = name, onValueChange = { name = it.take(64) },
-                    label = { Text(stringResource(R.string.workspace_name)) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = input, onValueChange = { input = it; branch = ""; name = "" },
-                    label = { Text(stringResource(R.string.repository_input)) },
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                Box {
-                    OutlinedTextField(
-                        value = branch, onValueChange = { branch = it; name = "" },
-                        label = { Text(stringResource(R.string.repository_branch)) },
-                        placeholder = { Text(stringResource(R.string.repository_default_branch)) },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = {
-                            AppIconButton(onClick = { expanded = true }, enabled = input.isNotBlank()) {
-                                Icon(Icons.Default.ArrowDropDown, stringResource(R.string.repository_branch))
-                            }
-                        }
-                    )
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
-                        modifier = Modifier.heightIn(max = 280.dp)) {
-                        if (branches == null) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.loading)) }, onClick = {}, enabled = false)
-                        } else {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.repository_default_branch)) },
-                                onClick = { branch = ""; name = ""; expanded = false })
-                            branches.orEmpty().forEach { ref ->
-                                DropdownMenuItem(text = { Text(ref) }, onClick = { branch = ref; name = ""; expanded = false })
-                            }
-                        }
-                    }
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                WorkspaceFields(name, input, branch, { name = it }, { input = it; branch = ""; name = "" },
+                    { branch = it; name = "" }, vm::buildBranches)
             }
         },
         confirmButton = {
@@ -129,4 +82,61 @@ internal fun BuildRepositorySwitch(
     if (state.forkRepo != null && !state.canSubmitBuild) {
         Text(stringResource(R.string.repository_read_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+internal fun WorkspaceFields(
+    name: String, input: String, branch: String,
+    onName: (String) -> Unit, onInput: (String) -> Unit, onBranch: (String) -> Unit,
+    listBranches: suspend (String) -> Result<List<String>>
+) {
+    var expanded by remember(input) { mutableStateOf(false) }
+    var branches by remember(input) { mutableStateOf<List<String>?>(null) }
+    var error by remember(input) { mutableStateOf<String?>(null) }
+    LaunchedEffect(expanded, input) {
+        if (expanded && branches == null) {
+            error = null
+            when (val result = listBranches(input.trim())) {
+                is Result.Success -> branches = result.data
+                is Result.Error -> {
+                    error = result.message
+                    expanded = false
+                }
+                Result.Loading -> Unit
+            }
+        }
+    }
+    Text(stringResource(R.string.repository_help))
+    OutlinedTextField(value = name, onValueChange = { onName(it.take(64)) },
+        label = { Text(stringResource(R.string.workspace_name)) },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value = input, onValueChange = { onInput(it) },
+        label = { Text(stringResource(R.string.repository_input)) },
+        singleLine = true, modifier = Modifier.fillMaxWidth())
+    Box {
+        OutlinedTextField(
+            value = branch, onValueChange = { onBranch(it) },
+            label = { Text(stringResource(R.string.repository_branch)) },
+            placeholder = { Text(stringResource(R.string.repository_default_branch)) },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            trailingIcon = {
+                AppIconButton(onClick = { expanded = true }, enabled = input.isNotBlank()) {
+                    Icon(Icons.Default.ArrowDropDown, stringResource(R.string.repository_branch))
+                }
+            }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 280.dp)) {
+            if (branches == null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.loading)) }, onClick = {}, enabled = false)
+            } else {
+                DropdownMenuItem(text = { Text(stringResource(R.string.repository_default_branch)) },
+                    onClick = { onBranch(""); expanded = false })
+                branches.orEmpty().forEach { ref ->
+                    DropdownMenuItem(text = { Text(ref) }, onClick = { onBranch(ref); expanded = false })
+                }
+            }
+        }
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

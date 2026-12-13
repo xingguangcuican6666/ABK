@@ -76,7 +76,7 @@ import java.util.zip.GZIPOutputStream
 
 // ── UI State ─────────────────────────────────────────────────────────────────
 
-enum class AuthStep { INTRO, LOGIN, FORK_CHECK }
+enum class AuthStep { INTRO, LOGIN, WORKSPACE }
 
 enum class WorkflowStepI18nRefreshReason {
     SYNC_GATE,
@@ -521,7 +521,6 @@ class MainViewModel @JvmOverloads constructor(
             readState = { _uiState.value },
             updateState = { transform -> _uiState.update(transform) },
             fetchUser = { reportError -> fetchAuthenticatedUserAndStore(reportError) },
-            requestForkCheck = { close -> checkFork(showSyncPrompt = true, closeOobeWhenReady = close) },
             onGitHubSessionRefreshed = { hasRefreshedGitHubSessionThisLaunch = true },
             text = { resId, args -> text(resId, *args) },
         )
@@ -1111,7 +1110,8 @@ class MainViewModel @JvmOverloads constructor(
             prefs.saveAvatarUrl(user.avatarUrl)
             _uiState.update { it.copy(user = user, isLoggedIn = true) }
         }
-        if (_uiState.value.user != null && !_uiState.value.repositoryLoading) {
+        if (_uiState.value.user != null && !_uiState.value.repositoryLoading &&
+            !prefs.forkRepoName.first().isNullOrBlank()) {
             checkFork(showSyncPrompt = true, closeOobeWhenReady = false)
         }
     }
@@ -1314,7 +1314,7 @@ class MainViewModel @JvmOverloads constructor(
         _uiState.update {
             it.copy(repositoryLoading = true, repositoryError = null, isLoading = true, error = null,
                 attemptedRepository = input, attemptedBranch = requestedBranch,
-                authStep = if (it.showOobe) AuthStep.FORK_CHECK else it.authStep)
+                authStep = if (it.showOobe && close) AuthStep.WORKSPACE else it.authStep)
         }
         viewModelScope.launch {
             fun fail(message: String, invalidate: Boolean = input == null) {
@@ -1327,9 +1327,9 @@ class MainViewModel @JvmOverloads constructor(
             try {
                 val saved = prefs.forkRepoName.first()
                 val selection = input ?: saved?.takeIf { '/' in it }
-                val selectedBranch = if (input == null && selection != null) prefs.buildBranch.first() else requestedBranch
+                val requested = if (input == null && selection != null) prefs.buildBranch.first() else requestedBranch
                 if (readStateUserLogin() != owner) return@launch
-                _uiState.update { it.copy(attemptedRepository = selection, attemptedBranch = selectedBranch) }
+                _uiState.update { it.copy(attemptedRepository = selection, attemptedBranch = requested) }
                 val result = if (selection != null) github.resolveBuildRepository(owner, selection)
                     else github.getUserFork(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, owner)
                 val repo = when (result) {
@@ -1340,6 +1340,7 @@ class MainViewModel @JvmOverloads constructor(
                     Result.Loading -> return@launch
                 }
                 if (readStateUserLogin() != owner) return@launch
+                val selectedBranch = requested ?: repo.defaultBranch.takeIf { workspaceName != null }
                 val branch = selectedBranch ?: repo.defaultBranch
                 _uiState.update { it.copy(attemptedRepository = repo.fullName, attemptedBranch = selectedBranch) }
                 val overlay = when (val loaded = github.buildOverlay(repo, branch)) {
@@ -1421,7 +1422,7 @@ class MainViewModel @JvmOverloads constructor(
             if (readStateUserLogin() != owner) return@launch
             _uiState.update { it.copy(isLoading = false, repositoryLoading = false) }
             when (result) {
-                is Result.Success -> resolveBuildRepository(result.data.name, false, true)
+                is Result.Success -> resolveBuildRepository(result.data.fullName, false, true, result.data.defaultBranch, "ABK")
                 is Result.Error -> _uiState.update { it.copy(error = result.message) }
                 Result.Loading -> Unit
             }

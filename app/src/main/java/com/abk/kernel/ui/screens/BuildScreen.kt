@@ -745,7 +745,7 @@ fun BuildScreen(
                             R.string.build_fork_required_desc
                         }
                     ),
-                    icon = if (needsLogin) Icons.Default.Code else Icons.Default.ForkRight,
+                    icon = if (needsLogin) Icons.Default.Code else Icons.Default.FolderOpen,
                     badge = {
                         AppStatusChip(
                             label = stringResource(
@@ -767,7 +767,7 @@ fun BuildScreen(
                         .height(52.dp)
                 ) {
                     Icon(
-                        if (needsLogin) Icons.Default.Code else Icons.Default.ForkRight,
+                        if (needsLogin) Icons.Default.Code else Icons.Default.FolderOpen,
                         contentDescription = null
                     )
                     Spacer(Modifier.width(8.dp))

@@ -66,7 +66,7 @@
 
     <!-- Auth -->
     <string name="login_title">登录 GitHub</string>
-    <string name="login_desc">ABK 需要您的 GitHub 授权以管理 fork 仓库并触发内核构建工作流。</string>
+    <string name="login_desc">登录后可选择仓库和分支，查看构建记录，并在有权限的仓库中启动工作流。</string>
     <string name="login_github">使用 GitHub 登录</string>
     <string name="logout">退出登录</string>
     <string name="auth_code_title">设备验证</string>
@@ -74,7 +74,7 @@
     <string name="open_browser">打开浏览器</string>
     <string name="waiting_auth">等待授权中…</string>
     <string name="github_auth_title">授权 GitHub 访问</string>
-    <string name="github_auth_desc">ABK 将请求 repo 与 workflow 权限，用于检查/同步您的 fork，并触发内核构建工作流。</string>
+    <string name="github_auth_desc">ABK 将请求 repo 和 workflow 权限，用于读取仓库、管理构建工作流及下载产物。只有你选择创建 Fork 时才会创建仓库副本。</string>
     <string name="github_waiting_confirm">等待 GitHub 确认</string>
     <string name="github_auth_required">需要 GitHub 授权</string>
 
@@ -96,23 +96,23 @@
     <string name="sync_behind_commits">落后 %1$d 个提交。</string>
     <string name="skip">跳过</string>
     <string name="oobe_title">欢迎使用 ABK</string>
-    <string name="oobe_desc">登录 GitHub 开始构建内核，或先跳过，稍后再配置。</string>
+    <string name="oobe_desc">登录 GitHub 选择构建工作区，也可以先跳过，稍后再设置。</string>
     <string name="oobe_first_launch">首次启动</string>
-    <string name="oobe_build_title">构建自己的内核</string>
-    <string name="oobe_build_desc">登录后可检查 Fork、运行工作流并同步构建进度。</string>
-    <string name="oobe_build_detail">如果暂时不构建内核，可以先跳过。切到构建页时再继续登录和 fork 流程。</string>
+    <string name="oobe_build_title">在工作区构建内核</string>
+    <string name="oobe_build_desc">选择 GitHub 仓库和分支，按仓库提供的向导构建内核。</string>
+    <string name="oobe_build_detail">每个工作区分别保存构建参数、方案和刷写筛选。你可以在首页或设置中切换工作区。</string>
     <string name="oobe_flash_title">下载预编译 GKI</string>
     <string name="oobe_flash_desc">无需登录即可浏览和下载 Release 中的预编译版本。</string>
-    <string name="oobe_flash_detail">工作流构建产物、fork 仓库和 Actions 记录会在登录并完成 fork 检查后恢复可用。</string>
-    <string name="oobe_continue_setup">继续配置 GitHub</string>
+    <string name="oobe_flash_detail">访客可使用默认发布源。选择工作区后，预编译包来源和筛选项由该工作区决定。</string>
+    <string name="oobe_continue_setup">选择工作区</string>
     <string name="oobe_skip_for_now">暂时跳过</string>
 
     <!-- Build -->
     <string name="build_title">构建内核</string>
     <string name="build_login_required_title">登录 GitHub 后才能构建</string>
     <string name="build_login_required_desc">ABK 现在不会在启动时强制登录。需要构建内核时，再进入 OOBE 完成 GitHub 授权即可。</string>
-    <string name="build_fork_required_title">选择构建仓库</string>
-    <string name="build_fork_required_desc">切换到自己的仓库，或继续设置以创建 ABK Fork。</string>
+    <string name="build_fork_required_title">尚未选择工作区</string>
+    <string name="build_fork_required_desc">选择已保存的工作区，或添加包含 overlay.yaml 的仓库和分支。</string>
     <string name="build_target_title">构建目标</string>
     <string name="build_target_desc">选择标准 GKI 构建或 OnePlus/Oplus 机型构建。</string>
     <string name="build_target_gki">GKI</string>
@@ -598,7 +598,7 @@
     <string name="status_manager_build">最近管理器构建</string>
     <string name="status_manager_progress_sync">管理器应用构建 (KSU Manager / Build ABK App)</string>
     <string name="status_not_login">未登录</string>
-    <string name="status_no_fork">未 Fork</string>
+    <string name="status_no_fork">未选择工作区</string>
     <string name="status_no_build">暂无构建记录</string>
     <string name="status_working">工作中</string>
     <string name="status_partially_active">部分激活</string>
@@ -608,7 +608,7 @@
     <string name="status_version_build_download">版本：%1$s · 构建和下载可用</string>
     <string name="status_root_authorized">Root 已授权</string>
     <string name="status_root_unauthorized">Root 未授权</string>
-    <string name="status_no_fork_detected">未检测到 Fork</string>
+    <string name="status_no_fork_detected">尚未选择工作区</string>
     <string name="status_progress_sync">通知栏与应用内进度同步</string>
     <string name="status_no_running_build">暂无进行中的构建</string>
     <string name="status_build_waiting_runner">构建已排队，等待 Runner…</string>
@@ -1169,7 +1169,7 @@
     <string name="vm_runtime_module_uninstall_unsupported">当前模块不支持卸载</string>
     <string name="vm_runtime_module_default_name">模块</string>
     <string name="vm_auth_failed">授权失败: %1$s</string>
-    <string name="vm_build_login_required">请先完成 GitHub 登录和 fork 配置，再提交构建。</string>
+    <string name="vm_build_login_required">请先登录 GitHub 并选择工作区。</string>
     <string name="vm_workflow_still_disabled">工作流仍未启用，当前状态: %1$s</string>
     <string name="vm_workflow_dispatch_failed">触发工作流失败: %1$s</string>
     <string name="vm_build_dispatch_no_result">触发构建未返回结果</string>
@@ -1560,4 +1560,8 @@
     <string name="workspace_name">工作区名称（可选）</string>
     <string name="workspace_save">保存并切换</string>
     <string name="workspace_forget">取消收藏</string>
+    <string name="oobe_workspace_title">选择构建工作区</string>
+    <string name="oobe_workspace_desc">打开已保存的工作区，或接入已有仓库。没有仓库时可以创建 ABK Fork。</string>
+    <string name="oobe_workspace_new">添加工作区</string>
+    <string name="oobe_workspace_loading">正在准备工作区…</string>
 </resources>

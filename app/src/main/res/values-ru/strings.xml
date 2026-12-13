@@ -66,7 +66,7 @@
 
     <!-- Auth -->
     <string name="login_title">Вход в GitHub</string>
-    <string name="login_desc">ABK нужна авторизация GitHub, чтобы управлять Fork-репозиторием и запускать workflow-процессы сборки ядра.</string>
+    <string name="login_desc">Войдите, чтобы выбрать репозиторий и ветку, просматривать сборки и запускать процессы при наличии прав.</string>
     <string name="login_github">Войти через GitHub</string>
     <string name="logout">Выйти</string>
     <string name="auth_code_title">Проверка устройства</string>
@@ -74,7 +74,7 @@
     <string name="open_browser">Открыть браузер</string>
     <string name="waiting_auth">Ожидание авторизации…</string>
     <string name="github_auth_title">Авторизовать доступ к GitHub</string>
-    <string name="github_auth_desc">ABK запросит права repo и workflow, чтобы проверять/синхронизировать ваш fork и запускать workflow-процессы сборки ядра.</string>
+    <string name="github_auth_desc">ABK запросит права repo и workflow для доступа к репозиториям, управления сборками и загрузки артефактов. Форк создаётся только по вашему запросу.</string>
     <string name="github_waiting_confirm">Ожидание подтверждения от GitHub</string>
     <string name="github_auth_required">Требуется авторизация GitHub</string>
 
@@ -96,23 +96,23 @@
     <string name="sync_behind_commits">Отстаёт на %1$d коммит(ов).</string>
     <string name="skip">Пропустить</string>
     <string name="oobe_title">Начало работы с AnyBase Kernel</string>
-    <string name="oobe_desc">Показывается только при первом запуске. Можно пропустить и войти в GitHub позже, когда понадобится сборка.</string>
+    <string name="oobe_desc">Войдите в GitHub, чтобы выбрать рабочее пространство, или отложите настройку.</string>
     <string name="oobe_first_launch">Первый запуск</string>
-    <string name="oobe_build_title">Для сборки нужен GitHub</string>
-    <string name="oobe_build_desc">После входа ABK может проверить fork, запускать workflow и синхронизировать статус сборки.</string>
-    <string name="oobe_build_detail">Если сборка сейчас не нужна — пропустите. На вкладке «Сборка» вход в GitHub и настройку fork можно продолжить позже.</string>
+    <string name="oobe_build_title">Сборка в рабочем пространстве</string>
+    <string name="oobe_build_desc">Выберите репозиторий и ветку GitHub, чтобы загрузить мастер сборки.</string>
+    <string name="oobe_build_detail">У каждого пространства свои параметры и планы сборки, а также фильтры прошивки. Переключаться можно на главной странице или в настройках.</string>
     <string name="oobe_flash_title">На вкладке «Прошивка» доступен предсобранный GKI</string>
     <string name="oobe_flash_desc">Без входа вкладка «Прошивка» показывает только загрузки предсобранного GKI из Releases.</string>
-    <string name="oobe_flash_detail">Артефакты workflow, доступ к fork и записи Actions появятся после входа и проверки fork.</string>
-    <string name="oobe_continue_setup">Продолжить настройку GitHub</string>
+    <string name="oobe_flash_detail">Для гостей доступен источник по умолчанию. Рабочее пространство определяет источник выпусков и фильтры.</string>
+    <string name="oobe_continue_setup">Выбрать пространство</string>
     <string name="oobe_skip_for_now">Пропустить</string>
 
     <!-- Build -->
     <string name="build_title">Сборка ядра</string>
     <string name="build_login_required_title">Войдите в GitHub перед сборкой</string>
     <string name="build_login_required_desc">ABK больше не требует вход в GitHub при запуске. Откройте мастер настройки здесь, когда будете готовы собирать.</string>
-    <string name="build_fork_required_title">Выберите репозиторий сборки</string>
-    <string name="build_fork_required_desc">Выберите свой репозиторий или продолжите настройку для создания форка ABK.</string>
+    <string name="build_fork_required_title">Пространство не выбрано</string>
+    <string name="build_fork_required_desc">Выберите сохранённое пространство или добавьте репозиторий и ветку с overlay.yaml.</string>
     <string name="build_target_title">Цель сборки</string>
     <string name="build_target_desc">Стандартная сборка GKI или сборка под устройство OnePlus/Oplus.</string>
     <string name="build_target_gki">GKI</string>
@@ -572,7 +572,7 @@
     <string name="status_manager_build">Последняя сборка менеджера</string>
     <string name="status_manager_progress_sync">Сборка manager-приложения (KSU Manager / Build ABK App)</string>
     <string name="status_not_login">Не выполнен вход</string>
-    <string name="status_no_fork">Нет Fork</string>
+    <string name="status_no_fork">Пространство не выбрано</string>
     <string name="status_no_build">Записей о сборках нет</string>
     <string name="status_working">Работает</string>
     <string name="status_partially_active">Частично активен</string>
@@ -582,7 +582,7 @@
     <string name="status_version_build_download">Версия: %1$s · сборка и загрузка доступны</string>
     <string name="status_root_authorized">Root выдан</string>
     <string name="status_root_unauthorized">Root не выдан</string>
-    <string name="status_no_fork_detected">Fork не обнаружен</string>
+    <string name="status_no_fork_detected">Пространство не выбрано</string>
     <string name="status_progress_sync">Прогресс синхронизирован с уведомлением и приложением</string>
     <string name="status_no_running_build">Активных сборок нет</string>
     <string name="status_build_waiting_runner">Сборка в очереди, ожидает runner…</string>
@@ -1097,7 +1097,7 @@
     <string name="vm_runtime_module_uninstall_unsupported">Этот модуль не поддерживает удаление</string>
     <string name="vm_runtime_module_default_name">Модуль</string>
     <string name="vm_auth_failed">Не удалось авторизоваться: %1$s</string>
-    <string name="vm_build_login_required">Завершите вход в GitHub и настройку fork перед отправкой сборки.</string>
+    <string name="vm_build_login_required">Войдите в GitHub и выберите рабочее пространство.</string>
     <string name="vm_workflow_still_disabled">Workflow всё ещё не включён. Текущее состояние: %1$s</string>
     <string name="vm_workflow_dispatch_failed">Не удалось запустить workflow: %1$s</string>
     <string name="vm_build_dispatch_no_result">Отправка сборки не вернула результат</string>
@@ -1350,4 +1350,8 @@
     <string name="workspace_name">Имя (необязательно)</string>
     <string name="workspace_save">Сохранить и открыть</string>
     <string name="workspace_forget">Убрать</string>
+    <string name="oobe_workspace_title">Выберите рабочее пространство</string>
+    <string name="oobe_workspace_desc">Откройте сохранённое пространство или подключите репозиторий. Можно также создать форк ABK.</string>
+    <string name="oobe_workspace_new">Добавить пространство</string>
+    <string name="oobe_workspace_loading">Подготовка пространства…</string>
 </resources>

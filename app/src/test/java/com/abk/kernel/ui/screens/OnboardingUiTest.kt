@@ -78,7 +78,7 @@ class OnboardingUiTest {
             scope = this, github = GitHubRepository(),
             prefs = PreferencesRepository(RuntimeEnvironment.getApplication()),
             readState = { state }, updateState = { state = it(state) },
-            fetchUser = { null }, requestForkCheck = {}, onGitHubSessionRefreshed = {},
+            fetchUser = { null }, onGitHubSessionRefreshed = {},
             text = { _, _ -> "" }
         )
         coordinator.maybeShowInitialOobe()
@@ -88,6 +88,10 @@ class OnboardingUiTest {
         assertEquals(true, state.showOobe)
         coordinator.continueOobeToLogin()
         assertEquals(com.abk.kernel.viewmodel.AuthStep.LOGIN, state.authStep)
+        state = state.copy(isLoggedIn = true, user = com.abk.kernel.data.model.GitHubUser("user", 1, "User", "", ""))
+        coordinator.openBuildOobe()
+        assertEquals(com.abk.kernel.viewmodel.AuthStep.WORKSPACE, state.authStep)
+        assertEquals(true, state.showOobe)
         state = state.copy(showOobe = false)
         coordinator.maybeShowInitialOobe()
         assertEquals(false, state.showOobe)
@@ -140,19 +144,26 @@ class OnboardingUiTest {
         compose.runOnIdle { assertEquals(1, calls) }
     }
 
-    @Test fun forkCheckOffersChoice() {
+    @Test fun workspaceSetupOffersSavedWorkspaceAndOptionalFork() {
         var result = ""
         compose.setContent {
             AbkTheme(themeMode = "dark", dynamicColorEnabled = false) {
-                ForkCheckScreen(false, false, 0, false, null, onFork = { result = "fork" },
-                    onSync = {}, onSkip = { result = "skip" }, showSkipAction = true, onClearError = {})
+                WorkspaceSetupScreen(
+                    state = MainUiState(workspaces = listOf(
+                        com.abk.kernel.data.model.BuildWorkspace("Daily", "example/kernel", "dev")
+                    )), skipping = false, onSkip = { result = "skip" },
+                    onSave = { _, _, _ -> }, onSelect = { repo, branch -> result = "$repo@$branch" },
+                    listBranches = { com.abk.kernel.data.repository.Result.Success(emptyList()) },
+                    onFork = { result = "fork" }, onClearError = {}
+                )
             }
         }
-        snapshot("fork")
-        compose.onNode(hasText(RuntimeEnvironment.getApplication().getString(R.string.fork_action))
-            and hasClickAction()).performClick()
+        snapshot("workspace")
+        compose.onNode(hasText("Daily") and hasClickAction()).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("example/kernel@dev", result) }
+        label(R.string.fork_action).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("fork", result) }
-        label(R.string.oobe_skip_for_now).performClick()
+        label(R.string.oobe_skip_for_now).performScrollTo().performClick()
         compose.runOnIdle { assertEquals("skip", result) }
     }
 

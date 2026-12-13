@@ -66,7 +66,7 @@
 
     <!-- Auth -->
     <string name="login_title">Sign in to GitHub</string>
-    <string name="login_desc">ABK needs GitHub authorization to manage the fork repository and trigger kernel build workflows.</string>
+    <string name="login_desc">Sign in to select a repository and branch, view builds and run workflows where you have permission.</string>
     <string name="login_github">Sign in with GitHub</string>
     <string name="logout">Sign out</string>
     <string name="auth_code_title">Device verification</string>
@@ -74,7 +74,7 @@
     <string name="open_browser">Open browser</string>
     <string name="waiting_auth">Waiting for authorization…</string>
     <string name="github_auth_title">Authorize GitHub access</string>
-    <string name="github_auth_desc">ABK will request repo and workflow permissions to check/sync your fork and trigger kernel build workflows.</string>
+    <string name="github_auth_desc">ABK requests repo and workflow permissions to access repositories, manage builds and download artifacts. A fork is created only when you choose to create one.</string>
     <string name="github_waiting_confirm">Waiting for GitHub confirmation</string>
     <string name="github_auth_required">GitHub authorization required</string>
 
@@ -96,23 +96,23 @@
     <string name="sync_behind_commits">Behind by %1$d commits.</string>
     <string name="skip">Skip</string>
     <string name="oobe_title">Welcome to ABK</string>
-    <string name="oobe_desc">Sign in to build a kernel, or skip setup for now.</string>
+    <string name="oobe_desc">Sign in to choose a build workspace, or skip setup for now.</string>
     <string name="oobe_first_launch">First launch</string>
-    <string name="oobe_build_title">Build your kernel</string>
-    <string name="oobe_build_desc">Sign in to check your fork, run workflows and track builds.</string>
-    <string name="oobe_build_detail">If you do not need to build right now, skip for now. The Build tab can resume the GitHub sign-in and fork flow later.</string>
+    <string name="oobe_build_title">Build in a workspace</string>
+    <string name="oobe_build_desc">Choose a GitHub repository and branch to load its build wizard.</string>
+    <string name="oobe_build_detail">Each workspace keeps its own build settings, plans and flash filters. Switch workspaces from Home or Settings.</string>
     <string name="oobe_flash_title">Download prebuilt GKI</string>
     <string name="oobe_flash_desc">Browse and download prebuilt releases without signing in.</string>
-    <string name="oobe_flash_detail">Workflow artifacts, fork repository access, and Actions records return after sign-in and fork checks complete.</string>
-    <string name="oobe_continue_setup">Continue GitHub setup</string>
+    <string name="oobe_flash_detail">Guests use the default release source. A workspace can set its own release source and filters.</string>
+    <string name="oobe_continue_setup">Choose workspace</string>
     <string name="oobe_skip_for_now">Skip for now</string>
 
     <!-- Build -->
     <string name="build_title">Build Kernel</string>
     <string name="build_login_required_title">Sign in to GitHub before building</string>
     <string name="build_login_required_desc">ABK no longer forces GitHub sign-in at startup. Enter OOBE here when you are ready to build.</string>
-    <string name="build_fork_required_title">Choose a build repository</string>
-    <string name="build_fork_required_desc">Select your repository or continue setup to fork ABK.</string>
+    <string name="build_fork_required_title">No workspace selected</string>
+    <string name="build_fork_required_desc">Open a saved workspace or add a repository and branch containing overlay.yaml.</string>
     <string name="build_target_title">Build target</string>
     <string name="build_target_desc">Choose the standard GKI build or a OnePlus/Oplus device build.</string>
     <string name="build_target_gki">GKI</string>
@@ -572,7 +572,7 @@
     <string name="status_manager_build">Recent manager build</string>
     <string name="status_manager_progress_sync">Manager app build (KSU Manager / Build ABK App)</string>
     <string name="status_not_login">Not signed in</string>
-    <string name="status_no_fork">No fork</string>
+    <string name="status_no_fork">No workspace selected</string>
     <string name="status_no_build">No build records</string>
     <string name="status_working">Working</string>
     <string name="status_partially_active">Partially active</string>
@@ -582,7 +582,7 @@
     <string name="status_version_build_download">Version: %1$s · build and download available</string>
     <string name="status_root_authorized">Root authorized</string>
     <string name="status_root_unauthorized">Root unauthorized</string>
-    <string name="status_no_fork_detected">No fork detected</string>
+    <string name="status_no_fork_detected">No workspace selected</string>
     <string name="status_progress_sync">Notification and in-app progress stay in sync</string>
     <string name="status_no_running_build">No build in progress</string>
     <string name="status_build_waiting_runner">Build queued, waiting for runner…</string>
@@ -1100,7 +1100,7 @@
     <string name="vm_runtime_module_uninstall_unsupported">This module does not support uninstall</string>
     <string name="vm_runtime_module_default_name">Module</string>
     <string name="vm_auth_failed">Authorization failed: %1$s</string>
-    <string name="vm_build_login_required">Finish GitHub sign-in and fork setup before submitting a build.</string>
+    <string name="vm_build_login_required">Sign in to GitHub and choose a workspace first.</string>
     <string name="vm_workflow_still_disabled">Workflow is still not enabled. Current state: %1$s</string>
     <string name="vm_workflow_dispatch_failed">Failed to trigger workflow: %1$s</string>
     <string name="vm_build_dispatch_no_result">Build dispatch returned no result</string>
@@ -1423,4 +1423,8 @@
     <string name="workspace_name">Workspace name (optional)</string>
     <string name="workspace_save">Save and switch</string>
     <string name="workspace_forget">Forget</string>
+    <string name="oobe_workspace_title">Choose a build workspace</string>
+    <string name="oobe_workspace_desc">Open a saved workspace or connect an existing repository. You can also fork ABK to get started.</string>
+    <string name="oobe_workspace_new">Add workspace</string>
+    <string name="oobe_workspace_loading">Preparing workspace…</string>
 </resources>

@@ -18,6 +18,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.abk.kernel.viewmodel.MainUiState
+import com.abk.kernel.data.repository.Result
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,19 +138,10 @@ fun OobeScreen(vm: MainViewModel) {
                     skipInFlight = skipInFlight,
                     onClearError = { vm.clearError() }
                 )
-                AuthStep.FORK_CHECK -> ForkCheckScreen(
-                    isLoading = state.isLoading,
-                    hasFork = state.forkRepo != null && state.buildOverlay != null,
-                    repositorySwitch = { BuildRepositorySwitch(state, vm) },
-                    behindBy = state.behindBy,
-                    showSyncDialog = false,
-                    error = state.error,
-                    onFork = { if (!skipInFlight) vm.forkRepo() },
-                    onSync = { if (!skipInFlight) vm.syncFork() },
-                    onSkip = ::requestSkip,
-                    showSkipAction = true,
-                    skipInFlight = skipInFlight,
-                    onClearError = { vm.clearError() }
+                AuthStep.WORKSPACE -> WorkspaceSetupScreen(
+                    state = state, skipping = skipInFlight, onSkip = ::requestSkip,
+                    onSave = vm::saveWorkspace, onSelect = vm::selectBuildRepository,
+                    listBranches = vm::buildBranches, onFork = vm::forkRepo, onClearError = vm::clearError
                 )
             }
         }
@@ -486,115 +480,92 @@ private fun DeviceCodeCard(
     }
 }
 
-// ── Fork Check ────────────────────────────────────────────────────────────────
-
 @Composable
-internal fun ForkCheckScreen(
-    isLoading: Boolean,
-    hasFork: Boolean,
-    behindBy: Int,
-    showSyncDialog: Boolean,
-    error: String?,
-    onFork: () -> Unit,
-    onSync: () -> Unit,
+internal fun WorkspaceSetupScreen(
+    state: MainUiState,
+    skipping: Boolean,
     onSkip: () -> Unit,
-    showSkipAction: Boolean = false,
-    skipInFlight: Boolean = false,
-    repositorySwitch: @Composable () -> Unit = {},
+    onSave: (String, String, String) -> Unit,
+    onSelect: (String, String) -> Unit,
+    listBranches: suspend (String) -> Result<List<String>>,
+    onFork: () -> Unit,
     onClearError: () -> Unit
 ) {
-    if (showSyncDialog) {
-        AppDialog(
-            onDismissRequest = onSkip,
-            icon = { Icon(Icons.Default.Sync, null) },
-            title = { Text(stringResource(R.string.sync_title)) },
-            text = {
-                Text("${stringResource(R.string.sync_desc)}\n\n${stringResource(R.string.sync_behind_commits, behindBy)}")
-            },
-            confirmButton = {
-                AppButton(onClick = onSync) { Text(stringResource(R.string.sync_action)) }
-            },
-            dismissButton = {
-                AppTextButton(onClick = onSkip) { Text(stringResource(R.string.skip)) }
+    val login = state.user?.login
+    val busy = state.repositoryLoading || state.isLoading
+    val ready = !busy && !skipping
+    val saved = state.workspaces
+    val current = state.forkRepo?.takeIf { state.buildOverlay != null && saved.none { w -> w.label == state.buildRepositoryLabel } }
+    var editing by rememberSaveable(login) { mutableStateOf(saved.isEmpty() && current == null) }
+    var repo by rememberSaveable(login) { mutableStateOf(state.attemptedRepository.orEmpty()) }
+    var branch by rememberSaveable(login) { mutableStateOf(state.attemptedBranch.orEmpty()) }
+    var name by rememberSaveable(login) { mutableStateOf("") }
+
+    LaunchedEffect(state.repositoryError, state.attemptedRepository) {
+        if (state.repositoryError != null && !state.attemptedRepository.isNullOrBlank()) {
+            if (repo.trim() != state.attemptedRepository) {
+                repo = state.attemptedRepository
+                branch = state.attemptedBranch.orEmpty()
+                name = saved.find { it.repository == repo && it.branch == branch }?.name.orEmpty()
             }
-        )
+            editing = true
+        }
     }
 
     AuthShell(step = 3) {
-        if (isLoading) {
-            AppHeroCard(
-                title = stringResource(R.string.fork_checking_title),
-                subtitle = stringResource(R.string.fork_checking_desc),
-                icon = Icons.Default.Sync,
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                badge = {
-                    AppStatusChip(
-                        label = stringResource(R.string.loading),
-                        icon = Icons.Default.HourglassTop,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-            ) {
-                ShimmerLinearProgress(
-                    progress = { null },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.oobe_workspace_title), style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.oobe_workspace_desc), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            login?.let { Text("@$it", color = MaterialTheme.colorScheme.primary) }
+        }
+        if (busy) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppSpinner(Modifier.size(22.dp))
+                Text(stringResource(R.string.oobe_workspace_loading))
             }
-        } else if (!hasFork) {
-            AppHeroCard(
-                title = stringResource(R.string.fork_title),
-                subtitle = stringResource(R.string.fork_desc),
-                icon = Icons.Default.ForkRight,
-                badge = {
-                    AppStatusChip(
-                        label = stringResource(R.string.fork_create_badge),
-                        icon = Icons.Default.CallSplit,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+        } else {
+            current?.let {
+                AppOutlinedButton(onClick = { onSave(it.fullName, state.buildBranch.orEmpty(), "") },
+                    enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                    Text(state.buildRepositoryLabel.orEmpty())
                 }
-            )
-            AppButton(
-                onClick = onFork,
-                enabled = !skipInFlight,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            ) {
+            }
+            saved.forEach { workspace ->
+                AppOutlinedButton(onClick = { onSelect(workspace.repository, workspace.branch) },
+                    enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(workspace.name)
+                        if (workspace.name != workspace.label) Text(workspace.label, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(Icons.Default.ChevronRight, null)
+                }
+            }
+            if (editing) {
+                AbkPanel {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WorkspaceFields(name, repo, branch, { name = it }, { repo = it; branch = "" },
+                            { branch = it }, listBranches)
+                        AppButton(onClick = { onSave(repo.trim(), branch.trim(), name.trim()) },
+                            enabled = ready && repo.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.workspace_save))
+                        }
+                    }
+                }
+            } else {
+                AppButton(onClick = { editing = true }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null)
+                    Text(stringResource(R.string.oobe_workspace_new))
+                }
+            }
+            state.error?.let { ErrorCard(it, onClearError) }
+            AppTextButton(onClick = onFork, enabled = ready) {
                 Icon(Icons.Default.ForkRight, null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.fork_action))
             }
-        } else {
-            AppHeroCard(
-                title = stringResource(R.string.fork_ready_title),
-                subtitle = if (behindBy > 0) {
-                    stringResource(R.string.fork_ready_behind, behindBy)
-                } else {
-                    stringResource(R.string.fork_ready_ok)
-                },
-                icon = Icons.Default.CheckCircle,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                badge = {
-                    AppStatusChip(
-                        label = if (behindBy > 0) {
-                            stringResource(R.string.fork_sync_recommended)
-                        } else {
-                            stringResource(R.string.fork_enter_main)
-                        },
-                        icon = if (behindBy > 0) Icons.Default.Warning else Icons.Default.Verified,
-                        color = if (behindBy > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
-                    )
-                }
-            )
         }
-        if (!isLoading && !skipInFlight) repositorySwitch()
-        if (error != null) {
-            ErrorCard(error = error, onClearError = onClearError)
-        }
-        if (showSkipAction) {
-            AppTextButton(onClick = onSkip, enabled = !skipInFlight) {
-                Text(stringResource(R.string.oobe_skip_for_now))
-            }
+        AppTextButton(onClick = onSkip, enabled = ready) {
+            Text(stringResource(R.string.oobe_skip_for_now))
         }
     }
 }
