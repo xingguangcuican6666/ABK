@@ -399,6 +399,7 @@ fun SettingsScreen(
                     showPanel = true
                 },
                 onLogin = vm::openLoginOobe,
+                onSelectRepository = vm::selectBuildRepository,
                 onLogout = { showLogoutDialog = true },
                 onTheme = ::openThemeSettings,
                 onLanguage = { showLanguage = true },
@@ -933,6 +934,7 @@ internal fun SettingsIndex(
     onAbout: () -> Unit,
     onLicenses: () -> Unit,
     onExport: () -> Unit,
+    onSelectRepository: ((String) -> Unit)? = null,
     managerContent: @Composable () -> Unit
 ) {
     val language = when (LocaleHelper.getLanguage(LocalContext.current)) {
@@ -981,6 +983,7 @@ internal fun SettingsIndex(
                     leadingIcon = Icons.Default.ForkRight,
                     onClick = onForkClick
                 )
+                if (onSelectRepository != null) BuildRepositorySwitch(state, onSelectRepository)
             } ?: AppListItem(
                 title = stringResource(R.string.settings_not_logged_in),
                 subtitle = stringResource(R.string.settings_login_hint),
@@ -2866,6 +2869,7 @@ private fun androidDependencyNotices(): List<OpenSourceNotice> = listOf(
     OpenSourceNotice("OkHttp 4.12.0", "Apache-2.0", "com.squareup.okhttp3:okhttp"),
     OpenSourceNotice("OkHttp logging-interceptor 4.12.0", "Apache-2.0", "com.squareup.okhttp3:logging-interceptor"),
     OpenSourceNotice("Gson 2.11.0", "Apache-2.0", "com.google.code.gson:gson"),
+    OpenSourceNotice("SnakeYAML 2.4", "Apache-2.0", "org.yaml:snakeyaml"),
     OpenSourceNotice("kotlinx-serialization-json 1.7.3", "Apache-2.0", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
     OpenSourceNotice("libsu core 5.2.2", "Apache-2.0", "com.github.topjohnwu.libsu:core"),
     OpenSourceNotice("libsu io 5.2.2", "Apache-2.0", "com.github.topjohnwu.libsu:io"),

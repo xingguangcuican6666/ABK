@@ -250,6 +250,43 @@ open class GitHubRepository(
     ): Result<KernelRunnerConfig> =
         KernelRunnerSettingsStore(apiService).save(owner, repo, target, labels, enabled, ref)
 
+    suspend fun ownedBuildRepository(owner: String, input: String): Result<GitHubRepo> {
+        val name = input.trim().removePrefix("https://github.com/").trimEnd('/').removeSuffix(".git")
+        val repo = name.substringAfter('/')
+        if (!Regex("[a-zA-Z0-9_.-]{1,100}").matches(repo) || repo in listOf(".", "..") ||
+            ('/' in name && !name.substringBefore('/').equals(owner, true))) {
+            return Result.Error("Expected $owner/repository")
+        }
+        return try {
+            val response = apiService.getRepo(owner, repo)
+            val data = response.body()
+            when {
+                data == null -> Result.Error("$owner/$repo · HTTP ${response.code()}", response.code())
+                !data.fullName.equals("$owner/$repo", true) || !data.name.equals(repo, true) ||
+                    data.id <= 0 || data.defaultBranch.isNullOrBlank() -> Result.Error("Expected $owner/$repo")
+                else -> Result.Success(data)
+            }
+        } catch (e: java.io.IOException) {
+            Result.Error(e.message ?: "GitHub")
+        }
+    }
+
+    suspend fun buildOverlay(owner: String, repo: GitHubRepo): Result<BuildOverlay> = withContext(Dispatchers.IO) {
+        val path = "${repo.fullName}@${repo.defaultBranch}/overlay.yaml"
+        try {
+            val response = apiService.getFileRaw(owner, repo.name, "overlay.yaml", repo.defaultBranch)
+            val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
+            body.use {
+                require(!it.source().request(65537L)) { "64 KiB" }
+                Result.Success(BuildOverlay.parse(it.string()))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.Error("$path · ${e.message?.take(240) ?: "Invalid YAML"}")
+        }
+    }
+
     open suspend fun getUserFork(sourceOwner: String, sourceRepo: String, username: String): Result<GitHubRepo?> {
         val api = apiService
         return runCatching {

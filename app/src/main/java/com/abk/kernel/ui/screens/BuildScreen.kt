@@ -57,6 +57,7 @@ import com.abk.kernel.data.model.BUILD_TARGET_CUSTOM_SOURCE
 import com.abk.kernel.data.model.BUILD_TARGET_GKI
 import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
 import com.abk.kernel.data.model.BuildPlan
+import com.abk.kernel.data.model.BuildStage
 import com.abk.kernel.data.model.BuildProgress
 import com.abk.kernel.data.model.BuildQueueItem
 import com.abk.kernel.data.model.BuildQueueItemStatus
@@ -137,8 +138,8 @@ fun BuildScreen(
     val suggestedPlanName = remember(config) { vm.suggestedBuildPlanName(config) }
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showDeviceTokenRiskDialog by remember { mutableStateOf(false) }
-    var customSourcePat by remember { mutableStateOf("") }
-    var useDeviceFlowSourceToken by remember { mutableStateOf(false) }
+    var customSourcePat by remember(state.forkRepo?.id) { mutableStateOf("") }
+    var useDeviceFlowSourceToken by remember(state.forkRepo?.id) { mutableStateOf(false) }
     var sourceCredentialAdvanced by rememberSaveable { mutableStateOf(false) }
     var showBuildSubmittedDialog by rememberSaveable { mutableStateOf(false) }
     var showSavePlanDialog by remember { mutableStateOf(false) }
@@ -324,7 +325,7 @@ fun BuildScreen(
         )
     }
 
-    if (showConfirmDialog) {
+    if (showConfirmDialog && state.buildOverlay != null) {
         AppDialog(
             onDismissRequest = { showConfirmDialog = false },
             icon = { Icon(Icons.Default.Build, null) },
@@ -333,6 +334,7 @@ fun BuildScreen(
                 val enabledLabel = stringResource(R.string.build_feature_enabled)
                 val disabledLabel = stringResource(R.string.build_feature_disabled)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${state.forkRepo?.fullName} · ${state.buildOverlay?.workflows?.get(config.buildTarget)}")
                     Text(stringResource(R.string.build_config_overview), fontWeight = FontWeight.SemiBold)
                     if (isCustomSourceBuild) {
                         Text(stringResource(R.string.build_source_manifest_notice))
@@ -754,7 +756,9 @@ fun BuildScreen(
         )
     }
 
-    if (!state.isLoggedIn || state.forkRepo == null) {
+    val overlay = state.buildOverlay
+    val selectedRepository = state.forkRepo
+    if (!state.isLoggedIn || selectedRepository == null || overlay == null) {
         val needsLogin = !state.isLoggedIn
         BlurScreenScaffold(
             blurConfig = state.blurConfig,
@@ -776,6 +780,19 @@ fun BuildScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Spacer(Modifier.height(topBarHeight))
+                if (!needsLogin) {
+                    if (state.repositoryLoading) {
+                        AppSpinner(Modifier.size(24.dp))
+                        return@Column
+                    }
+                    BuildRepositorySwitch(state, vm::selectBuildRepository)
+                    if (state.repositoryError != null || state.forkRepo != null) {
+                        AppOutlinedButton(onClick = { vm.checkFork() }) {
+                            Text(stringResource(R.string.repository_reload))
+                        }
+                        return@Column
+                    }
+                }
                 AppHeroCard(
                     title = stringResource(
                         if (needsLogin) {
@@ -849,16 +866,23 @@ fun BuildScreen(
                 )
             }
         ) { topBarHeight ->
+            val unsupported = stringResource(R.string.repository_overlay_required)
             BuildWizard(
+                stages = overlay.stagesFor(isOnePlusBuild),
+                repositoryId = selectedRepository.id,
                 modifier = Modifier.fillMaxSize().padding(top = topBarHeight, bottom = childPageBottomInset),
-                onePlus = isOnePlusBuild,
                 canGoBack = !childPageVisible,
-                busy = state.customSourceSecretOperationInFlight,
+                busy = state.customSourceSecretOperationInFlight || state.repositoryLoading,
                 validate = { KernelSupport.validateCustomSource(config) },
+                targetSupported = config.buildTarget in overlay.workflows,
+                unsupportedMessage = unsupported,
                 review = { showConfirmDialog = true }
             ) { step ->
                 if (step == 0) {
+                    Text(selectedRepository.fullName, style = MaterialTheme.typography.titleMedium)
+                    BuildRepositorySwitch(state, vm::selectBuildRepository)
                     BuildTargetSelector(
+                        targets = overlay.workflows.keys.toList(),
                         selected = config.buildTarget,
                         onSelect = { target ->
                             val next = if (target == BUILD_TARGET_ONEPLUS) {
@@ -1157,12 +1181,17 @@ fun BuildScreen(
                 } else if (step == 3) {
                     WizardFeatures(config, vm::updateBuildConfig)
                 } else {
-                    WizardSummary(config)
-                    WizardDisclosure(stringResource(R.string.build_kernel_options_title),
-                        buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
-                    BuildModuleRepositoryEditor(vm, state)
-
-                    WizardStamp(config, vm::updateBuildConfig)
+                    overlay.stages.first { it.id == "extras" }.sections.forEach { section ->
+                        key(section) {
+                            when (section) {
+                                "summary" -> WizardSummary(config)
+                                "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
+                                    buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
+                                "modules" -> BuildModuleRepositoryEditor(vm, state)
+                                "stamp" -> WizardStamp(config, vm::updateBuildConfig)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2344,29 +2373,51 @@ private fun ConfigPreviewText(preview: String) {
 @Composable
 internal fun BuildWizard(
     modifier: Modifier,
-    onePlus: Boolean,
+    stages: List<BuildStage>,
     canGoBack: Boolean,
     busy: Boolean,
     validate: () -> String?,
     review: () -> Unit,
+    repositoryId: Long = 0L,
+    targetSupported: Boolean = true,
+    unsupportedMessage: String = "",
     content: @Composable ColumnScope.(Int) -> Unit
 ) {
     val titles = listOf(R.string.wizard_target, R.string.wizard_version, R.string.wizard_root,
         R.string.wizard_features,
-        R.string.wizard_extras).take(if (onePlus) 4 else 5)
-    var position by rememberSaveable { mutableIntStateOf(0) }
-    val step = position.coerceAtMost(titles.lastIndex)
-    val last = step == titles.lastIndex
+        R.string.wizard_extras)
+    var position by rememberSaveable(repositoryId, stages) { mutableIntStateOf(0) }
+    val step = if (targetSupported) position.coerceAtMost(stages.lastIndex) else 0
+    val stage = stages[step]
+    val last = step == stages.lastIndex
     val context = LocalContext.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun move(to: Int) {
         focus.clearFocus()
         position = to
     }
+    var confirming by remember(repositoryId, stage) { mutableStateOf(false) }
+    fun advance() {
+        if (last) review() else move(step + 1)
+    }
+    if (confirming && stage.confirm != null) {
+        AppDialog(
+            onDismissRequest = { confirming = false },
+            text = { Text(stage.confirm) },
+            confirmButton = {
+                AppButton(onClick = { confirming = false; advance() }, enabled = !busy) {
+                    Text(stringResource(R.string.confirm))
+                }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
     androidx.activity.compose.BackHandler(enabled = canGoBack && step > 0) { move(step - 1) }
     Column(modifier.padding(horizontal = AbkScreenHorizontalPadding)) {
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            titles.indices.forEach { index ->
+            stages.indices.forEach { index ->
                 val color by androidx.compose.animation.animateColorAsState(
                     if (index <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     label = "progress")
@@ -2374,19 +2425,22 @@ internal fun BuildWizard(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-            Text(stringResource(titles[step]), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+            Text(stage.title ?: stringResource(titles[stage.index]), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold)
-            Text("${step + 1} / ${titles.size}", style = MaterialTheme.typography.labelMedium,
+            Text("${step + 1} / ${stages.size}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        key(step) {
+        key(repositoryId, stage.id) {
             val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(200)) }
             Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
                 alpha = reveal.value
                 translationY = (1f - reveal.value) * 10.dp.toPx()
             }.verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) { content(step) }
+                verticalArrangement = Arrangement.spacedBy(stage.spacing.dp)) {
+                stage.hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                CompositionLocalProvider(LocalWizardStage provides stage) { content(stage.index) }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (step > 0) {
@@ -2395,17 +2449,18 @@ internal fun BuildWizard(
                 }
             }
             AppButton(onClick = {
-                val error = if (step == 1 || last) validate() else null
+                val error = if (stage.validateSource || last) validate() else null
                 when {
+                    !targetSupported -> Toast.makeText(context, unsupportedMessage, Toast.LENGTH_LONG).show()
                     error != null -> {
-                        move(1)
+                        move(stages.indexOfFirst { it.id == "version" })
                         Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                     }
-                    last -> review()
-                    else -> move(step + 1)
+                    stage.confirm != null -> confirming = true
+                    else -> advance()
                 }
             }, enabled = !busy, modifier = Modifier.weight(1.4f).height(50.dp)) {
-                Text(stringResource(if (last) R.string.wizard_review else R.string.wizard_next))
+                Text(stage.next ?: stringResource(if (last) R.string.wizard_review else R.string.wizard_next))
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp))
             }
@@ -2414,9 +2469,17 @@ internal fun BuildWizard(
 }
 
 @Composable
-internal fun BuildTargetSelector(selected: String, onSelect: (String) -> Unit) {
-    listOf(BUILD_TARGET_GKI to R.string.wizard_gki, BUILD_TARGET_CUSTOM_SOURCE to R.string.wizard_source,
-        BUILD_TARGET_ONEPLUS to R.string.wizard_oneplus).forEach { (target, hint) ->
+internal fun BuildTargetSelector(
+    selected: String,
+    targets: List<String> = listOf(BUILD_TARGET_GKI, BUILD_TARGET_CUSTOM_SOURCE, BUILD_TARGET_ONEPLUS),
+    onSelect: (String) -> Unit
+) {
+    targets.forEach { target ->
+        val hint = when (target) {
+            BUILD_TARGET_GKI -> R.string.wizard_gki
+            BUILD_TARGET_CUSTOM_SOURCE -> R.string.wizard_source
+            else -> R.string.wizard_oneplus
+        }
         val active = selected == target
         val icon = when (target) {
             BUILD_TARGET_GKI -> Icons.Default.Memory
@@ -2426,7 +2489,8 @@ internal fun BuildTargetSelector(selected: String, onSelect: (String) -> Unit) {
         val tint by androidx.compose.animation.animateColorAsState(
             if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "target")
         val shape = RoundedCornerShape(20.dp)
-        Row(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+        val base = if (LocalWizardStage.current?.flat == true) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+        Row(Modifier.fillMaxWidth().clip(shape).background(base)
             .background(tint.copy(alpha = if (active) .06f else 0f))
             .border(1.dp, if (active) tint else Color.Transparent, shape)
             .selectable(active, role = androidx.compose.ui.semantics.Role.RadioButton) {
@@ -3267,11 +3331,15 @@ fun DropdownField(
     }
 }
 
+private val LocalWizardStage = compositionLocalOf<BuildStage?> { null }
+
 @Composable
 internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    val stage = LocalWizardStage.current
+    val panel = Modifier.fillMaxWidth()
+    val modifier = if (stage?.flat == true) panel else panel.clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 10.dp)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(((stage?.spacing ?: 12) / 2).dp), content = content)
 }
 
 @Composable
@@ -3322,7 +3390,7 @@ internal fun ExternalModuleRepositoryEditor(
             onLoadModuleSetChildren = onLoadModuleSetChildren
         )
     }
-    if (pagePadding != null) {
+    if (pagePadding != null || LocalWizardStage.current?.flat == true) {
         picker()
     } else {
         AppSectionCard(

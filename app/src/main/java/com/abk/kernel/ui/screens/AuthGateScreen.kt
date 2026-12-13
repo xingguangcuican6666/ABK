@@ -137,7 +137,8 @@ fun OobeScreen(vm: MainViewModel) {
                 )
                 AuthStep.FORK_CHECK -> ForkCheckScreen(
                     isLoading = state.isLoading,
-                    hasFork = state.forkRepo != null,
+                    hasFork = state.forkRepo != null && state.buildOverlay != null,
+                    repositorySwitch = { BuildRepositorySwitch(state, vm::selectBuildRepository) },
                     behindBy = state.behindBy,
                     showSyncDialog = false,
                     error = state.error,
@@ -499,6 +500,7 @@ internal fun ForkCheckScreen(
     onSkip: () -> Unit,
     showSkipAction: Boolean = false,
     skipInFlight: Boolean = false,
+    repositorySwitch: @Composable () -> Unit = {},
     onClearError: () -> Unit
 ) {
     if (showSyncDialog) {
@@ -585,6 +587,7 @@ internal fun ForkCheckScreen(
                 }
             )
         }
+        if (!isLoading && !skipInFlight) repositorySwitch()
         if (error != null) {
             ErrorCard(error = error, onClearError = onClearError)
         }

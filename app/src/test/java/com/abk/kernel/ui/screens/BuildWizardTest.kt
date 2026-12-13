@@ -55,7 +55,8 @@ class BuildWizardTest {
                 BlurScreenScaffold(MainUiState(blurEnabled = false).blurConfig,
                     containerColor = MaterialTheme.colorScheme.surface,
                     topBar = { AppTopBar(stringResource(R.string.build_title)) }) { top ->
-                    BuildWizard(Modifier.fillMaxSize().padding(top = top), target == BUILD_TARGET_ONEPLUS,
+                    BuildWizard(Modifier.fillMaxSize().padding(top = top),
+                        BuildStage.ids.map { BuildStage(it) }.filter { target != BUILD_TARGET_ONEPLUS || it.onePlus },
                         true, false, { if (valid()) null else "invalid" }, { reviews++ }) { step ->
                         if (step == 0) {
                             BuildTargetSelector(target) { target = it }
@@ -230,6 +231,25 @@ class BuildWizardTest {
         assertEquals(0, reviews)
         click(R.string.wizard_review)
         assertEquals(1, reviews)
+    }
+
+    @Test fun overlayUsesStageIdentityAfterReordering() {
+        val stages = listOf(BuildStage("target", next = "Choose"), BuildStage("root", title = "Root first"),
+            BuildStage("version"), BuildStage("features"), BuildStage("extras"))
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                BuildWizard(Modifier.fillMaxSize(), stages, true, false, { null }, { reviews++ }) {
+                    Text("Stage $it")
+                }
+            }
+        }
+        compose.onNodeWithText("Choose").performClick()
+        compose.onNodeWithText("Root first").assertIsDisplayed()
+        compose.onNodeWithText("Stage 2").assertExists()
+        click(R.string.wizard_next)
+        compose.onNodeWithText("Stage 1").assertExists()
+        click(R.string.wizard_back)
+        compose.onNodeWithText("Stage 2").assertExists()
     }
 
     @Test fun invalidSourceBlocksAdvance() {

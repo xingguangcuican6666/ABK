@@ -86,6 +86,7 @@ The Android dependency list is derived from `gradle/libs.versions.toml` and `app
 | Retrofit 2.11.0 and Gson converter | Apache-2.0 |
 | OkHttp 4.12.0 and logging-interceptor | Apache-2.0 |
 | Gson 2.11.0 | Apache-2.0 |
+| SnakeYAML 2.4 | Apache-2.0 |
 | kotlinx-serialization-json 1.7.3 | Apache-2.0 |
 | libsu core / io 5.2.2 | Apache-2.0 |
 | Coil Compose 2.7.0 | Apache-2.0 |

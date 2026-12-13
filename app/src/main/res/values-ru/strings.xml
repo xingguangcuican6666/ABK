@@ -80,11 +80,11 @@
 
     <!-- Fork -->
     <string name="fork_title">Форкнуть репозиторий</string>
-    <string name="fork_desc">Fork репозитория не обнаружен. ABK нужен fork, чтобы запускать workflow-процессы.</string>
-    <string name="fork_action">Форкнуть репозиторий</string>
-    <string name="fork_checking_title">Проверка Fork</string>
+    <string name="fork_desc">Создайте форк ABK или выберите свой репозиторий. В корне основной ветки нужен overlay.yaml.</string>
+    <string name="fork_action">Создать форк ABK</string>
+    <string name="fork_checking_title">Проверка репозитория</string>
     <string name="fork_checking_desc">ABK проверяет состояние вашего репозитория, workflow и синхронизации с upstream.</string>
-    <string name="fork_create_badge">Будет создан ваш репозиторий для сборок</string>
+    <string name="fork_create_badge">Нужен overlay.yaml</string>
     <string name="fork_ready_title">Репозиторий готов</string>
     <string name="fork_ready_behind">Ваш fork отстаёт от upstream на %1$d коммит(ов). Рекомендуется синхронизировать перед сборкой.</string>
     <string name="fork_ready_ok">Fork, права и состояние workflow прошли проверку.</string>
@@ -111,8 +111,8 @@
     <string name="build_title">Сборка ядра</string>
     <string name="build_login_required_title">Войдите в GitHub перед сборкой</string>
     <string name="build_login_required_desc">ABK больше не требует вход в GitHub при запуске. Откройте мастер настройки здесь, когда будете готовы собирать.</string>
-    <string name="build_fork_required_title">Нужна настройка fork</string>
-    <string name="build_fork_required_desc">Аккаунт уже авторизован, но рабочего fork ещё нет. Продолжите мастер настройки, чтобы ABK проверил и завершил настройку fork.</string>
+    <string name="build_fork_required_title">Выберите репозиторий сборки</string>
+    <string name="build_fork_required_desc">Выберите свой репозиторий или продолжите настройку для создания форка ABK.</string>
     <string name="build_target_title">Цель сборки</string>
     <string name="build_target_desc">Стандартная сборка GKI или сборка под устройство OnePlus/Oplus.</string>
     <string name="build_target_gki">GKI</string>
@@ -649,7 +649,7 @@
     <string name="settings_logout_message">Выйти из аккаунта GitHub? Потребуется повторная авторизация.</string>
     <string name="settings_back">Назад</string>
     <string name="settings_logout_desc">Выйти</string>
-    <string name="settings_fork_repo">Fork-репозиторий</string>
+    <string name="settings_fork_repo">Репозиторий сборки</string>
     <string name="settings_not_logged_in">Не выполнен вход</string>
     <string name="settings_login_hint">Нажмите, чтобы войти через GitHub</string>
     <string name="settings_auto_download_desc">Применяется только к следующей новой сборке. Если выключить, автозагрузки не будет.</string>
@@ -1332,4 +1332,11 @@
     <string name="wizard_more">Другие функции</string>
     <string name="wizard_stamp">Версия и время</string>
     <string name="wizard_defaults">По умолчанию</string>
+    <string name="repository_switch">Сменить репозиторий сборки</string>
+    <string name="repository_help">Введите имя или URL вашего репозитория GitHub. В корне основной ветки нужен файл overlay.yaml.</string>
+    <string name="repository_input">Имя или URL репозитория</string>
+    <string name="repository_busy">Дождитесь завершения текущих операций.</string>
+    <string name="repository_overlay_required">Проверьте overlay.yaml и выберите доступную цель.</string>
+    <string name="repository_overlay_changed">Файл overlay.yaml изменён. Обновите и проверьте настройки.</string>
+    <string name="repository_reload">Обновить</string>
 </resources>

@@ -35,6 +35,29 @@ class GitHubRepositoryNetworkTest {
     }
 
     @Test
+    fun ownedNonForkRequiresOverlayOnItsDefaultBranch() = runBlocking {
+        assertTrue(repository.ownedBuildRepository("me", "other/project") is Result.Error)
+        assertEquals(0, server.requestCount)
+        server.enqueue(MockResponse().setBody("""{"id":5,"name":"project","full_name":"me/project",
+            "fork":false,"private":true,"default_branch":"release"}"""))
+        val repo = (repository.ownedBuildRepository("me", "https://github.com/me/project.git") as Result.Success).data
+        assertEquals("/repos/me/project", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(404))
+        val error = repository.buildOverlay("me", repo) as Result.Error
+        assertEquals(404, error.code)
+        assertTrue(error.message.contains("overlay.yaml"))
+        assertEquals("/repos/me/project/contents/overlay.yaml?ref=release", server.takeRequest().path)
+        server.enqueue(MockResponse().setBody("version: 1"))
+        assertTrue(repository.buildOverlay("me", repo) is Result.Error)
+        server.enqueue(MockResponse().setBody("""version: 1
+workflows: {gki: custom.yml}
+stages: [{id: target}, {id: version}, {id: root}, {id: features}, {id: extras}]
+"""))
+        val overlay = (repository.buildOverlay("me", repo) as Result.Success).data
+        assertEquals("custom.yml", overlay.workflows["gki"])
+    }
+
+    @Test
     fun getRepo_usesGitHubJsonAcceptByDefault() = runBlocking {
         server.enqueue(
             MockResponse()

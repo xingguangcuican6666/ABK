@@ -1,0 +1,37 @@
+# Copy this file to the root of the default branch of your build repository.
+version: 1
+# Keys also determine the order of the target cards. Remove unsupported targets.
+workflows:
+  gki: kernel-custom.yml
+  custom_source: kernel-source.yml
+  oneplus: oneplus-custom.yml
+
+# target must come first. Other stages may be reordered.
+# Optional strings: title, hint, next. Omit to use the app language.
+# layout: cards or flat. Optional confirm: "..." asks before advancing.
+# spacing is in dp. validate: source checks the source before advancing.
+# Final review always validates the configuration.
+stages:
+  - id: target
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: version
+    layout: cards
+    spacing: 12
+    validate: source
+  - id: root
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: features
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: extras
+    layout: cards
+    spacing: 12
+    validate: none
+    # OnePlus traditionally has four stages. Set true to include this one.
+    oneplus: false
+    sections: [summary, kernel_options, modules, stamp]

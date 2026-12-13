@@ -79,12 +79,12 @@
     <string name="github_auth_required">GitHub authorization required</string>
 
     <!-- Fork -->
-    <string name="fork_title">Fork repository</string>
-    <string name="fork_desc">No fork of this repository was detected. ABK needs a fork before it can trigger workflows.</string>
-    <string name="fork_action">Fork repository</string>
-    <string name="fork_checking_title">Checking fork</string>
+    <string name="fork_title">Build repository</string>
+    <string name="fork_desc">Fork ABK or choose a repository you own. Its default branch must contain overlay.yaml at the root.</string>
+    <string name="fork_action">Fork ABK</string>
+    <string name="fork_checking_title">Checking build repository</string>
     <string name="fork_checking_desc">ABK is verifying your repository, workflow, and upstream sync state.</string>
-    <string name="fork_create_badge">Your build repository will be created</string>
+    <string name="fork_create_badge">Requires overlay.yaml</string>
     <string name="fork_ready_title">Repository ready</string>
     <string name="fork_ready_behind">Your fork is %1$d commits behind upstream. Sync before building is recommended.</string>
     <string name="fork_ready_ok">Fork, permissions, and workflow state passed checks.</string>
@@ -111,8 +111,8 @@
     <string name="build_title">Build Kernel</string>
     <string name="build_login_required_title">Sign in to GitHub before building</string>
     <string name="build_login_required_desc">ABK no longer forces GitHub sign-in at startup. Enter OOBE here when you are ready to build.</string>
-    <string name="build_fork_required_title">Fork setup is still required</string>
-    <string name="build_fork_required_desc">This account is already signed in, but there is no usable fork yet. Continue OOBE so ABK can check and finish the fork setup.</string>
+    <string name="build_fork_required_title">Choose a build repository</string>
+    <string name="build_fork_required_desc">Select your repository or continue setup to fork ABK.</string>
     <string name="build_target_title">Build target</string>
     <string name="build_target_desc">Choose the standard GKI build or a OnePlus/Oplus device build.</string>
     <string name="build_target_gki">GKI</string>
@@ -651,7 +651,7 @@
     <string name="settings_logout_message">Sign out of the GitHub account? You will need to authorize again.</string>
     <string name="settings_back">Back</string>
     <string name="settings_logout_desc">Sign out</string>
-    <string name="settings_fork_repo">Fork repository</string>
+    <string name="settings_fork_repo">Build repository</string>
     <string name="settings_not_logged_in">Not signed in</string>
     <string name="settings_login_hint">Tap to sign in with GitHub</string>
     <string name="settings_auto_download_desc">Applies only to the next newly submitted build. Turning it off will not auto-download.</string>
@@ -1405,4 +1405,11 @@
     <string name="wizard_more">More features</string>
     <string name="wizard_stamp">Version and time</string>
     <string name="wizard_defaults">Use defaults</string>
+    <string name="repository_switch">Switch build repository</string>
+    <string name="repository_help">Enter the name or GitHub URL of a repository you own. Its default branch must contain overlay.yaml at the root.</string>
+    <string name="repository_input">Repository name or URL</string>
+    <string name="repository_busy">Wait for builds, downloads or repository operations to finish.</string>
+    <string name="repository_overlay_required">Check overlay.yaml and select a supported target.</string>
+    <string name="repository_overlay_changed">overlay.yaml changed. Reload and review the configuration.</string>
+    <string name="repository_reload">Reload</string>
 </resources>

@@ -79,12 +79,12 @@
     <string name="github_auth_required">需要 GitHub 授权</string>
 
     <!-- Fork -->
-    <string name="fork_title">Fork 仓库</string>
-    <string name="fork_desc">检测到您尚未 Fork 本仓库，ABK 需要 Fork 后才能触发工作流。</string>
-    <string name="fork_action">Fork 仓库</string>
-    <string name="fork_checking_title">正在检查 Fork</string>
+    <string name="fork_title">构建仓库</string>
+    <string name="fork_desc">可以创建 ABK Fork，或切换到自己已有的构建仓库。默认分支根目录必须包含 overlay.yaml。</string>
+    <string name="fork_action">创建 ABK Fork</string>
+    <string name="fork_checking_title">正在检查构建仓库</string>
     <string name="fork_checking_desc">ABK 正在确认你的仓库、工作流和上游同步状态。</string>
-    <string name="fork_create_badge">将创建你的构建仓库</string>
+    <string name="fork_create_badge">需要 overlay.yaml</string>
     <string name="fork_ready_title">仓库已准备</string>
     <string name="fork_ready_behind">你的 fork 落后上游 %1$d 个提交，建议同步后再构建。</string>
     <string name="fork_ready_ok">Fork、权限和工作流状态已通过检查。</string>
@@ -111,8 +111,8 @@
     <string name="build_title">构建内核</string>
     <string name="build_login_required_title">登录 GitHub 后才能构建</string>
     <string name="build_login_required_desc">ABK 现在不会在启动时强制登录。需要构建内核时，再进入 OOBE 完成 GitHub 授权即可。</string>
-    <string name="build_fork_required_title">还需要完成 fork 配置</string>
-    <string name="build_fork_required_desc">当前账号已登录，但还没有可用的 fork 仓库。继续 OOBE 后，ABK 会检查并引导完成 fork。</string>
+    <string name="build_fork_required_title">选择构建仓库</string>
+    <string name="build_fork_required_desc">切换到自己的仓库，或继续设置以创建 ABK Fork。</string>
     <string name="build_target_title">构建目标</string>
     <string name="build_target_desc">选择标准 GKI 构建或 OnePlus/Oplus 机型构建。</string>
     <string name="build_target_gki">GKI</string>
@@ -678,7 +678,7 @@
     <string name="settings_logout_message">确认退出 GitHub 账户吗？退出后需重新授权。</string>
     <string name="settings_back">返回</string>
     <string name="settings_logout_desc">退出登录</string>
-    <string name="settings_fork_repo">Fork 仓库</string>
+    <string name="settings_fork_repo">构建仓库</string>
     <string name="settings_not_logged_in">未登录</string>
     <string name="settings_login_hint">点击前往登录 GitHub 账户</string>
     <string name="settings_auto_download_desc">仅对下一次新提交的构建生效，关闭后不会自动下载</string>
@@ -1542,4 +1542,11 @@
     <string name="wizard_more">更多功能</string>
     <string name="wizard_stamp">版本与时间</string>
     <string name="wizard_defaults">跟随默认设置</string>
+    <string name="repository_switch">切换构建仓库</string>
+    <string name="repository_help">输入自己名下的仓库名或 GitHub 地址。默认分支根目录必须包含 overlay.yaml。</string>
+    <string name="repository_input">仓库名或地址</string>
+    <string name="repository_busy">构建、下载或仓库操作进行中，完成后再切换。</string>
+    <string name="repository_overlay_required">请检查 overlay.yaml，并选择受支持的构建目标。</string>
+    <string name="repository_overlay_changed">overlay.yaml 已更改，请重新加载并确认构建配置。</string>
+    <string name="repository_reload">重新加载</string>
 </resources>
