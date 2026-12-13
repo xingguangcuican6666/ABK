@@ -234,6 +234,29 @@ class ArtifactGitHubClient:
         return str(path)
 
 class CommandBehaviorTests(unittest.TestCase):
+    def test_build_module_repository_option_and_legacy_aliases_share_the_build_input(self):
+        repository_urls = "https://example.test/build-modules.git"
+        for option in (
+            "--build-module-repositories",
+            "--nyasu-modules",
+            "--module-repositories",
+        ):
+            with self.subTest(option=option):
+                received = []
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    ["abk", "build", option, repository_urls],
+                ), mock.patch.object(
+                    abk,
+                    "cmd_build",
+                    side_effect=lambda args: received.append(args.nyasu_modules) or 0,
+                ), contextlib.redirect_stdout(io.StringIO()):
+                    result = abk.main()
+
+                self.assertEqual(0, result)
+                self.assertEqual([repository_urls], received)
+
     def test_human_whoami_does_not_fetch_signing_metadata(self):
         client = mock.Mock()
         client.repo = "alice/ABK"

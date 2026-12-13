@@ -146,9 +146,9 @@ on:
         type: string
         default: ""
 
-      # ==================== 外部模块仓库 ====================
+      # ==================== 构建模块仓库 ====================
       nyasu_modules:
-        description: "外部模块仓库（每行一个仓库 URL，None 只应用 Linux 补丁）"
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -276,7 +276,7 @@ jobs:
           echo "KPM 密码      : ${{ inputs.kpm_password && '已自定义' || '默认' }}"
           echo "Re-Kernel     : ${{ inputs.use_rekernel }}"
           echo "虚拟化支持   : ${{ inputs.virtualization_support }}"
-          echo "外部模块仓库  : ${{ inputs.nyasu_modules != '' }}"
+          echo "构建模块仓库  : ${{ inputs.nyasu_modules != '' }}"
           echo "内核选项覆盖  : ${{ inputs.custom_kernel_options != '' }}"
           echo "Stock Config  : 自动检测 config/stock_defconfig"
           echo "========================================"

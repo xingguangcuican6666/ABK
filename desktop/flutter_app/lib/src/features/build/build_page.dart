@@ -2060,7 +2060,7 @@ class _ExternalModulesCard extends StatelessWidget {
       subtitle: strings.buildExternalModulesSubtitle,
       icon: Icons.extension_rounded,
       child: TextFormField(
-        key: const ValueKey<String>('external-module-repositories'),
+        key: const ValueKey<String>('build-module-repositories'),
         initialValue: form.nyasuModules,
         minLines: 3,
         maxLines: 8,

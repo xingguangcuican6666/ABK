@@ -202,7 +202,7 @@
   "arg_download": "Baixar artefatos",
   "arg_artifact_id": "Listar/baixar apenas o artefato com o ID informado",
   "arg_output": "Diretório de saída (padrão: {dir})",
-  "build_epilog": "Opções de versão do kernel:\n  --android-version   Versão Android (padrão: android12)\n  --kernel-version    Versão principal do kernel (padrão: 5.10)\n  --sub-level         Subnível (obrigatório)\n  --os-patch-level    Nível de patch de segurança (obrigatório)\n  --revision          Revisão (apenas 5.10)\n\nBuild matricial (todos os subníveis):\n  --matrix a14              Usar kernel-a14-6-1.yml\n\nBuild OnePlus:\n  --oneplus                 Usar oneplus-custom.yml (--device obrigatório)\n\nVariantes KernelSU:\n  None / NyaSU (padrão)\n\nBranches KernelSU:\n  NyaSU (main)\n\nVirtualização: off (padrão) / on / 678 / 123 / 345\n\nExemplos:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --nyasu-modules https://github.com/user/module\n  abk build --matrix a15                                    # Matriz\n  abk build --matrix both                                   # Todas versões\n  abk build --matrix full                                   # Matriz completa\n  abk build --matrix all-roots                           # Matriz dos dois modos de root\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
+  "build_epilog": "Opções de versão do kernel:\n  --android-version   Versão Android (padrão: android12)\n  --kernel-version    Versão principal do kernel (padrão: 5.10)\n  --sub-level         Subnível (obrigatório)\n  --os-patch-level    Nível de patch de segurança (obrigatório)\n  --revision          Revisão (apenas 5.10)\n\nBuild matricial (todos os subníveis):\n  --matrix a14              Usar kernel-a14-6-1.yml\n\nBuild OnePlus:\n  --oneplus                 Usar oneplus-custom.yml (--device obrigatório)\n\nVariantes KernelSU:\n  None / NyaSU (padrão)\n\nBranches KernelSU:\n  NyaSU (main)\n\nVirtualização: off (padrão) / on / 678 / 123 / 345\n\nExemplos:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --build-module-repositories https://github.com/user/module\n  abk build --matrix a15                                    # Matriz\n  abk build --matrix both                                   # Todas versões\n  abk build --matrix full                                   # Matriz completa\n  abk build --matrix all-roots                           # Matriz dos dois modos de root\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
   "err_unknown_device": "Dispositivo desconhecido '{device}'",
   "err_available_devices": "Dispositivos disponíveis: {devices}",
   "warning_prefix": "Aviso:",
@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "Status: {command}",
   "build_handoff_download": "Baixar após a conclusão do build: {command}",
-  "arg_nyasu_modules": "Repositórios externos de módulos (um URL por linha)"
+  "arg_build_module_repositories": "Repositórios de módulos usados na compilação do kernel (um URL por linha)"
 }

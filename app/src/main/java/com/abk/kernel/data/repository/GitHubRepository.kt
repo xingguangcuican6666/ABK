@@ -101,7 +101,7 @@ open class GitHubRepository(
                     )
                 }
             }
-            Result.Error(tr(R.string.gh_catalog_json_unreadable, lastError))
+            Result.Error(tr(R.string.gh_build_catalog_json_unreadable, lastError))
         }
 
     suspend fun fetchBuildModuleSetChildren(repositoryUrl: String): Result<List<BuildModuleCatalogChild>> =

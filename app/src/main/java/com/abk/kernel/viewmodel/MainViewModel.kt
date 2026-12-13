@@ -1029,7 +1029,7 @@ class MainViewModel @JvmOverloads constructor(
             .forEach { repository -> refreshBuildModuleRepository(repository.id) }
     }
 
-    private fun localizedBuildModuleRepoTitle(): String = text(R.string.vm_official_module_repo)
+    private fun localizedBuildModuleRepoTitle(): String = text(R.string.vm_official_build_module_repo)
 
     private suspend fun applyInitialBuildConfigIfNeeded(recommended: KernelBuildConfig?): KernelBuildConfig? {
         if (recommended == null || hasSavedBuildConfig) return null
@@ -5371,7 +5371,7 @@ class MainViewModel @JvmOverloads constructor(
         BuildModuleCatalogRepository(
             id = OFFICIAL_BUILD_MODULE_CATALOG_ID,
             url = OFFICIAL_BUILD_MODULE_CATALOG_URL,
-            name = text(R.string.vm_official_module_repo)
+            name = text(R.string.vm_official_build_module_repo)
         )
     )
 

@@ -112,7 +112,7 @@
   "cmd_example_build": "abk build a15 --ksu NyaSU                   # 构建内核",
   "cmd_example_status": "abk status                               # 查看构建状态",
   "cmd_example_artifacts": "abk artifacts --run-id 12345 --download  # 下载构建产物",
-  "build_epilog": "内核版本选项:\n  --android-version   Android 版本 (默认: android12)\n  --kernel-version    内核主版本 (默认: 5.10)\n  --sub-level         子版本号 (必需)\n  --os-patch-level    安全补丁级别 (必需)\n  --revision          修订版本 (仅 5.10)\n\n矩阵构建 (构建所有子版本):\n  --matrix a14              使用 kernel-a14-6-1.yml\n\nOnePlus 构建:\n  --oneplus                 使用 oneplus-custom.yml (需 --device)\n\nKernelSU 变体:\n  None / NyaSU (默认)\n\nKernelSU 分支:\n  NyaSU (main)\n\n虚拟化支持: off (默认) / on / 678 / 123 / 345\n\n示例:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --nyasu-modules https://github.com/user/module\n  abk build --android-version android14 --kernel-version 6.1 --sub-level 162 --os-patch-level 2026-03\n  abk build --matrix a15                                    # 矩阵构建\n  abk build --matrix both                                   # 全版本矩阵构建\n  abk build --matrix full                                   # 全属性内核构建矩阵\n  abk build --matrix all-roots                           # 两种 Root 方案全矩阵\n  abk build --oneplus --device oneplus_12_b                 # OnePlus 构建",
+  "build_epilog": "内核版本选项:\n  --android-version   Android 版本 (默认: android12)\n  --kernel-version    内核主版本 (默认: 5.10)\n  --sub-level         子版本号 (必需)\n  --os-patch-level    安全补丁级别 (必需)\n  --revision          修订版本 (仅 5.10)\n\n矩阵构建 (构建所有子版本):\n  --matrix a14              使用 kernel-a14-6-1.yml\n\nOnePlus 构建:\n  --oneplus                 使用 oneplus-custom.yml (需 --device)\n\nKernelSU 变体:\n  None / NyaSU (默认)\n\nKernelSU 分支:\n  NyaSU (main)\n\n虚拟化支持: off (默认) / on / 678 / 123 / 345\n\n示例:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --build-module-repositories https://github.com/user/module\n  abk build --android-version android14 --kernel-version 6.1 --sub-level 162 --os-patch-level 2026-03\n  abk build --matrix a15                                    # 矩阵构建\n  abk build --matrix both                                   # 全版本矩阵构建\n  abk build --matrix full                                   # 全属性内核构建矩阵\n  abk build --matrix all-roots                           # 两种 Root 方案全矩阵\n  abk build --oneplus --device oneplus_12_b                 # OnePlus 构建",
   "arg_run_id_status": "查看特定构建运行",
   "arg_target": "按构建目标过滤",
   "arg_status_filter": "按状态过滤 (默认: all)",
@@ -315,5 +315,5 @@
   "build_handoff_url": "链接: {url}",
   "build_handoff_status": "查看状态: {command}",
   "build_handoff_download": "构建完成后下载: {command}",
-  "arg_nyasu_modules": "外部模块仓库（每行一个 URL）"
+  "arg_build_module_repositories": "内核构建用模块仓库（每行一个 URL）"
 }

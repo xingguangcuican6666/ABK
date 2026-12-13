@@ -81,7 +81,7 @@ class BuildWizardTest {
                                         onDeleteRepository = {},
                                         onLoadModuleSetChildren = { com.abk.kernel.data.repository.Result.Error("not available") }
                                     )
-                                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("external-module-repositories-value"))
+                                    Text(config.nyasuModules.joinToString("|"), Modifier.testTag("build-module-repositories-value"))
                                     WizardStamp(config, update)
                                 }
                             }
@@ -138,7 +138,7 @@ class BuildWizardTest {
         compose.onNode(hasSetTextAction()).performTextInput(
             " https://github.com/example/one \n\nhttps://github.com/example/two\nhttps://github.com/example/one "
         )
-        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
+        compose.onNodeWithTag("build-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
         click(R.string.wizard_stamp)
@@ -149,7 +149,7 @@ class BuildWizardTest {
         compose.onNodeWithTag("build-root-choice-none").assertIsSelected()
         repeat(2) { click(R.string.wizard_next) }
         label(R.string.build_external_modules_title).assertIsDisplayed()
-        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
+        compose.onNodeWithTag("build-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
         repeat(2) { click(R.string.wizard_back) }
@@ -158,7 +158,7 @@ class BuildWizardTest {
         click(R.string.build_ksu_nyasu)
         repeat(2) { click(R.string.wizard_next) }
         label(R.string.build_external_modules_title).assertIsDisplayed()
-        compose.onNodeWithTag("external-module-repositories-value").assertTextEquals(
+        compose.onNodeWithTag("build-module-repositories-value").assertTextEquals(
             "https://github.com/example/one|https://github.com/example/two"
         )
     }

@@ -202,7 +202,7 @@
   "arg_download": "Elŝuti artefaktojn",
   "arg_artifact_id": "Nur listigi/elŝuti la artefakton kun la donita ID",
   "arg_output": "Eliga dosierujo (defaŭlte: {dir})",
-  "build_epilog": "Kernversio Opcioj:\n  --android-version   Android-versio (defaŭlte: android12)\n  --kernel-version    Ĉefa kernversio (defaŭlte: 5.10)\n  --sub-level         Sub-nivelo (bezonata)\n  --os-patch-level    Sekureca flika nivelo (bezonata)\n  --revision          Revizio (nur 5.10)\n\nMatrica Konstruado (ĉiuj sub-niveloj):\n  --matrix a14              Uzi kernel-a14-6-1.yml\n\nOnePlus Konstruado:\n  --oneplus                 Uzi oneplus-custom.yml (--device bezonata)\n\nKernelSU-variantoj:\n  None / NyaSU (defaŭlte)\n\nKernelSU-branĉoj:\n  NyaSU (main)\n\nVirtualigo: off (defaŭlte) / on / 678 / 123 / 345\n\nEkzemploj:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --nyasu-modules https://github.com/user/module\n  abk build --matrix a15                                    # Matrico\n  abk build --matrix both                                   # Ĉiuj versioj\n  abk build --matrix full                                   # Plena matrico\n  abk build --matrix all-roots                           # Matrico de ambaŭ Root-reĝimoj\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
+  "build_epilog": "Kernversio Opcioj:\n  --android-version   Android-versio (defaŭlte: android12)\n  --kernel-version    Ĉefa kernversio (defaŭlte: 5.10)\n  --sub-level         Sub-nivelo (bezonata)\n  --os-patch-level    Sekureca flika nivelo (bezonata)\n  --revision          Revizio (nur 5.10)\n\nMatrica Konstruado (ĉiuj sub-niveloj):\n  --matrix a14              Uzi kernel-a14-6-1.yml\n\nOnePlus Konstruado:\n  --oneplus                 Uzi oneplus-custom.yml (--device bezonata)\n\nKernelSU-variantoj:\n  None / NyaSU (defaŭlte)\n\nKernelSU-branĉoj:\n  NyaSU (main)\n\nVirtualigo: off (defaŭlte) / on / 678 / 123 / 345\n\nEkzemploj:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --build-module-repositories https://github.com/user/module\n  abk build --matrix a15                                    # Matrico\n  abk build --matrix both                                   # Ĉiuj versioj\n  abk build --matrix full                                   # Plena matrico\n  abk build --matrix all-roots                           # Matrico de ambaŭ Root-reĝimoj\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
   "err_unknown_device": "Nekonata aparato '{device}'",
   "err_available_devices": "Haveblaj aparatoj: {devices}",
   "warning_prefix": "Averto:",
@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "Stato: {command}",
   "build_handoff_download": "Elŝuti post finiĝo de la konstruo: {command}",
-  "arg_nyasu_modules": "Eksteraj modulaj deponejoj (unu URL per lineo)"
+  "arg_build_module_repositories": "Modulaj deponejoj por kernela konstruado (unu URL en ĉiu linio)"
 }

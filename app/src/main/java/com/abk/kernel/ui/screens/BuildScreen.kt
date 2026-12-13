@@ -3338,7 +3338,7 @@ internal fun ExternalModuleRepositoryEditor(
                     update(config.copy(nyasuModules = urls))
                 }
             },
-            modifier = Modifier.fillMaxWidth().testTag("external-module-repositories"),
+            modifier = Modifier.fillMaxWidth().testTag("build-module-repositories"),
             shape = RoundedCornerShape(12.dp),
             colors = appFieldColors(),
             placeholder = { Text("https://github.com/owner/module") },

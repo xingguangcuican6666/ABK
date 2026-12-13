@@ -202,7 +202,7 @@
   "arg_download": "아티팩트 다운로드",
   "arg_artifact_id": "지정한 ID의 아티팩트만 표시/다운로드",
   "arg_output": "출력 디렉토리 (기본: {dir})",
-  "build_epilog": "커널 버전 옵션:\n  --android-version   Android 버전 (기본: android12)\n  --kernel-version    메인 커널 버전 (기본: 5.10)\n  --sub-level         서브레벨 (필수)\n  --os-patch-level    보안 패치 레벨 (필수)\n  --revision          리비전 (5.10만)\n\n매트릭스 빌드 (모든 서브레벨):\n  --matrix a14              kernel-a14-6-1.yml 사용\n\nOnePlus 빌드:\n  --oneplus                 oneplus-custom.yml 사용 (--device 필요)\n\nKernelSU 변형:\n  None / NyaSU (기본)\n\nKernelSU 브랜치:\n  NyaSU (main)\n\n가상화: off (기본) / on / 678 / 123 / 345\n\n예시:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --nyasu-modules https://github.com/user/module\n  abk build --matrix a15                                    # 매트릭스\n  abk build --matrix both                                   # 전체 버전\n  abk build --matrix full                                   # 풀 매트릭스\n  abk build --matrix all-roots                           # 두 Root 방식 매트릭스\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
+  "build_epilog": "커널 버전 옵션:\n  --android-version   Android 버전 (기본: android12)\n  --kernel-version    메인 커널 버전 (기본: 5.10)\n  --sub-level         서브레벨 (필수)\n  --os-patch-level    보안 패치 레벨 (필수)\n  --revision          리비전 (5.10만)\n\n매트릭스 빌드 (모든 서브레벨):\n  --matrix a14              kernel-a14-6-1.yml 사용\n\nOnePlus 빌드:\n  --oneplus                 oneplus-custom.yml 사용 (--device 필요)\n\nKernelSU 변형:\n  None / NyaSU (기본)\n\nKernelSU 브랜치:\n  NyaSU (main)\n\n가상화: off (기본) / on / 678 / 123 / 345\n\n예시:\n  abk build --sub-level 246 --os-patch-level 2025-12\n  abk build --sub-level 246 --os-patch-level 2025-12 --ksu NyaSU --build-module-repositories https://github.com/user/module\n  abk build --matrix a15                                    # 매트릭스\n  abk build --matrix both                                   # 전체 버전\n  abk build --matrix full                                   # 풀 매트릭스\n  abk build --matrix all-roots                           # 두 Root 방식 매트릭스\n  abk build --oneplus --device oneplus_12_b                 # OnePlus",
   "err_unknown_device": "알 수 없는 장치 '{device}'",
   "err_available_devices": "사용 가능한 장치: {devices}",
   "warning_prefix": "경고:",
@@ -315,5 +315,5 @@
   "build_handoff_url": "URL: {url}",
   "build_handoff_status": "상태: {command}",
   "build_handoff_download": "빌드 완료 후 다운로드: {command}",
-  "arg_nyasu_modules": "외부 모듈 저장소 (한 줄에 URL 하나)"
+  "arg_build_module_repositories": "커널 빌드용 모듈 저장소 (한 줄에 URL 하나)"
 }

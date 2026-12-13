@@ -104,7 +104,7 @@ on:
         type: string
         default: ""
       nyasu_modules:
-        description: "外部模块仓库（每行一个仓库 URL，None 只应用 Linux 补丁）"
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
         type: string
         default: ""

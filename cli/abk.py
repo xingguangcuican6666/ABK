@@ -572,7 +572,7 @@ def invalid_build_argument(args):
             for char in nyasu_modules
         )
     ):
-        return "--module-repositories"
+        return "--build-module-repositories"
 
     kpm_password = getattr(args, "kpm_password", None)
     if kpm_password and (
@@ -5959,10 +5959,17 @@ def main():
     )
     build_parser.add_argument("--zram-extra-algos", help=t("arg_zram_extra_algos"))
     build_parser.add_argument(
-        "--module-repositories",
-        "--nyasu-modules",
+        "--build-module-repositories",
         dest="nyasu_modules",
-        help=t("arg_nyasu_modules"),
+        metavar="REPOSITORY_URLS",
+        help=t("arg_build_module_repositories"),
+    )
+    build_parser.add_argument(
+        "--nyasu-modules",
+        "--module-repositories",
+        dest="nyasu_modules",
+        default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
     )
     build_parser.add_argument(
         "--kernel-options-file",
