@@ -112,37 +112,44 @@ fun OobeScreen(vm: MainViewModel) {
                     clip = visualSkipExitProgress > 0.01f
                 }
         ) {
-            when (state.authStep) {
-                AuthStep.INTRO -> OobeIntroScreen(
-                    loggedIn = state.isLoggedIn,
-                    skipping = skipInFlight,
-                    onContinue = {
-                        if (!skipInFlight) {
-                            if (state.isLoggedIn) {
-                                vm.openBuildOobe()
-                            } else {
-                                vm.continueOobeToLogin()
+            AnimatedContent(
+                targetState = state.authStep,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { onboardingSlide(targetState.ordinal > initialState.ordinal) },
+                label = "onboarding-step"
+            ) { step ->
+                when (step) {
+                    AuthStep.INTRO -> OobeIntroScreen(
+                        loggedIn = state.isLoggedIn,
+                        skipping = skipInFlight,
+                        onContinue = {
+                            if (!skipInFlight) {
+                                if (state.isLoggedIn) {
+                                    vm.openBuildOobe()
+                                } else {
+                                    vm.continueOobeToLogin()
+                                }
                             }
-                        }
-                    },
-                    onSkip = ::requestSkip
-                )
-                AuthStep.LOGIN -> LoginScreen(
-                    isLoading = state.isLoading,
-                    userCode = state.userCode,
-                    verificationUri = state.verificationUri,
-                    isPolling = state.isPollingToken,
-                    error = state.error,
-                    onLogin = { if (!skipInFlight) vm.startDeviceFlow() },
-                    onSkip = ::requestSkip,
-                    skipInFlight = skipInFlight,
-                    onClearError = { vm.clearError() }
-                )
-                AuthStep.WORKSPACE -> WorkspaceSetupScreen(
-                    state = state, skipping = skipInFlight, onSkip = ::requestSkip,
-                    onSave = vm::saveWorkspace, onSelect = vm::selectBuildRepository,
-                    listBranches = vm::buildBranches, onFork = vm::forkRepo, onClearError = vm::clearError
-                )
+                        },
+                        onSkip = ::requestSkip
+                    )
+                    AuthStep.LOGIN -> LoginScreen(
+                        isLoading = state.isLoading,
+                        userCode = state.userCode,
+                        verificationUri = state.verificationUri,
+                        isPolling = state.isPollingToken,
+                        error = state.error,
+                        onLogin = { if (!skipInFlight) vm.startDeviceFlow() },
+                        onSkip = ::requestSkip,
+                        skipInFlight = skipInFlight,
+                        onClearError = { vm.clearError() }
+                    )
+                    AuthStep.WORKSPACE -> WorkspaceSetupScreen(
+                        state = state, skipping = skipInFlight, onSkip = ::requestSkip,
+                        onSave = vm::saveWorkspace, onSelect = vm::selectBuildRepository,
+                        listBranches = vm::buildBranches, onFork = vm::forkRepo, onClearError = vm::clearError
+                    )
+                }
             }
         }
 
@@ -367,11 +374,23 @@ internal fun LoginScreen(
     }
 }
 
+private fun onboardingSlide(forward: Boolean): ContentTransform {
+    val direction = if (forward) 1 else -1
+    val enter = slideInHorizontally(tween(320)) { direction * it / 5 } +
+        fadeIn(tween(220, delayMillis = 60))
+    val exit = slideOutHorizontally(tween(200)) { -direction * it / 8 } + fadeOut(tween(150))
+    return enter togetherWith exit
+}
+
 @Composable
 private fun AuthShell(step: Int, content: @Composable ColumnScope.() -> Unit) {
     val c = MaterialTheme.colorScheme
     val enter = remember(step) { Animatable(0f) }
-    LaunchedEffect(step) { enter.animateTo(1f, tween(250)) }
+    var started by remember(step) { mutableStateOf(false) }
+    LaunchedEffect(step) {
+        started = true
+        enter.animateTo(1f, tween(340))
+    }
     CompositionLocalProvider(LocalUiSurfaceAlpha provides 1f) {
         Box(Modifier.fillMaxSize().background(c.surface).safeDrawingPadding().imePadding(),
             contentAlignment = Alignment.TopCenter) {
@@ -387,9 +406,13 @@ private fun AuthShell(step: Int, content: @Composable ColumnScope.() -> Unit) {
                     Text("0$step  /  03", fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.labelMedium, color = c.primary)
                 }
-                AbkProgress(step / 3f)
+                AbkProgress((if (started) step else step - 1) / 3f)
                 if (step > 1) {
-                    AbkContours(enter.value * step / 3f, Modifier.fillMaxWidth().height(72.dp))
+                    AbkContours(if (started) step / 3f else 0f, Modifier.fillMaxWidth().height(72.dp)
+                        .graphicsLayer {
+                            alpha = enter.value
+                            scaleY = 0.55f + 0.45f * enter.value
+                        })
                 }
                 Column(Modifier.fillMaxWidth().graphicsLayer {
                     alpha = enter.value
@@ -532,36 +555,45 @@ internal fun WorkspaceSetupScreen(
                 Text(stringResource(R.string.oobe_workspace_loading))
             }
         } else {
-            if (editing) {
-                AbkPanel {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WorkspaceFields(name, repo, branch, { name = it }, { repo = it; branch = "" },
-                            { branch = it }, listBranches)
-                        AppButton(onClick = { onSave(repo.trim(), branch.trim(), name.trim()) },
-                            enabled = ready && repo.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.workspace_save))
+            AnimatedContent(
+                targetState = editing,
+                transitionSpec = { onboardingSlide(targetState) },
+                label = "project-setup"
+            ) { showForm ->
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (showForm) {
+                        AbkPanel {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                WorkspaceFields(name, repo, branch, { name = it }, { repo = it; branch = "" },
+                                    { branch = it }, listBranches)
+                                AppButton(onClick = { onSave(repo.trim(), branch.trim(), name.trim()) },
+                                    enabled = ready && repo.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.workspace_save))
+                                }
+                            }
                         }
+                        AppTextButton(onClick = { editing = false; onClearError() }, enabled = ready) {
+                            Text(stringResource(R.string.back))
+                        }
+                    } else {
+                        current?.let { repoInfo ->
+                            val workspace = com.abk.kernel.data.model.BuildWorkspace("", repoInfo.fullName, state.buildBranch.orEmpty())
+                            WorkspaceRow(workspace, true, onSelect = {
+                                if (ready) onSave(workspace.repository, workspace.branch, "")
+                            })
+                        }
+                        saved.forEach { workspace ->
+                            WorkspaceRow(workspace, state.buildRepositoryLabel == workspace.label, onSelect = {
+                                if (ready) onSelect(workspace.repository, workspace.branch)
+                            })
+                        }
+                        ProjectChoice(R.string.project_quick, R.string.project_quick_desc, Icons.Default.RocketLaunch,
+                            primary = true, enabled = ready, onClick = onFork)
+                        ProjectChoice(R.string.project_custom, R.string.project_custom_desc, Icons.Default.Tune,
+                            primary = false, enabled = ready, onClick = { onClearError(); editing = true })
                     }
                 }
-                AppTextButton(onClick = { editing = false; onClearError() }, enabled = ready) {
-                    Text(stringResource(R.string.back))
-                }
-            } else {
-                current?.let { repoInfo ->
-                    val workspace = com.abk.kernel.data.model.BuildWorkspace("", repoInfo.fullName, state.buildBranch.orEmpty())
-                    WorkspaceRow(workspace, true, onSelect = {
-                        if (ready) onSave(workspace.repository, workspace.branch, "")
-                    })
-                }
-                saved.forEach { workspace ->
-                    WorkspaceRow(workspace, state.buildRepositoryLabel == workspace.label, onSelect = {
-                        if (ready) onSelect(workspace.repository, workspace.branch)
-                    })
-                }
-                ProjectChoice(R.string.project_quick, R.string.project_quick_desc, Icons.Default.RocketLaunch,
-                    primary = true, enabled = ready, onClick = onFork)
-                ProjectChoice(R.string.project_custom, R.string.project_custom_desc, Icons.Default.Tune,
-                    primary = false, enabled = ready, onClick = { onClearError(); editing = true })
             }
             state.error?.let { ErrorCard(it, onClearError) }
         }
@@ -577,7 +609,16 @@ private fun ProjectChoice(
     primary: Boolean, enabled: Boolean, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        reveal.animateTo(1f, tween(320, delayMillis = if (primary) 60 else 145))
+    }
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().graphicsLayer {
+        alpha = reveal.value
+        translationY = (1f - reveal.value) * 22.dp.toPx()
+        scaleX = 0.97f + 0.03f * reveal.value
+        scaleY = scaleX
+    },
         shape = MaterialTheme.shapes.extraLarge,
         color = if (primary) colors.primaryContainer else colors.surfaceContainerHigh,
         contentColor = if (primary) colors.onPrimaryContainer else colors.onSurface) {
