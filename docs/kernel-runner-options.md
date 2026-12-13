@@ -91,6 +91,14 @@ App 的 GitHub Device Flow 已请求 `repo` scope，仍需要当前账号具有�
 
 首次下载仍需要时间和额外磁盘空间；清理缓存前应等待使用它的构建结束。默认适用于现有 Linux x86_64/Ubuntu 工具链环境。
 
+## GitHub 托管的内核构建
+
+共享工作流 `.github/workflows/build.yml` 优先清理未使用的 SDK，可用空间达到 38 GiB 后停止。仍不足时继续执行完整清理。仓库 Actions 变量 `KERNEL_DISK_CLEANUP=full` 可直接使用原完整清理流程。自托管机器不执行这两步。
+
+托管的 AOSP 构建按实际编译入口选择 ccache 或 Bazel 磁盘缓存。缓存键包含平台、内核版本、Root 方案、内核源码提交和 defconfig 摘要。仅精确匹配时恢复，编译工具仍需校验输入。单份缓存超过 2 GiB 时跳过保存。设置 `KERNEL_BUILD_CACHE=off` 可关闭跨任务的编译缓存，工具链缓存仍独立生效。自定义源码和自托管构建均不经 Actions 上传或恢复此编译缓存。
+
+对照两次相同配置的 Actions Summary，查看清理、源码同步、含缓存恢复的编译耗时和缓存大小。恢复成功只表示下载了缓存。实际复用情况请看 Bazel 输出的进程统计或 ccache 命中统计。比较总耗时时还应计入保存缓存的时间。
+
 ## English
 
 Variable names in the table are fixed workflow configuration keys. `kernel-builder` and `OWNER/REPOSITORY` are examples to replace with your own runner label and repository.
@@ -102,3 +110,6 @@ Existing clients can also use runner settings configured through repository Acti
 The App uses the repository Variables API rather than workflow dispatch inputs. The existing GKI/custom-source input counts remain 25 each; OnePlus remains 12. OAuth/classic tokens require the `repo` scope and appropriate repository access; fine-grained tokens require Variables read/write permission. Unsupported workflows or failed requests are reported. Variable updates are not atomic across fields, so refresh after a partial failure before retrying.
 
 The persistent download cache applies to GKI AOSP manifests, toolchains, SUSFS, AnyKernel3 and common patch repositories. Set `KERNEL_LOCAL_CACHE=off` to opt out, or provide an absolute `KERNEL_LOCAL_CACHE_DIR` outside the workspace. Each build receives independent source files and Git metadata; only immutable Git packs may be hard-linked. Remote refs are checked on every branch build, fixed SUSFS revisions remain pinned, and errors do not silently reuse stale branch data. Cache directories are repository-isolated and locked during updates. The same cache covers the Droidspaces virtualization patches, which are always checked out at the tag named by `droidspaces=` in `config/config` (`v7.1.0` by default); `ABK_DROIDSPACES_REF` overrides that pin for individual runs without editing the repository.
+
+
+For GitHub-hosted jobs in `build.yml`, set `KERNEL_DISK_CLEANUP=full` to force full cleanup or `KERNEL_BUILD_CACHE=off` to disable cross-job compiler caching. Only hosted AOSP builds use Actions for compiler caches. Entries over 2 GiB are skipped. Check the job summary and compiler logs for actual reuse.

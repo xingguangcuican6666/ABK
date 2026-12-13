@@ -469,8 +469,32 @@ jobs:
           fi
           exit 1
 
-      - name: 清理磁盘空间
+      - name: 按需释放构建空间
         if: runner.environment == 'github-hosted'
+        id: disk
+        shell: bash
+        env:
+          CLEANUP_MODE: ${{ vars.KERNEL_DISK_CLEANUP }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          free_mib() { df -Pm "$GITHUB_WORKSPACE" | awk 'END {print $4}'; }
+          before=$(free_mib)
+          full=true
+          if [[ "$CLEANUP_MODE" != full ]]; then
+            # Keep the Python tool cache and installed packages whenever possible.
+            for path in /usr/share/swift /opt/ghc /usr/local/.ghcup /usr/share/dotnet \
+                        /usr/local/share/powershell /usr/local/lib/android; do
+              (( $(free_mib) < 38912 )) || break
+              sudo rm -rf -- "$path" || echo "::warning::Could not fully remove $path"
+            done
+            if (( $(free_mib) >= 38912 )); then full=false; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Disk: $before → $(free_mib) MiB free in ${SECONDS}s, full cleanup: $full" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 清理磁盘空间
+        if: runner.environment == 'github-hosted' && steps.disk.outputs.full == 'true'
         uses: endersonmenezes/free-disk-space@v3
         with:
           remove_android: true
@@ -676,23 +700,6 @@ jobs:
           KERNEL_LOCAL_CACHE_DIR: ${{ vars.KERNEL_LOCAL_CACHE_DIR }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" configure
 
-      - name: 配置 ccache
-        run: |
-          mkdir -p ~/.cache/bazel
-          ccache --version
-          ccache --max-size=2G
-          ccache --set-config=compression=true
-          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
-
-      - name: 恢复 ccache 缓存
-        if: env.ABK_LOCAL_CACHE_ENABLED != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ~/.ccache
-          key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-${{ github.sha }}
-          restore-keys: |
-            ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-
-
       - name: 缓存工具链
         if: env.ABK_LOCAL_CACHE_ENABLED != 'true'
         id: cache-toolchain
@@ -726,8 +733,14 @@ jobs:
             return 1
           }
 
-          retry_toolchain_clone "$AOSP_MIRROR/kernel/prebuilts/build-tools" kernel-build-tools
-          retry_toolchain_clone "$AOSP_MIRROR/platform/system/tools/mkbootimg" mkbootimg
+          retry_toolchain_clone "$AOSP_MIRROR/kernel/prebuilts/build-tools" kernel-build-tools &
+          tools_pid=$!
+          retry_toolchain_clone "$AOSP_MIRROR/platform/system/tools/mkbootimg" mkbootimg &
+          boot_pid=$!
+          failed=0
+          wait "$tools_pid" || failed=1
+          wait "$boot_pid" || failed=1
+          exit "$failed"
 
       - name: 生成签名密钥
         run: |
@@ -812,18 +825,28 @@ jobs:
           fi
 
           echo "准备补丁资源..."
+          downloads=()
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/WildKernels/kernel_patches.git kernel_patches
+            https://github.com/WildKernels/kernel_patches.git kernel_patches &
+          downloads+=("$!")
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/ShirkNeko/SukiSU_patch.git SukiSU_patch
+            https://github.com/ShirkNeko/SukiSU_patch.git SukiSU_patch &
+          downloads+=("$!")
           echo "使用当前仓库补丁目录: $ZZH_PATCHES"
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/Numbersf/Action-Build.git Action-Build --depth 1
+            https://github.com/Numbersf/Action-Build.git Action-Build --depth 1 &
+          downloads+=("$!")
+          failed=0
+          for pid in "${downloads[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"
 
       - name: 初始化并同步内核源码
         working-directory: ${{ env.KERNEL_ROOT }}
         env:
           ABK_CUSTOM_SOURCE_GITHUB_TOKEN: ${{ secrets.ABK_CUSTOM_SOURCE_GITHUB_TOKEN }}
+          ABK_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           SOURCE_MODE: ${{ inputs.source_mode }}
           SOURCE_REPO: ${{ inputs.source_repo }}
           SOURCE_REF: ${{ inputs.source_ref }}
@@ -837,8 +860,11 @@ jobs:
           KERNEL_VERSION_OVERRIDE: ${{ inputs.kernel_version_override }}
         run: |
           set -euo pipefail
+          # GCC is independent of the AOSP manifest. Join before touching custom sources.
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc
+            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc --depth 1 &
+          gcc_pid=$!
+          trap 'wait "$gcc_pid" || true' EXIT
 
           FORMATTED_BRANCH="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.os_patch_level }}"
           echo "初始化 repo，分支: common-${FORMATTED_BRANCH}"
@@ -877,9 +903,13 @@ jobs:
             fi
 
             repo_sync_retry() {
-              local attempt
+              local attempt jobs
               for attempt in 1 2 3; do
-                if $REPO --trace sync -c -j$(nproc --all) --no-tags --fail-fast; then
+                jobs=$(nproc --all)
+                if [[ "$ABK_RUNNER_ENVIRONMENT" == github-hosted && "$attempt" == 1 && "$jobs" -lt 8 ]]; then
+                  jobs=8
+                fi
+                if "$REPO" sync -c -j"$jobs" --no-tags --fail-fast; then
                   return 0
                 fi
                 echo "::warning::GKI repo sync failed (attempt ${attempt}/3); retrying"
@@ -891,6 +921,10 @@ jobs:
             repo_sync_retry
             echo "REMOTE_BRANCH=$REMOTE_BRANCH" >> $GITHUB_ENV
           fi
+
+          trap - EXIT
+          wait "$gcc_pid"
+          echo "Source sync (including GCC): ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$SOURCE_MODE" = "custom_git" ]; then
             bash "$GITHUB_WORKSPACE/.github/scripts/checkout-custom-source.sh"
@@ -5230,6 +5264,55 @@ jobs:
               print("SukiSU/BakaSU android16-6.12/android17-6.18 专项兼容修复无需修改。")
           PY
 
+      - name: 选择编译缓存
+        id: compiler
+        shell: bash
+        env:
+          SOURCE_MODE: ${{ inputs.source_mode }}
+          CACHE_MODE: ${{ vars.KERNEL_BUILD_CACHE }}
+          HOSTED: ${{ runner.environment }}
+          ROOT_VARIANT: ${{ inputs.ksu_variant }}
+        run: |
+          set -euo pipefail
+          if [[ -f "$KERNEL_ROOT/build/build.sh" ]]; then
+            backend=ccache
+            export CCACHE_DIR="$HOME/.ccache"
+            echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
+            mkdir -p "$CCACHE_DIR"
+            cache_dir="$CCACHE_DIR"
+          else
+            backend=bazel
+            cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/bazel-disk"
+          fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "path=$cache_dir" >> "$GITHUB_OUTPUT"
+          # Never upload private/custom source build data or a self-hosted machine's shared cache.
+          if [[ "$HOSTED" == github-hosted && "$SOURCE_MODE" == aosp && "$CACHE_MODE" != off ]]; then
+            if ! source_rev=$(git -C "$KERNEL_ROOT/common" rev-parse HEAD) || [[ ! -f "$DEFCONFIG" ]]; then
+              echo "::warning::Missing revision or defconfig, skipping remote compiler cache"
+              exit 0
+            fi
+            config_hash=$(sha256sum "$DEFCONFIG" | cut -c1-16)
+            echo "key=gki-v2-$backend-$RUNNER_OS-$RUNNER_ARCH-$CONFIG-$ROOT_VARIANT-$source_rev-$config_hash" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 恢复编译缓存
+        id: compiler-cache
+        if: steps.compiler.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.compiler.outputs.path }}
+          key: ${{ steps.compiler.outputs.key }}
+
+      - name: 配置 ccache
+        if: steps.compiler.outputs.backend == 'ccache'
+        run: |
+          ccache --max-size=2G
+          ccache --set-config=compression=true
+          ccache --zero-stats
+
       - name: 编译内核
         uses: nick-fields/retry@v4
         with:
@@ -5484,6 +5567,29 @@ jobs:
             echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
             echo "当前虚拟化补丁版本: ${VIRTUALIZATION_PATCHES_REF:-未启用}"
             echo "如果日期不同或相差过远则补丁失效、编译失败"
+
+      - name: 记录编译缓存统计
+        id: compiler-stats
+        continue-on-error: true
+        env:
+          STARTED: ${{ steps.compiler.outputs.started }}
+          CACHE_PATH: ${{ steps.compiler.outputs.path }}
+          BACKEND: ${{ steps.compiler.outputs.backend }}
+          RESTORED: ${{ steps.compiler-cache.outputs.cache-hit }}
+        run: |
+          echo "Compile including cache restore: $(( $(date +%s) - STARTED ))s" >> "$GITHUB_STEP_SUMMARY"
+          size=$(du -sm "$CACHE_PATH" | cut -f1)
+          echo "Compiler cache: $BACKEND, restored: ${RESTORED:-false}, size: $size MiB" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$BACKEND" == ccache ]]; then ccache --show-stats >> "$GITHUB_STEP_SUMMARY"; fi
+          if (( size > 0 && size <= 2048 )); then echo "save=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: 保存编译缓存
+        if: steps.compiler.outputs.key != '' && steps.compiler-cache.outputs.cache-hit != 'true' && steps.compiler-stats.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.compiler.outputs.path }}
+          key: ${{ steps.compiler.outputs.key }}
 
       - name: 应用 KPM 补丁 (SukiSU/BakaSU)
         if: inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU')
