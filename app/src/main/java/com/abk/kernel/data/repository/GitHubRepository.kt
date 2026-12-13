@@ -312,7 +312,13 @@ open class GitHubRepository(
             val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
-                Result.Success(BuildOverlay.parse(it.string()))
+                val yaml = it.string()
+                try {
+                    Result.Success(BuildOverlay.parse(yaml))
+                } catch (e: LinkageError) {
+                    // Initializer failures and subsequent NoClassDefFoundError bypass catch (Exception).
+                    Result.Error("$path · ${e.javaClass.simpleName}: ${(e.cause ?: e).message.orEmpty().take(240)}")
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
