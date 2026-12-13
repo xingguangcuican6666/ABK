@@ -13,6 +13,8 @@ data class GitHubUser(
 
 data class GitHubBranch(val name: String)
 
+data class RepositoryPermissions(val push: Boolean = false)
+
 data class GitHubRepo(
     val id: Long,
     val name: String,
@@ -22,8 +24,16 @@ data class GitHubRepo(
     @SerializedName("html_url") val htmlUrl: String,
     @SerializedName("default_branch") val defaultBranch: String = "main",
     val parent: GitHubRepo? = null,
-    val owner: GitHubUser? = null
-)
+    val owner: GitHubUser? = null,
+    val permissions: RepositoryPermissions? = null
+) {
+    val ownerLogin: String get() = fullName.substringBefore('/')
+    fun belongsTo(user: GitHubUser?): Boolean {
+        if (user == null) return false
+        val ownerId = owner?.id ?: 0L
+        return if (ownerId > 0 && user.id > 0) ownerId == user.id else ownerLogin.equals(user.login, true)
+    }
+}
 
 data class ForkRequest(
     @SerializedName("default_branch_only") val defaultBranchOnly: Boolean = false

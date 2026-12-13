@@ -250,20 +250,24 @@ open class GitHubRepository(
     ): Result<KernelRunnerConfig> =
         KernelRunnerSettingsStore(apiService).save(owner, repo, target, labels, enabled, ref)
 
-    suspend fun ownedBuildRepository(owner: String, input: String): Result<GitHubRepo> {
-        val name = input.trim().removePrefix("https://github.com/").trimEnd('/').removeSuffix(".git")
-        val repo = name.substringAfter('/')
-        if (!Regex("[a-zA-Z0-9_.-]{1,100}").matches(repo) || repo in listOf(".", "..") ||
-            ('/' in name && !name.substringBefore('/').equals(owner, true))) {
-            return Result.Error("Expected $owner/repository")
+    suspend fun resolveBuildRepository(login: String, input: String): Result<GitHubRepo> {
+        val path = input.trim().trimEnd('/').removeSuffix(".git")
+            .replaceFirst(Regex("^(?:https?://)?github[.]com/", RegexOption.IGNORE_CASE), "")
+        val owner = if ('/' in path) path.substringBefore('/') else login
+        val repo = path.substringAfter('/')
+        if (!Regex("[a-zA-Z0-9-]{1,39}").matches(owner) ||
+            !Regex("[a-zA-Z0-9_.-]{1,100}").matches(repo) || repo in listOf(".", "..")) {
+            return Result.Error("GitHub · owner/repository")
         }
         return try {
             val response = apiService.getRepo(owner, repo)
             val data = response.body()
+            // GitHub follows repository renames and transfers. Use the canonical API identity.
             when {
                 data == null -> Result.Error("$owner/$repo · HTTP ${response.code()}", response.code())
-                !data.fullName.equals("$owner/$repo", true) || !data.name.equals(repo, true) ||
-                    data.id <= 0 || data.defaultBranch.isNullOrBlank() -> Result.Error("Expected $owner/$repo")
+                data.fullName.isNullOrBlank() || data.name.isNullOrBlank() ||
+                    !data.fullName.endsWith("/${data.name}", true) || data.ownerLogin.isBlank() ||
+                    data.id <= 0 || data.defaultBranch.isNullOrBlank() -> Result.Error("GitHub · $owner/$repo")
                 else -> Result.Success(data)
             }
         } catch (e: java.io.IOException) {
@@ -272,7 +276,7 @@ open class GitHubRepository(
     }
 
     suspend fun buildBranches(owner: String, input: String): Result<List<String>> {
-        val repo = when (val result = ownedBuildRepository(owner, input)) {
+        val repo = when (val result = resolveBuildRepository(owner, input)) {
             is Result.Success -> result.data
             is Result.Error -> return result
             Result.Loading -> return Result.Loading
@@ -281,7 +285,7 @@ open class GitHubRepository(
             val names = linkedSetOf(repo.defaultBranch)
             var page = 1
             do {
-                val response = apiService.listBranches(owner, repo.name, page++)
+                val response = apiService.listBranches(repo.ownerLogin, repo.name, page++)
                 val branches = response.body() ?: return Result.Error("${repo.fullName} · HTTP ${response.code()}")
                 val added = names.addAll(branches.map { it.name })
             } while (branches.size == 100 && added)
@@ -292,10 +296,10 @@ open class GitHubRepository(
     }
 
     suspend fun buildOverlay(
-        owner: String,
         repo: GitHubRepo,
         branch: String = repo.defaultBranch
     ): Result<BuildOverlay> = withContext(Dispatchers.IO) {
+        val owner = repo.ownerLogin
         val path = "${repo.fullName}@$branch/overlay.yaml"
         try {
             if (branch != repo.defaultBranch) {

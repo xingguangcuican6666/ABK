@@ -1543,7 +1543,9 @@
     <string name="wizard_stamp">版本与时间</string>
     <string name="wizard_defaults">跟随默认设置</string>
     <string name="repository_switch">切换构建仓库</string>
-    <string name="repository_help">输入自己名下的仓库名或 GitHub 地址。所选分支根目录必须包含 overlay.yaml。</string>
+    <string name="repository_help">输入仓库名、所有者/仓库名或 GitHub 地址。所选分支根目录必须包含 overlay.yaml。</string>
+    <string name="repository_read_only">当前账号对该仓库只有读取权限，无法提交构建。</string>
+    <string name="repository_private_owner">私有源码凭据只能用于自己的构建仓库。</string>
     <string name="repository_input">仓库名或地址</string>
     <string name="repository_busy">构建、下载或仓库操作进行中，完成后再切换。</string>
     <string name="repository_overlay_required">请检查 overlay.yaml，并选择受支持的构建目标。</string>
@@ -1551,4 +1553,7 @@
     <string name="repository_reload">重新加载</string>
     <string name="repository_branch">构建分支</string>
     <string name="repository_default_branch">跟随默认分支</string>
+    <string name="repository_unavailable">仓库不存在或当前账号无权访问：%1$s</string>
+    <string name="repository_missing_branch">找不到分支：%1$s</string>
+    <string name="repository_missing_overlay">所选分支根目录缺少 overlay.yaml：%1$s</string>
 </resources>

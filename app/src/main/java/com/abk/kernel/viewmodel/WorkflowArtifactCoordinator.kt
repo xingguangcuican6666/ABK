@@ -51,7 +51,7 @@ class WorkflowArtifactCoordinator(
     ) {
         if (runId <= 0L) return
         val state = readState()
-        val username = state.user?.login ?: return
+        val username = state.buildOwner ?: return
         val repoName = state.forkRepo?.name ?: return
         if (!force && loadJobs[runId]?.isActive == true) return
 

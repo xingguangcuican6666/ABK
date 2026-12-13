@@ -1316,7 +1316,7 @@ private fun SecuritySettingsGroup(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val canManageKeys = state.isLoggedIn && state.forkRepo != null
+    val canManageKeys = state.isLoggedIn && state.ownsBuildRepository
     var showImportDialog by remember { mutableStateOf(false) }
     var showDisableConfirm1 by remember { mutableStateOf(false) }
     var showDisableConfirm2 by remember { mutableStateOf(false) }

@@ -787,7 +787,11 @@ fun BuildScreen(
                     }
                     BuildRepositorySwitch(state, vm::selectBuildRepository, vm::buildBranches)
                     if (state.repositoryError != null || state.forkRepo != null) {
-                        AppOutlinedButton(onClick = { vm.checkFork() }) {
+                        AppOutlinedButton(onClick = {
+                            val retry = state.attemptedRepository
+                            if (retry != null) vm.selectBuildRepository(retry, state.attemptedBranch.orEmpty())
+                            else vm.checkFork()
+                        }) {
                             Text(stringResource(R.string.repository_reload))
                         }
                         return@Column
@@ -876,7 +880,16 @@ fun BuildScreen(
                 validate = { KernelSupport.validateCustomSource(config) },
                 targetSupported = config.buildTarget in overlay.workflows,
                 unsupportedMessage = unsupported,
-                review = { showConfirmDialog = true }
+                review = {
+                    val error = when {
+                        !state.canSubmitBuild -> R.string.repository_read_only
+                        !state.ownsBuildRepository && isCustomSourceBuild &&
+                            config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE -> R.string.repository_private_owner
+                        else -> null
+                    }
+                    if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    else showConfirmDialog = true
+                }
             ) { step ->
                 if (step == 0) {
                     Text(state.buildRepositoryLabel.orEmpty(), style = MaterialTheme.typography.titleMedium)

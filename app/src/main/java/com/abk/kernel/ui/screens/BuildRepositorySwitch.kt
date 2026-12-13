@@ -37,8 +37,8 @@ internal fun BuildRepositorySwitch(
     var input by rememberSaveable(state.user?.login) { mutableStateOf("") }
     var branch by rememberSaveable(state.user?.login) { mutableStateOf("") }
     AppTextButton(onClick = {
-        input = state.forkRepo?.name.orEmpty()
-        branch = state.branchOverride.orEmpty()
+        input = state.attemptedRepository ?: state.forkRepo?.fullName.orEmpty()
+        branch = if (state.attemptedRepository != null) state.attemptedBranch.orEmpty() else state.branchOverride.orEmpty()
         open = true
     }, enabled = !state.repositoryLoading) {
         Text(stringResource(R.string.repository_switch))
@@ -107,4 +107,7 @@ internal fun BuildRepositorySwitch(
         }
     )
     state.repositoryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (state.forkRepo != null && !state.canSubmitBuild) {
+        Text(stringResource(R.string.repository_read_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

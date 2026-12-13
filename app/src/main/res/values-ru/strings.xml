@@ -1333,7 +1333,9 @@
     <string name="wizard_stamp">Версия и время</string>
     <string name="wizard_defaults">По умолчанию</string>
     <string name="repository_switch">Сменить репозиторий сборки</string>
-    <string name="repository_help">Введите имя или URL вашего репозитория GitHub. В корне выбранной ветки нужен файл overlay.yaml.</string>
+    <string name="repository_help">Введите имя репозитория, владелец/репозиторий или URL GitHub. В корне выбранной ветки нужен overlay.yaml.</string>
+    <string name="repository_read_only">Доступ только для чтения. Запустить сборку нельзя.</string>
+    <string name="repository_private_owner">Данные доступа к частному исходному коду доступны только для вашего репозитория.</string>
     <string name="repository_input">Имя или URL репозитория</string>
     <string name="repository_busy">Дождитесь завершения текущих операций.</string>
     <string name="repository_overlay_required">Проверьте overlay.yaml и выберите доступную цель.</string>
@@ -1341,4 +1343,7 @@
     <string name="repository_reload">Обновить</string>
     <string name="repository_branch">Ветка сборки</string>
     <string name="repository_default_branch">Ветка по умолчанию</string>
+    <string name="repository_unavailable">Репозиторий не найден или недоступен: %1$s</string>
+    <string name="repository_missing_branch">Ветка не найдена: %1$s</string>
+    <string name="repository_missing_overlay">Нет файла overlay.yaml в корне %1$s</string>
 </resources>
