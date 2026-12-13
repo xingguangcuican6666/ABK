@@ -1431,4 +1431,8 @@
     <string name="workspace_active">Current workspace</string>
     <string name="workspace_actions">Workspace actions</string>
     <string name="workspace_details">Workspace details</string>
+    <string name="workspace_unofficial">Unofficial build repository</string>
+    <string name="workspace_modified">This fork has commits outside the upstream branch</string>
+    <string name="workspace_unverified">Could not verify this branch against upstream</string>
+    <string name="workspace_code_warning">Malicious workflows can expose secrets or inject harmful code into the kernel. Review the source and workflows before building.</string>
 </resources>

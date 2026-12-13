@@ -1568,4 +1568,8 @@
     <string name="workspace_active">当前工作区</string>
     <string name="workspace_actions">工作区操作</string>
     <string name="workspace_details">工作区详情</string>
+    <string name="workspace_unofficial">当前工作区使用非官方仓库</string>
+    <string name="workspace_modified">当前 Fork 含有官方分支之外的提交</string>
+    <string name="workspace_unverified">无法核验当前分支与官方仓库的差异</string>
+    <string name="workspace_code_warning">恶意工作流可能泄露密钥，或在内核中植入恶意代码。请先审查源码和工作流，确认可信后再构建。</string>
 </resources>

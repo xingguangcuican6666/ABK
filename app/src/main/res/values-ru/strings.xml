@@ -1358,4 +1358,8 @@
     <string name="workspace_active">Текущее пространство</string>
     <string name="workspace_actions">Действия</string>
     <string name="workspace_details">Параметры пространства</string>
+    <string name="workspace_unofficial">Неофициальный репозиторий</string>
+    <string name="workspace_modified">В форке есть изменения вне официальной ветки</string>
+    <string name="workspace_unverified">Не удалось сравнить ветку с оригиналом</string>
+    <string name="workspace_code_warning">Вредоносные сценарии могут раскрыть ключи или внедрить код в ядро. Перед сборкой проверьте исходники и сценарии.</string>
 </resources>

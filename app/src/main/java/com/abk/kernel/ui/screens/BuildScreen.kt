@@ -59,6 +59,7 @@ import com.abk.kernel.data.model.BUILD_TARGET_GKI
 import com.abk.kernel.data.model.BUILD_TARGET_ONEPLUS
 import com.abk.kernel.data.model.BuildPlan
 import com.abk.kernel.data.model.BuildStage
+import com.abk.kernel.data.model.WorkspaceOrigin
 import com.abk.kernel.data.model.BuildProgress
 import com.abk.kernel.data.model.BuildQueueItem
 import com.abk.kernel.data.model.BuildQueueItemStatus
@@ -133,6 +134,7 @@ fun BuildScreen(
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val definition = remember(state.buildOverlay, locale) { state.buildOverlay?.form?.localized(locale) }
     val repository = state.buildRepositoryLabel.orEmpty()
+    LaunchedEffect(repository) { vm.refreshWorkspaceOrigin() }
     val onlyTarget = state.buildOverlay?.workflows?.keys?.singleOrNull()
     val config = remember(rawConfig, definition, onlyTarget) {
         KernelSupport.normalize(if (definition != null && onlyTarget != null) rawConfig.copy(buildTarget = onlyTarget) else rawConfig)
@@ -807,6 +809,7 @@ fun BuildScreen(
             BuildWizard(
                 stages = form?.pages?.map { it.stage } ?: overlay.stagesFor(isOnePlusBuild),
                 fieldErrors = form?.errors.orEmpty(),
+                origin = state.workspaceOrigin,
                 repositoryId = definition?.scope(repository) ?: repository,
                 modifier = Modifier.fillMaxSize().padding(top = topBarHeight, bottom = childPageBottomInset),
                 canGoBack = !childPageVisible,
@@ -2357,6 +2360,7 @@ internal fun BuildWizard(
     targetSupported: Boolean = true,
     unsupportedMessage: String = "",
     fieldErrors: Map<String, String> = emptyMap(),
+    origin: WorkspaceOrigin = WorkspaceOrigin.UPSTREAM,
     content: @Composable ColumnScope.(Int) -> Unit
 ) {
     val titles = listOf(R.string.wizard_target, R.string.wizard_version, R.string.wizard_root,
@@ -2392,6 +2396,7 @@ internal fun BuildWizard(
     }
     androidx.activity.compose.BackHandler(enabled = canGoBack && step > 0) { move(step - 1) }
     Column(modifier.padding(horizontal = AbkScreenHorizontalPadding)) {
+        WorkspaceOriginBanner(origin)
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             stages.indices.forEach { index ->
                 val color by androidx.compose.animation.animateColorAsState(
@@ -3551,6 +3556,27 @@ private fun WizardPicker(label: String, value: String, options: List<String>,
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceOriginBanner(origin: WorkspaceOrigin) {
+    val title = when (origin) {
+        WorkspaceOrigin.THIRD_PARTY -> R.string.workspace_unofficial
+        WorkspaceOrigin.MODIFIED_FORK -> R.string.workspace_modified
+        WorkspaceOrigin.UNVERIFIED -> R.string.workspace_unverified
+        WorkspaceOrigin.UPSTREAM, WorkspaceOrigin.UNCHANGED_FORK -> return
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), shape = MaterialTheme.shapes.large,
+        color = colors.errorContainer, contentColor = colors.onErrorContainer) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Warning, null, Modifier.size(22.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.workspace_code_warning), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

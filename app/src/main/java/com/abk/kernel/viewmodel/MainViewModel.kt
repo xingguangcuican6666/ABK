@@ -131,6 +131,8 @@ data class MainUiState(
     val attemptedRepository: String? = null,
     val attemptedBranch: String? = null,
     val behindBy: Int = 0,
+    val workspaceOrigin: WorkspaceOrigin = WorkspaceOrigin.UNVERIFIED,
+    val originCheckedAt: Long = 0L,
     val showSyncPrompt: Boolean = false,
     val showOobe: Boolean = false,
     val showPreferencesResetNotice: Boolean = false,
@@ -1297,6 +1299,34 @@ class MainViewModel @JvmOverloads constructor(
     private fun GitHubRepo.isSourceFork() = fork &&
         parent?.fullName.equals("${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}", true)
 
+    private val sourceFullName get() = "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
+
+    private suspend fun compareWorkspace(repo: GitHubRepo, branch: String): CompareResult? {
+        if (!repo.isSourceFork() || repo.fullName.equals(sourceFullName, true)) return null
+        val base = repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH
+        suspend fun compare(ref: String) = github.checkBehind(
+            BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, ref, repo.ownerLogin, branch
+        )
+        // Prefer the corresponding upstream branch. A fork-only branch may have no counterpart.
+        val result = compare(branch)
+        val resolved = if (result is Result.Error && result.code == 404 && branch != base) compare(base) else result
+        return (resolved as? Result.Success)?.data
+    }
+
+    suspend fun refreshWorkspaceOrigin() {
+        val snapshot = _uiState.value
+        val repo = snapshot.forkRepo ?: return
+        val branch = snapshot.buildBranch ?: return
+        if (!repo.isSourceFork() || snapshot.repositoryLoading ||
+            SystemClock.elapsedRealtime() - snapshot.originCheckedAt < 30_000L) return
+        val origin = repo.workspaceOrigin(sourceFullName, compareWorkspace(repo, branch))
+        _uiState.update {
+            if (it.forkRepo?.id != repo.id || it.buildBranch != branch || it.repositoryLoading ||
+                it.originCheckedAt != snapshot.originCheckedAt) it
+            else it.copy(workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime())
+        }
+    }
+
     private fun resolveBuildRepository(input: String?, prompt: Boolean, close: Boolean, requestedBranch: String? = null, workspaceName: String? = null) {
         val state = _uiState.value
         val owner = state.user?.login
@@ -1357,10 +1387,13 @@ class MainViewModel @JvmOverloads constructor(
                     Result.Loading -> return@launch
                 }
                 val official = repo.belongsTo(state.user) && repo.isSourceFork()
+                val comparison = compareWorkspace(repo, branch)
+                val origin = repo.workspaceOrigin(sourceFullName, comparison)
                 val behind = if (official && branch == repo.defaultBranch) {
-                    val comparison = github.checkBehind(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME,
-                        repo.parent?.defaultBranch ?: repo.defaultBranch, repo.ownerLogin, repo.defaultBranch)
-                    (comparison as? Result.Success)?.data?.behindBy ?: 0
+                    if (branch == repo.parent?.defaultBranch) comparison?.behindBy ?: 0
+                    else (github.checkBehind(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME,
+                        repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH,
+                        repo.ownerLogin, branch) as? Result.Success)?.data?.behindBy ?: 0
                 } else 0
                 if (readStateUserLogin() != owner) return@launch
                 recentRunsRefreshJob?.cancel()
@@ -1378,6 +1411,7 @@ class MainViewModel @JvmOverloads constructor(
                     it.copy(forkRepo = repo, branchOverride = selectedBranch, buildOverlay = overlay, repositoryError = null,
                         attemptedRepository = null, attemptedBranch = null,
                         behindBy = behind, showSyncPrompt = prompt && behind > 0,
+                        workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime(),
                         buildQueue = parseBuildQueue(queue), customSourceSecretConfigured = false,
                         buildConfig = restoredConfig ?: it.recommendedBuildConfig ?: KernelBuildConfig(),
                         prebuiltGkiReleases = emptyList(), isLoadingPrebuiltGkiReleases = false,
