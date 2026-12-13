@@ -14,6 +14,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1021,21 +1022,23 @@ internal fun RuntimeManagerCard(runtimeStatus: AbkRuntimeStatus) {
             }
         }
         val visibleCapabilities = if (expanded) capabilities else capabilities.take(2)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.animateContentSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             visibleCapabilities.forEach { RuntimeModuleChip(it, secondary = true) }
             if (!expanded && capabilities.size > visibleCapabilities.size) {
                 RuntimeModuleChip("+${capabilities.size - visibleCapabilities.size}", secondary = true)
             }
         }
 
-        if (expanded) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
-            RuntimeInfoRow(stringResource(R.string.runtime_type), manager.displayName.ifBlank { manager.variant })
-            RuntimeInfoRow(stringResource(R.string.runtime_version), manager.version)
-            RuntimeInfoRow(stringResource(R.string.runtime_source), runtimeBackendLabel(manager.backend))
-            if (backend != null && backend != manager) {
-                RuntimeInfoRow(stringResource(R.string.runtime_backend_version), backend.version)
-                RuntimeInfoRow(stringResource(R.string.runtime_compat_layer), runtimeBackendLabel(backend.backend))
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+                RuntimeInfoRow(stringResource(R.string.runtime_type), manager.displayName.ifBlank { manager.variant })
+                RuntimeInfoRow(stringResource(R.string.runtime_version), manager.version)
+                RuntimeInfoRow(stringResource(R.string.runtime_source), runtimeBackendLabel(manager.backend))
+                if (backend != null && backend != manager) {
+                    RuntimeInfoRow(stringResource(R.string.runtime_backend_version), backend.version)
+                    RuntimeInfoRow(stringResource(R.string.runtime_compat_layer), runtimeBackendLabel(backend.backend))
+                }
             }
         }
     }
@@ -1079,7 +1082,7 @@ internal fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus, systemK
             return@AppSectionCard
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             RuntimeInfoRow("Android", build.androidVersion)
             RuntimeInfoRow(stringResource(R.string.runtime_target_kernel), targetKernelVersion)
             RuntimeInfoRow(stringResource(R.string.build_kernel_version), systemKernelVersion)

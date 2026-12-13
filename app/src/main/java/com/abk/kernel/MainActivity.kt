@@ -8,7 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import com.abk.kernel.ui.components.LocalPredictiveMotion
+import com.abk.kernel.ui.components.rememberBackPreview
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -585,12 +586,11 @@ private fun AbkMainScaffold(
         }
     }
 
-    if (!childPageVisible) {
-        BackHandler(
-            enabled = !state.predictiveBackEnabled || !exitBackWindowOpen,
-            onBack = ::handleTopLevelBack
-        )
-    }
+    val exitPreview = rememberBackPreview(
+        enabled = !childPageVisible && !state.showOobe && (!state.predictiveBackEnabled || !exitBackWindowOpen),
+        predictive = state.predictiveBackEnabled,
+        onBack = ::handleTopLevelBack
+    )
 
     LaunchedEffect(exitBackWindowOpen) {
         if (exitBackWindowOpen) {
@@ -626,6 +626,7 @@ private fun AbkMainScaffold(
 
     CompositionLocalProvider(
         LocalBlurState provides blurBackdrop,
+        LocalPredictiveMotion provides state.predictiveBackEnabled,
     ) {
         // Gate bar transparency on the frosted effect actually rendering (API >= 33),
         // so pre-Android-13 devices fall back to the opaque surface color.
@@ -669,6 +670,7 @@ private fun AbkMainScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = contentStartPadding)
+                    .then(exitPreview)
             ) {
                 AnimatedContent(
                     targetState = activeTab,
@@ -678,12 +680,12 @@ private fun AbkMainScaffold(
                             fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) +
                                 slideInHorizontally(
                                     animationSpec = motionScheme.defaultSpatialSpec()
-                                ) { width -> direction * width / 10 }
+                                ) { width -> direction * width / 6 }
                             ) togetherWith (
                             fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
                                 slideOutHorizontally(
                                     animationSpec = motionScheme.fastSpatialSpec()
-                                ) { width -> -direction * width / 14 }
+                                ) { width -> -direction * width / 9 }
                             )
                     },
                     label = "abk-tab"

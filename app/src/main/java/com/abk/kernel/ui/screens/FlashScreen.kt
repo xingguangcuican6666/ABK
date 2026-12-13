@@ -465,12 +465,6 @@ private fun WorkspaceFlashScreen(
             returnToWorkflowList()
         }
     }
-    val ghostFailedPageBack = rememberChildPageBackController(
-        enabled = ghostFailedVisible,
-        predictiveBackEnabled = state.predictiveBackEnabled,
-        onBack = closeGhostFailedWorkflow,
-    )
-
     ObserveChildPageVisibility(
         visible = flashDetailRouteActive,
         onVisibleChange = { detailVisible ->
@@ -483,7 +477,6 @@ private fun WorkspaceFlashScreen(
         onVisibleChange = { failedVisible ->
             onDetailPageVisibleChange(flashDetailRouteActive || failedVisible)
         },
-        onAfterExitAnimation = { ghostFailedPageBack.resetProgress() },
     )
 
     LaunchedEffect(flashDetailRouteActive) {
@@ -1185,9 +1178,6 @@ private fun WorkspaceFlashScreen(
         )
     }
 
-    BackHandler(enabled = ghostFailedVisible) {
-        ghostFailedPageBack.requestDismiss()
-    }
 
     @Composable
     fun FlashListContent(listScrollState: LazyListState) {
@@ -1211,9 +1201,12 @@ private fun WorkspaceFlashScreen(
                 )
             }
         ) { topBarHeight ->
+            val tabMotion = com.abk.kernel.ui.components.rememberSectionMotion(
+                currentContentTab, currentContentTab == FlashContentTab.PrebuiltGki
+            )
             LazyColumn(
                 state = listScrollState,
-                modifier = Modifier
+                modifier = Modifier.then(tabMotion)
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = AbkScreenHorizontalPadding),
@@ -1322,7 +1315,6 @@ private fun WorkspaceFlashScreen(
                                         cancelling = group.runId in state.cancellingWorkflowRunIds,
                                         onClick = {
                                             if (failedGhost) {
-                                                ghostFailedPageBack.resetProgress()
                                                 ghostFailedSheetRunId = group.runId
                                             } else {
                                                 selectedRunId = group.runId
@@ -1561,7 +1553,6 @@ private fun WorkspaceFlashScreen(
                     if (wasShowingBuilding && !showBuilding) {
                         val finishedRun = recentRunById[routeRunId]
                         if (finishedRun?.isFailedFlashRun() == true) {
-                            ghostFailedPageBack.resetProgress()
                             ghostFailedSheetRunId = routeRunId
                         } else {
                             val retryWhenEmpty = when (finishedRun?.conclusion) {
@@ -1852,6 +1843,14 @@ private fun WorkspaceFlashScreen(
             }
         }
 
+        // Register after NavHost so this overlay owns the gesture above a detail route.
+        val ghostFailedPageBack = androidx.compose.runtime.key(ghostFailedRunId) {
+            rememberChildPageBackController(
+                enabled = ghostFailedVisible,
+                predictiveBackEnabled = state.predictiveBackEnabled,
+                onBack = closeGhostFailedWorkflow
+            )
+        }
         ghostFailedPageTransition.AnimatedVisibility(
             visible = { it },
             enter = fadeIn(animationSpec = motionScheme.defaultEffectsSpec()),

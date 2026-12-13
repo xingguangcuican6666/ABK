@@ -1,6 +1,7 @@
 package com.abk.kernel.ui.screens
 
-import androidx.activity.compose.BackHandler
+import com.abk.kernel.ui.components.rememberBackPreview
+import com.abk.kernel.ui.components.rememberSectionMotion
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -142,9 +143,10 @@ internal fun BuildModuleCatalogPicker(
             }
         }
         val subpage = settings || currentSet != null
-        if (standalone) BackHandler(subpage) { back() }
         val content: @Composable () -> Unit = {
-            Column(Modifier.fillMaxSize().imePadding().padding(bottom = pagePadding?.calculateBottomPadding() ?: 0.dp)) {
+            val preview = rememberBackPreview(subpage && !custom) { back() }
+            val motion = rememberSectionMotion(settings to setUrl, subpage)
+            Column(Modifier.fillMaxSize().then(preview).then(motion).imePadding().padding(bottom = pagePadding?.calculateBottomPadding() ?: 0.dp)) {
                 AppTopBar(
                     title = when {
                         settings -> stringResource(R.string.build_external_modules_manage_catalogs)

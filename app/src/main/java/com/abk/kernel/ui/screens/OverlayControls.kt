@@ -35,7 +35,15 @@ internal fun OverlayControls(
                             Text(if (open) "−" else "+")
                         }
                     } else if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
-                    if (open) OverlayControls(node.children, form, change, native)
+                    if (node.type == "card") {
+                        OverlayControls(node.children, form, change, native)
+                    } else {
+                        androidx.compose.animation.AnimatedVisibility(visible = open) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OverlayControls(node.children, form, change, native)
+                            }
+                        }
+                    }
                 }
                 "notice" -> if (title.isNotBlank()) Text(title, color = MaterialTheme.colorScheme.primary)
                 "switch" -> SwitchRow(title, value == "true", enabled) { set(it.toString()) }

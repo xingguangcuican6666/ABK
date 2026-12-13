@@ -521,7 +521,9 @@ internal fun WorkspaceSetupScreen(
     val current = state.forkRepo?.takeIf { state.buildOverlay != null && saved.none { w -> w.label == state.buildRepositoryLabel } }
     val firstProject = saved.isEmpty() && current == null
     var editing by rememberSaveable(login) { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(enabled = editing && ready) { editing = false }
+    val backPreview = com.abk.kernel.ui.components.rememberBackPreview(
+        enabled = editing && ready, predictive = state.predictiveBackEnabled
+    ) { editing = false; onClearError() }
     var repo by rememberSaveable(login) { mutableStateOf(state.attemptedRepository.orEmpty()) }
     var branch by rememberSaveable(login) { mutableStateOf(state.attemptedBranch.orEmpty()) }
     var name by rememberSaveable(login) { mutableStateOf("") }
@@ -557,6 +559,7 @@ internal fun WorkspaceSetupScreen(
         } else {
             AnimatedContent(
                 targetState = editing,
+                modifier = backPreview,
                 transitionSpec = { onboardingSlide(targetState) },
                 label = "project-setup"
             ) { showForm ->

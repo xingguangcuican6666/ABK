@@ -1,6 +1,8 @@
 package com.abk.kernel.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import com.abk.kernel.ui.components.rememberSectionMotion
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -134,21 +136,27 @@ internal fun BuildRepositorySwitch(state: MainUiState, vm: MainViewModel, showBa
         title = { Text(stringResource(if (!editing) R.string.workspace_title
             else if (adding) R.string.oobe_workspace_new else R.string.workspace_details)) },
         text = {
-            key(editing) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (editing) {
-                        WorkspaceFields(name, input, branch, { name = it }, { input = it; branch = "" },
-                            { branch = it }, vm::buildBranches)
-                    } else {
-                        unsaved?.let { WorkspaceRow(it, true, { edit(it) }, onEdit = { edit(it) }) }
-                        saved.forEach { workspace ->
-                            key(workspace.label) {
-                                WorkspaceRow(workspace, workspace.label == current, onSelect = {
-                                    open = false
-                                    if (workspace.label != current || state.repositoryError != null)
-                                        vm.selectBuildRepository(workspace.repository, workspace.branch)
-                                }, onEdit = { edit(workspace) }, onForget = { vm.forgetWorkspace(workspace) })
+            val preview = com.abk.kernel.ui.components.rememberBackPreview(
+                enabled = editing && hasList, predictive = state.predictiveBackEnabled, onBack = ::back
+            )
+            val sectionMotion = rememberSectionMotion(editing, editing)
+            Box(Modifier.fillMaxWidth().then(preview).animateContentSize()) {
+                key(editing) {
+                    Column(Modifier.fillMaxWidth().then(sectionMotion).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (editing) {
+                            WorkspaceFields(name, input, branch, { name = it }, { input = it; branch = "" },
+                                { branch = it }, vm::buildBranches)
+                        } else {
+                            unsaved?.let { WorkspaceRow(it, true, { edit(it) }, onEdit = { edit(it) }) }
+                            saved.forEach { workspace ->
+                                key(workspace.label) {
+                                    WorkspaceRow(workspace, workspace.label == current, onSelect = {
+                                        open = false
+                                        if (workspace.label != current || state.repositoryError != null)
+                                            vm.selectBuildRepository(workspace.repository, workspace.branch)
+                                    }, onEdit = { edit(workspace) }, onForget = { vm.forgetWorkspace(workspace) })
+                                }
                             }
                         }
                     }

@@ -2367,6 +2367,7 @@ internal fun BuildWizard(
         R.string.wizard_features,
         R.string.wizard_extras)
     var position by rememberSaveable(repositoryId) { mutableIntStateOf(0) }
+    var forward by remember { mutableStateOf(true) }
     val step = if (targetSupported) position.coerceIn(0, stages.lastIndex) else 0
     val stage = stages[step]
     val last = step == stages.lastIndex
@@ -2374,6 +2375,7 @@ internal fun BuildWizard(
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun move(to: Int) {
         focus.clearFocus()
+        forward = to > step
         position = to
     }
     var confirming by remember(repositoryId, stage) { mutableStateOf(false) }
@@ -2394,7 +2396,10 @@ internal fun BuildWizard(
             }
         )
     }
-    androidx.activity.compose.BackHandler(enabled = canGoBack && step > 0) { move(step - 1) }
+    val backPreview = com.abk.kernel.ui.components.rememberBackPreview(
+        enabled = canGoBack && step > 0 && !confirming
+    ) { move(step - 1) }
+    val sectionMotion = com.abk.kernel.ui.components.rememberSectionMotion(stage.id, forward)
     Column(modifier.padding(horizontal = AbkScreenHorizontalPadding)) {
         WorkspaceOriginBanner(origin)
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2425,12 +2430,8 @@ internal fun BuildWizard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         key(repositoryId, stage.id) {
-            val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(200)) }
-            Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                alpha = reveal.value
-                translationY = (1f - reveal.value) * 10.dp.toPx()
-            }.verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+            Column(Modifier.weight(1f).fillMaxWidth().then(backPreview).then(sectionMotion)
+                .verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(stage.spacing.dp)) {
                 stage.hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 CompositionLocalProvider(LocalWizardStage provides stage) { content(stage.index) }
