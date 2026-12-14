@@ -1442,4 +1442,9 @@
     <string name="project_custom_desc">Choose a repository and branch to load the build flow from overlay.yaml.</string>
     <string name="project_custom_title">Custom project</string>
     <string name="build_provider_desc">Use the upstream root implementation with its original manager and ABK Release.</string>
+    <string name="build_modules_page">Build modules</string>
+    <string name="build_modules_counts">Built-in %1$d · External %2$d</string>
+    <string name="build_modules_builtin">Active built-in modules</string>
+    <string name="build_modules_dependency">Dependency</string>
+    <string name="build_modules_inactive">Inactive built-in modules (%1$d)</string>
 </resources>

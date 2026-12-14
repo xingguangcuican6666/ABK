@@ -1,6 +1,10 @@
 package com.abk.kernel.ui.screens
 
 import com.abk.kernel.viewmodel.toInputMap
+import com.abk.kernel.data.model.moduleTree
+import com.abk.kernel.data.model.selectedModules
+import com.abk.kernel.data.model.ModuleRow
+import com.abk.kernel.data.model.moduleRepoKey
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -161,6 +165,12 @@ fun BuildScreen(
     var showImportPlanDialog by remember { mutableStateOf(false) }
     var showPlanLibraryPage by rememberSaveable { mutableStateOf(false) }
     var showBuildQueuePage by rememberSaveable { mutableStateOf(false) }
+    var showModulesPage by rememberSaveable(repository) { mutableStateOf(false) }
+    val moduleTree = remember(definition, config, form) {
+        val modules = definition?.modules.orEmpty()
+        modules.moduleTree(modules.selectedModules(config, form?.inputs.orEmpty()))
+    }
+    val builtinCount = moduleTree.filter { it.module.repository.isBlank() }.distinctBy { it.module.id }.size
     var showKernelOptionsPage by rememberSaveable { mutableStateOf(false) }
     var showDefconfigEditorPage by rememberSaveable { mutableStateOf(false) }
     var planToolsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -221,7 +231,7 @@ fun BuildScreen(
     val canToggleKernelOptionClearAll = kernelOptionSearchQuery.isNotBlank() &&
         filteredKernelOptions.size != config.customKernelOptions.size
     val clearAllKernelOptionsTarget = !canToggleKernelOptionClearAll || clearAllKernelOptions
-    val childPageVisible = showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
+    val childPageVisible = showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = childPageVisible,
         label = "build-child-page"
@@ -247,6 +257,7 @@ fun BuildScreen(
     }
 
     fun closeChildPage() {
+        showModulesPage = false
         showPlanLibraryPage = false
         showBuildQueuePage = false
         showKernelOptionsPage = false
@@ -278,6 +289,18 @@ fun BuildScreen(
         showDefconfigEditorPage = false
         kernelOptionSearchQuery = ""
         showBuildQueuePage = true
+    }
+
+    val moduleEntry: @Composable () -> Unit = {
+        WizardDisclosure(
+            title = stringResource(R.string.build_modules_page),
+            summary = stringResource(R.string.build_modules_counts, builtinCount, config.nyasuModules.size),
+            icon = "extension",
+            open = {
+                childPageBack.resetProgress()
+                showModulesPage = true
+            }
+        )
     }
 
     fun openKernelOptionsPage() {
@@ -1101,7 +1124,7 @@ fun BuildScreen(
                                 "summary" -> WizardSummary(config)
                                 "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
                                     buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
-                                "modules" -> BuildModuleRepositoryEditor(vm, state)
+                                "modules" -> moduleEntry()
                                 "stamp" -> WizardStamp(config, vm::updateBuildConfig)
                             }
                         }
@@ -1122,7 +1145,7 @@ fun BuildScreen(
                             "root_picker", "features" -> CompositionLocalProvider(LocalOverlayStrings provides definition.strings) {
                                 nativeControl(if (type == "root_picker") "root" else "features")
                             }
-                            "module_picker" -> BuildModuleRepositoryEditor(vm, state)
+                            "module_picker" -> moduleEntry()
                             "stamp" -> WizardStamp(config, vm::updateBuildConfig)
                             "summary" -> InputReview(form.review)
                             "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
@@ -1168,6 +1191,7 @@ fun BuildScreen(
                         AppTopBar(
                             title = when {
                                 showBuildQueuePage -> stringResource(R.string.build_queue_title)
+                                showModulesPage -> stringResource(R.string.build_modules_page)
                                 showKernelOptionsPage -> stringResource(R.string.build_kernel_options_title)
                                 showDefconfigEditorPage -> stringResource(R.string.build_source_defconfigs)
                                 else -> stringResource(R.string.build_plan_library)
@@ -1248,6 +1272,39 @@ fun BuildScreen(
                             onClearCompleted = vm::clearCompletedBuildQueueItems,
                             modifier = Modifier.fillMaxSize()
                         )
+                    } else if (showModulesPage) {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                .padding(top = topBarHeight + 12.dp, bottom = childPageBottomInset + 24.dp)
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            val builtins = moduleTree.filter { it.rootRepo.isBlank() }
+                            if (builtins.isNotEmpty()) {
+                                AppSectionCard(title = stringResource(R.string.build_modules_builtin),
+                                    icon = Icons.Default.Extension) {
+                                    builtins.forEach { ModuleTreeItem(it) }
+                                }
+                            }
+                            BuildModuleRepositoryEditor(vm, state, dependencies = { url ->
+                                moduleTree.filter { it.depth > 0 && it.rootRepo == url.moduleRepoKey() }
+                                    .forEach { ModuleTreeItem(it) }
+                            })
+                            val inactive = definition?.modules.orEmpty().filter { module ->
+                                module.repository.isBlank() && module.input.isNotEmpty() &&
+                                    (module.targets.isEmpty() || config.buildTarget in module.targets) &&
+                                    (module.roots.isEmpty() || config.kernelsuVariant in module.roots) &&
+                                    moduleTree.none { it.module.id == module.id }
+                            }
+                            if (inactive.isNotEmpty()) {
+                                WizardDisclosure(stringResource(R.string.build_modules_inactive, inactive.size)) {
+                                    inactive.forEach { module ->
+                                        Text(module.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     } else if (showKernelOptionsPage) {
                         BuildKernelOptionsPage(
                             topBarHeight = topBarHeight,
@@ -3359,15 +3416,36 @@ internal fun WizardPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+internal fun ModuleTreeItem(row: ModuleRow) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = (row.depth.coerceAtMost(5) * 20).dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (row.depth == 0) {
+            Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        } else {
+            Text("└─", color = MaterialTheme.colorScheme.primary)
+        }
+        Text(row.module.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (row.depth > 0) Text(stringResource(R.string.build_modules_dependency),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
 internal fun BuildModuleRepositoryEditor(
     vm: MainViewModel,
     state: com.abk.kernel.viewmodel.MainUiState,
-    pagePadding: PaddingValues? = null
+    pagePadding: PaddingValues? = null,
+    dependencies: @Composable (String) -> Unit = {}
 ) {
     val config = remember(state.buildConfig) { KernelSupport.normalize(state.buildConfig) }
     ExternalModuleRepositoryEditor(
         config = config,
         update = vm::updateBuildConfig,
+        dependencies = dependencies,
         pagePadding = pagePadding,
         catalogRepositories = state.buildModuleRepositories,
         refreshingRepositoryIds = state.refreshingBuildModuleRepositoryIds,
@@ -3383,6 +3461,7 @@ internal fun BuildModuleRepositoryEditor(
 internal fun ExternalModuleRepositoryEditor(
     config: KernelBuildConfig,
     update: (KernelBuildConfig) -> Unit,
+    dependencies: @Composable (String) -> Unit = {},
     pagePadding: PaddingValues? = null,
     catalogRepositories: List<com.abk.kernel.data.model.BuildModuleCatalogRepository>,
     refreshingRepositoryIds: Set<String>,
@@ -3394,6 +3473,7 @@ internal fun ExternalModuleRepositoryEditor(
 ) {
     val picker: @Composable () -> Unit = {
         BuildModuleCatalogPicker(
+            dependencies = dependencies,
             pagePadding = pagePadding,
             selectedUrls = config.nyasuModules,
             repositories = catalogRepositories,

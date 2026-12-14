@@ -144,18 +144,6 @@ internal fun OverlayControls(
                     else -> native(node.type)
                 }
             }
-            form.automatic[node.bind ?: node.id.ifEmpty { node.type }]?.let { dependency ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(overlayIcon("extension"), null, tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp))
-                    Column {
-                        Text(dependency.label, style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary)
-                        Text(dependency.value, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
             if (node.type != "expandable" && node.description.isNotBlank()) Text(node.description,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

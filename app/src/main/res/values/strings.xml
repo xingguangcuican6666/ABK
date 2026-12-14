@@ -1579,4 +1579,9 @@
     <string name="project_custom_desc">选择自己的仓库和分支，使用 overlay.yaml 定义的构建流程。</string>
     <string name="project_custom_title">自定义项目</string>
     <string name="build_provider_desc">使用上游 Root 实现，同时识别原版管理器和 ABK 正式版。</string>
+    <string name="build_modules_page">构建模块</string>
+    <string name="build_modules_counts">内建 %1$d · 外部 %2$d</string>
+    <string name="build_modules_builtin">已启用的内建模块</string>
+    <string name="build_modules_dependency">依赖</string>
+    <string name="build_modules_inactive">未启用的内建模块（%1$d）</string>
 </resources>

@@ -33,17 +33,7 @@ internal fun List<OverlayModule>.automaticDependencies(
 ): Map<String, List<String>> {
     if (isEmpty()) return emptyMap()
     val index = associateBy { it.id }
-    fun repoKey(url: String) = url.trim().trimEnd('/').removeSuffix(".git").lowercase()
-    val repositories = config.nyasuModules.map(::repoKey).toSet()
-    val selected = filter { module ->
-        (module.targets.isEmpty() || config.buildTarget in module.targets) && when (module.input) {
-            "always" -> true
-            "build.target" -> config.buildTarget in module.values
-            "root.variant" -> config.kernelsuVariant in module.values
-            "module_picker" -> repoKey(module.repository) in repositories
-            else -> inputs[module.input] in module.values
-        }
-    }
+    val selected = selectedModules(config, inputs)
     val known = selected.mapTo(mutableSetOf()) { it.id }
     val result = linkedMapOf<String, MutableList<String>>()
     fun expand(parent: OverlayModule, input: String, path: String) {
@@ -62,4 +52,36 @@ internal fun List<OverlayModule>.automaticDependencies(
     }
     selected.forEach { expand(it, it.input, it.name) }
     return result
+}
+
+internal fun List<OverlayModule>.selectedModules(
+    config: KernelBuildConfig, inputs: Map<String, String>
+): List<OverlayModule> {
+    val repositories = config.nyasuModules.map { it.moduleRepoKey() }.toSet()
+    return filter { module ->
+        (module.targets.isEmpty() || config.buildTarget in module.targets) && when (module.input) {
+            "always" -> true
+            "build.target" -> config.buildTarget in module.values
+            "root.variant" -> config.kernelsuVariant in module.values
+            "module_picker" -> module.repository.moduleRepoKey() in repositories
+            else -> inputs[module.input] in module.values
+        }
+    }
+}
+
+internal fun String.moduleRepoKey() = trim().trimEnd('/').lowercase().removeSuffix(".git")
+
+internal data class ModuleRow(val module: OverlayModule, val depth: Int, val rootRepo: String)
+
+internal fun List<OverlayModule>.moduleTree(selected: List<OverlayModule>): List<ModuleRow> {
+    val index = associateBy { it.id }
+    val children = selected.flatMap { it.depends }.toSet()
+    val seen = mutableSetOf<String>()
+    val rows = mutableListOf<ModuleRow>()
+    fun visit(module: OverlayModule, depth: Int, rootRepo: String) {
+        rows.add(ModuleRow(module, depth, rootRepo))
+        if (seen.add(module.id)) module.depends.forEach { visit(index.getValue(it), depth + 1, rootRepo) }
+    }
+    selected.filter { it.id !in children }.forEach { visit(it, 0, it.repository.moduleRepoKey()) }
+    return rows
 }

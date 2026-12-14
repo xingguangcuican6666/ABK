@@ -1369,4 +1369,9 @@
     <string name="project_custom_desc">Выберите репозиторий и ветку для загрузки настроек сборки из overlay.yaml.</string>
     <string name="project_custom_title">Настройка проекта</string>
     <string name="build_provider_desc">Использовать исходную реализацию Root со штатным менеджером и релизной версией ABK.</string>
+    <string name="build_modules_page">Модули сборки</string>
+    <string name="build_modules_counts">Встроенные %1$d · Внешние %2$d</string>
+    <string name="build_modules_builtin">Активные встроенные модули</string>
+    <string name="build_modules_dependency">Зависимость</string>
+    <string name="build_modules_inactive">Неактивные встроенные модули (%1$d)</string>
 </resources>

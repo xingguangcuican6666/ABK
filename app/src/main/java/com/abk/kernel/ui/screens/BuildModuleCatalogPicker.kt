@@ -80,7 +80,8 @@ internal fun BuildModuleCatalogPicker(
     onRefreshRepository: (String) -> Unit,
     onRefreshAll: () -> Unit,
     onDeleteRepository: (String) -> Unit,
-    onLoadModuleSetChildren: suspend (String) -> Result<List<BuildModuleCatalogChild>>
+    onLoadModuleSetChildren: suspend (String) -> Result<List<BuildModuleCatalogChild>>,
+    dependencies: @Composable (String) -> Unit = {}
 ) {
     var showCatalog by rememberSaveable { mutableStateOf(false) }
     var custom by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +120,7 @@ internal fun BuildModuleCatalogPicker(
                     }
                 }
             )
+            dependencies(url)
         }
         AppOutlinedButton(onClick = {
             draft = selectedUrls

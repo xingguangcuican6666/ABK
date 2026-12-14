@@ -268,6 +268,21 @@ class BuildWizardTest {
         assertEquals(1, reviews)
     }
 
+    @Test fun moduleTreeShowsRootAndControlTogether() {
+        val form = requireNotNull(BuildOverlay.parse(java.io.File("../overlay-v3.yaml").readText()).form)
+        val config = KernelBuildConfig(kernelsuVariant = "BakaSU")
+        val inputs = form.evaluate(config, "repo", "dev", config.toInputMap()).inputs
+        val rows = form.modules.moduleTree(form.modules.selectedModules(config, inputs))
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                Column { rows.forEach { ModuleTreeItem(it) } }
+            }
+        }
+        compose.onNodeWithText("BakaSU").assertExists()
+        compose.onNodeWithText("ABK Control").assertExists()
+        compose.onNodeWithText("SukiSU").assertDoesNotExist()
+    }
+
     @Test fun v3StyledControlsKeepBindingsAndPreviews() {
         val yaml = java.io.File("../overlay-v3.yaml").readText()
         val form = requireNotNull(BuildOverlay.parse(yaml).form).localized(java.util.Locale.CHINA)
@@ -293,7 +308,7 @@ class BuildWizardTest {
         snapshot("overlay-target")
         compose.runOnIdle { page.value = "root" }
         compose.onNodeWithText("BakaSU").performClick()
-        compose.onNodeWithText("BakaSU → ABK Control").assertExists()
+        compose.onNodeWithText("BakaSU → ABK Control").assertDoesNotExist()
         compose.runOnIdle { assertEquals("BakaSU", config.value.kernelsuVariant) }
         snapshot("overlay-root")
         compose.runOnIdle { page.value = "features" }
