@@ -29,3 +29,8 @@
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
 -keep class androidx.work.impl.model.** { *; }
+
+# SnakeYAML initializes its loggers with Class.getPackage().getName().
+# Android returns null for classes repackaged into the unnamed package.
+-keep,allowshrinking,allowoptimization class org.yaml.snakeyaml.TypeDescription
+-keep,allowshrinking,allowoptimization class org.yaml.snakeyaml.introspector.PropertySubstitute

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "op": "host",
+      "path": "common/.",
+      "name": "zram"
+    }
+  ]
+}

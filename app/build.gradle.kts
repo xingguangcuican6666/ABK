@@ -8,8 +8,8 @@ plugins {
 val githubClientId = providers.gradleProperty("ABK_GITHUB_CLIENT_ID")
     .orElse(providers.environmentVariable("ABK_GITHUB_CLIENT_ID"))
     .orElse("Ov23li8skGo6AFPBeSTh")
-val appVersionCode = 10029
-val appVersionName = "1.2.9"
+val appVersionCode = 20000
+val appVersionName = "2.0.0"
 val appUpdateMetadataUrl = providers.environmentVariable("ABK_APP_UPDATE_METADATA_URL")
     .orElse("https://raw.githubusercontent.com/xingguangcuican6666/ABK/dev/version.json")
 val appBuildTimestamp = providers.environmentVariable("ABK_APP_BUILD_TIMESTAMP")
@@ -71,6 +71,7 @@ val extractLibsodium by tasks.registering {
 }
 
 android {
+    testOptions { unitTests.isIncludeAndroidResources = true }
     namespace = "com.abk.kernel"
     compileSdk = 37
 
@@ -78,8 +79,8 @@ android {
         applicationId = "com.abk.kernel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10029
-        versionName = "1.2.9"
+        versionCode = 20000
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -118,6 +119,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".compose"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -165,6 +169,8 @@ tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("bui
 }
 
 dependencies {
+    implementation("org.yaml:snakeyaml:2.4")
+    implementation(project(":abk-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.process)
@@ -205,6 +211,7 @@ dependencies {
     implementation(libs.miuix.blur)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.test.core)

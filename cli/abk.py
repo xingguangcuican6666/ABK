@@ -135,21 +135,18 @@ ANDROID_VERSIONS = ["android12", "android13", "android14", "android15", "android
 KERNEL_VERSIONS = ["5.10", "5.15", "6.1", "6.6", "6.12", "6.18"]
 
 MATRIX_TARGETS = ["a12", "a13", "a14", "a15", "a16", "a17"]
-MATRIX_TARGETS_ALL = MATRIX_TARGETS + ["both", "full", "all-managers"]
-KSU_ALL_VARIANTS = ["Official", "SukiSU", "BakaSU"]
-MANAGER_VARIANT_ALIASES = {
-    "official": "Official",
-    "sukisu": "SukiSU",
-    "bakasu": "BakaSU",
-    # Retired spelling of "bakasu"; older app builds can still dispatch with it.
-    "resukisu": "BakaSU",
-    "none": "None",
-}
+MATRIX_TARGETS_ALL = MATRIX_TARGETS + ["both", "full", "all-roots"]
+KSU_ALL_VARIANTS = ["None", "NyaSU"]
 
 FULL_MATRIX_WORKFLOWS = {
     "full": "kernel-full-feature-matrix.yml",
-    "all-managers": "all-managers-full-feature-matrix.yml",
+    "all-roots": "all-managers-full-feature-matrix.yml",
 }
+
+
+def normalize_matrix_target(value):
+    """Normalize the former all-managers CLI spelling to the root-mode matrix."""
+    return "all-roots" if value == "all-managers" else value
 
 # These names are part of the machine-readable CLI contract. GitHub reports
 # workflow runs by the top-level `name:` in each workflow, not by the
@@ -165,70 +162,30 @@ WORKFLOW_RUNTIME_NAMES = {
     "kernel-source.yml": "Android 内核构建-类 LineageOS 源码",
     "oneplus-custom.yml": "OnePlus 内核构建-自定义",
     "kernel-full-feature-matrix.yml": "全属性内核构建矩阵",
-    "all-managers-full-feature-matrix.yml": "全管理器全矩阵编译",
+    "all-managers-full-feature-matrix.yml": "两种 Root 方案跨平台全矩阵编译",
 }
 
-KSU_VARIANTS = ["None", "Official", "SukiSU", "BakaSU"]
-KSU_BRANCH_MAP = {
-    "stable": "Stable(标准)", "Stable": "Stable(标准)",
-    "latest": "Latest(最新)", "Latest": "Latest(最新)",
-    "dev": "Dev(开发)", "Dev": "Dev(开发)",
-    "custom": "Custom(自定义)", "Custom": "Custom(自定义)",
-}
-KSU_BRANCH_VALUES = [
-    "Stable(标准)",
-    "Latest(最新)",
-    "Dev(开发)",
-    "Custom(自定义)",
-]
+KSU_VARIANTS = ["None", "NyaSU"]
+KSU_BRANCH_MAP = {"stable": "Stable(标准)", "Stable": "Stable(标准)"}
+KSU_BRANCH_VALUES = ["Stable"]
 
 def resolve_ksu_branch(b):
     return KSU_BRANCH_MAP.get(b, b) if b else "Stable(标准)"
 
 
 def resolve_plan_ksu_branch(variant, branch):
-    """Apply Android's per-variant branch normalization to one build plan."""
-    if variant == "None":
-        return "Stable(标准)"
-    return resolve_ksu_branch(branch)
+    """NyaSU is pinned to main; rootless builds have no KSU branch."""
+    return "Stable(标准)"
 
 
 def supports_kpm(variant, ksu_branch=None, *, oneplus=False):
-    """Return whether the selected KernelSU source exposes KPM.
-
-    Keep this aligned with Android's KernelSupport.isKpmSupported contract.
-    """
-    if oneplus:
-        return variant in {"SukiSU", "BakaSU"}
-    if variant == "SukiSU":
-        return True
-    if variant != "BakaSU":
-        return False
-    return resolve_ksu_branch(ksu_branch) in {
-        "Stable(标准)",
-        "Custom(自定义)",
-    }
+    """Neither supported build root mode exposes the legacy KPM option."""
+    return False
 
 
 def default_download_dir():
     """Return the platform-native default artifact download directory."""
     return Path.home() / "Downloads"
-
-
-def selected_manager_variants(value):
-    """Return the manager variants selected by an all-managers build."""
-    raw = (value or "all").strip()
-    if raw.lower() in {"all", "*"}:
-        return set(MANAGER_VARIANT_ALIASES.values())
-    tokens = {
-        item.strip().lower().replace("-", "").replace("_", "")
-        for item in raw.split(",")
-    }
-    return {
-        MANAGER_VARIANT_ALIASES[token]
-        for token in tokens
-        if token in MANAGER_VARIANT_ALIASES
-    }
 
 
 VIRT_OPTIONS = ["off", "on", "678", "123", "345"]
@@ -544,7 +501,6 @@ def validate_source_build(args):
         "--revision": getattr(args, "revision", None),
         "--device": getattr(args, "device", None),
         "--build-scope": getattr(args, "build_scope", None),
-        "--manager-variants": getattr(args, "manager_variants", None),
         "--oneplus-8e": getattr(args, "oneplus_8e", None),
         "--lz4kd": getattr(args, "lz4kd", None),
         "--bbr": getattr(args, "bbr", None),
@@ -562,11 +518,6 @@ def invalid_build_argument(args):
     ref = getattr(args, "ref", None)
     if ref and not _valid_git_ref(ref):
         return "--ref"
-
-    if not getattr(args, "oneplus", False):
-        custom_ref = getattr(args, "custom_ref", None)
-        if custom_ref and not _valid_git_ref(custom_ref, allow_history_suffix=True):
-            return "--custom-ref"
 
     version = getattr(args, "version", None)
     if version and re.fullmatch(r"[A-Za-z0-9._+-]{1,96}", version) is None:
@@ -611,21 +562,17 @@ def invalid_build_argument(args):
         ):
             return "--zram-extra-algos"
 
-    custom_modules = getattr(args, "custom_modules", None)
-    if custom_modules and _has_unsafe_workflow_text(custom_modules, 4096):
-        return "--custom-modules"
-
-    manager_variants = getattr(args, "manager_variants", None)
-    if manager_variants:
-        raw = manager_variants.strip()
-        if raw.lower() not in {"all", "*"}:
-            allowed = set(MANAGER_VARIANT_ALIASES)
-            tokens = [
-                token.strip().lower().replace("-", "").replace("_", "")
-                for token in raw.split(",")
-            ]
-            if not tokens or any(token not in allowed for token in tokens):
-                return "--manager-variants"
+    nyasu_modules = getattr(args, "nyasu_modules", None)
+    if nyasu_modules and (
+        len(nyasu_modules) > 4096
+        or any(
+            (ord(char) < 32 and char not in "\r\n")
+            or ord(char) == 127
+            or char in UNSAFE_WORKFLOW_TEXT_CHARS
+            for char in nyasu_modules
+        )
+    ):
+        return "--build-module-repositories"
 
     kpm_password = getattr(args, "kpm_password", None)
     if kpm_password and (
@@ -658,18 +605,12 @@ def validate_oneplus_build(args, device_info=None):
     if args.virt and args.virt != "off":
         args.virt = "off"
         warnings.append(t("op_no_virt"))
-    if args.custom_ref:
-        args.custom_ref = ""
-        warnings.append(t("op_no_custom_ref"))
     if args.zram_full_algo:
         args.zram_full_algo = False
         warnings.append(t("op_no_zram_algo"))
     if args.zram_extra_algos:
         args.zram_extra_algos = ""
         warnings.append(t("op_no_zram_extra"))
-    if args.custom_modules:
-        args.custom_modules = ""
-        warnings.append(t("op_no_custom_modules"))
     if args.kpm_password:
         args.kpm_password = ""
         warnings.append(t("op_no_kpm_password"))
@@ -4315,8 +4256,8 @@ def cmd_status(args):
 
 
 def _set_build_defaults(args):
-    full_mode = args.matrix in ("full", "all-managers")
-    all_managers = args.matrix == "all-managers"
+    full_mode = args.matrix in ("full", "all-roots", "all-managers")
+    all_roots = args.matrix in ("all-roots", "all-managers")
     source_mode = bool(getattr(args, "source_repo", None))
     defaults = {
         "zram": full_mode,
@@ -4329,16 +4270,16 @@ def _set_build_defaults(args):
         "ntsync": full_mode,
         "networking": full_mode,
         "zram_full_algo": full_mode,
-        "lz4kd": all_managers,
-        "bbr": all_managers,
-        "proxy_optimization": all_managers,
-        "unicode_bypass": all_managers,
+        "lz4kd": all_roots,
+        "bbr": all_roots,
+        "proxy_optimization": all_roots,
+        "unicode_bypass": all_roots,
     }
     for name, default in defaults.items():
         if getattr(args, name, None) is None:
             setattr(args, name, default)
     if getattr(args, "virt", None) is None:
-        args.virt = "on" if all_managers else "off"
+        args.virt = "on" if all_roots else "off"
 
 
 def normalize_virtualization_support(kernel_version, value):
@@ -4375,8 +4316,8 @@ def resolve_source_build_profile(version):
 
 
 def _susfs_enabled(args, variant):
-    """Return the effective SUSFS state after Android's None normalization."""
-    return bool(args.susfs) and variant != "None"
+    """SUSFS is not supported by either current build root mode."""
+    return False
 
 
 def _standard_build_inputs(
@@ -4421,14 +4362,12 @@ def _standard_build_inputs(
         inputs["supp_op"] = str(bool(args.oneplus_8e)).lower()
     if args.version:
         inputs["version"] = args.version
-    if args.custom_ref and variant != "None":
-        inputs["custom_ref"] = args.custom_ref
     if args.kpm_password and kpm_enabled:
         inputs["kpm_password"] = args.kpm_password
     if args.zram_extra_algos:
         inputs["zram_extra_algos"] = args.zram_extra_algos
-    if args.custom_modules:
-        inputs["custom_external_modules"] = args.custom_modules
+    if getattr(args, "nyasu_modules", None):
+        inputs["nyasu_modules"] = args.nyasu_modules
     return inputs
 
 
@@ -4462,7 +4401,6 @@ def _source_build_inputs(args, variant):
         ),
         "kernelsu_variant": variant,
         "kernelsu_branch": resolve_plan_ksu_branch(variant, args.ksu_branch),
-        "custom_ref": args.custom_ref if args.custom_ref and variant != "None" else "",
         "version": args.version or "",
         "build_time": args.build_time or "",
         "virtualization_support": virtualization_support,
@@ -4477,7 +4415,7 @@ def _source_build_inputs(args, variant):
         "zram_full_algo": str(bool(args.zram_full_algo)).lower(),
         "zram_extra_algos": args.zram_extra_algos or "",
         "kpm_password": args.kpm_password if kpm_enabled and args.kpm_password else "",
-        "custom_external_modules": args.custom_modules or "",
+        "nyasu_modules": getattr(args, "nyasu_modules", "") or "",
         "custom_kernel_options": getattr(args, "custom_kernel_options", ""),
     }
 
@@ -4503,25 +4441,16 @@ def _full_matrix_inputs(args, variant):
         "virtualization_support": args.virt,
         "zram_full_algo": str(bool(args.zram_full_algo)).lower(),
         "zram_extra_algos": args.zram_extra_algos or "",
-        "custom_external_modules": args.custom_modules or "",
+        "nyasu_modules": getattr(args, "nyasu_modules", "") or "",
         "custom_kernel_options": getattr(args, "custom_kernel_options", ""),
     }
 
 
-def _all_managers_inputs(args):
-    manager_variants = selected_manager_variants(args.manager_variants)
+def _all_roots_inputs(args):
     build_scope = args.build_scope or "Both"
-    selected_gki_supports_kpm = False
-    if build_scope in ("Both", "GKI"):
-        selected_gki_supports_kpm = any(
-            supports_kpm(variant, args.ksu_branch)
-            for variant in manager_variants
-        )
-    include_kpm_password = bool(args.kpm) and selected_gki_supports_kpm
-    oneplus_kpm_enabled = bool(args.kpm)
     oneplus_options = {
-        "enable_susfs": bool(args.susfs),
-        "use_kpm": oneplus_kpm_enabled,
+        "enable_susfs": False,
+        "use_kpm": False,
         "use_lz4kd": bool(args.lz4kd),
         "use_bbg": bool(args.bbg),
         "use_bbr": bool(args.bbr),
@@ -4530,21 +4459,16 @@ def _all_managers_inputs(args):
     }
     return {
         "build_scope": build_scope,
-        "manager_variants": args.manager_variants or "all",
         "kernelsu_branch": resolve_ksu_branch(args.ksu_branch),
         "version": args.version or "",
         "revision": args.revision or "r11",
         "build_time": args.build_time or "",
-        "kpm_password": (
-            args.kpm_password
-            if include_kpm_password and args.kpm_password
-            else ""
-        ),
-        "enable_susfs": str(bool(args.susfs)).lower(),
+        "kpm_password": "",
+        "enable_susfs": "false",
         "use_zram": str(bool(args.zram)).lower(),
         "use_bbg": str(bool(args.bbg)).lower(),
         "use_ddk": str(bool(args.ddk)).lower(),
-        "use_kpm": str(bool(args.kpm)).lower(),
+        "use_kpm": "false",
         "use_rekernel": str(bool(args.rekernel)).lower(),
         "use_ntsync": str(bool(args.ntsync)).lower(),
         "use_networking": str(bool(args.networking)).lower(),
@@ -4552,7 +4476,7 @@ def _all_managers_inputs(args):
         "virtualization_support": args.virt,
         "zram_full_algo": str(bool(args.zram_full_algo)).lower(),
         "zram_extra_algos": args.zram_extra_algos or "",
-        "custom_external_modules": args.custom_modules or "",
+        "nyasu_modules": getattr(args, "nyasu_modules", "") or "",
         "custom_kernel_options": getattr(args, "custom_kernel_options", ""),
         "oneplus_options_json": json.dumps(oneplus_options, separators=(",", ":")),
     }
@@ -4625,40 +4549,15 @@ def cmd_build(args):
             return 2
 
     effective_ksu_branch = resolve_ksu_branch(args.ksu_branch)
-    effective_ksu_variant = args.ksu_variant or (
-        "None" if source_mode else "BakaSU"
-    )
+    effective_ksu_variant = args.ksu_variant or "None"
     if not args.oneplus:
-        if args.custom_ref and effective_ksu_variant == "None":
-            message = "--custom-ref cannot be used with --ksu None"
+        if args.matrix == "full" and effective_ksu_variant not in ("None", "NyaSU"):
+            message = "--matrix full supports one root mode at a time: --ksu None or --ksu NyaSU"
             print(message, file=sys.stderr)
             _set_build_error(args, message, "invalid_arguments")
             return 2
-        if args.matrix in ("full", "all-managers") and (
-            args.custom_ref
-            or (
-                effective_ksu_branch == "Custom(自定义)"
-                and not (
-                    args.matrix == "full"
-                    and effective_ksu_variant == "None"
-                )
-            )
-        ):
-            message = t("err_custom_ref_unsupported_matrix", matrix=args.matrix)
-            print(message, file=sys.stderr)
-            _set_build_error(args, message, "invalid_arguments")
-            return 2
-        if args.custom_ref and effective_ksu_branch != "Custom(自定义)":
-            message = t("err_custom_ref_requires_custom_branch")
-            print(message, file=sys.stderr)
-            _set_build_error(args, message, "invalid_arguments")
-            return 2
-        if (
-            effective_ksu_branch == "Custom(自定义)"
-            and effective_ksu_variant != "None"
-            and not args.custom_ref
-        ):
-            message = t("err_custom_branch_requires_ref")
+        if args.matrix in ("all-roots", "all-managers") and args.ksu_variant is not None:
+            message = "--matrix all-roots automatically builds both None and NyaSU; omit --ksu"
             print(message, file=sys.stderr)
             _set_build_error(args, message, "invalid_arguments")
             return 2
@@ -4672,7 +4571,7 @@ def cmd_build(args):
         args.os_patch_level = "lts"
 
     if args.revision:
-        revision_supported = args.matrix in ("full", "all-managers") or (
+        revision_supported = args.matrix in ("full", "all-roots", "all-managers") or (
             not args.matrix
             and not args.oneplus
             and not source_mode
@@ -4681,7 +4580,7 @@ def cmd_build(args):
         if not revision_supported:
             message = (
                 "--revision is supported only by custom 5.10, full, "
-                "and all-managers builds"
+                "and full-matrix builds"
             )
             print(message, file=sys.stderr)
             _set_build_error(args, message, "invalid_arguments")
@@ -4763,12 +4662,7 @@ def cmd_build(args):
 
     plans = []
     if args.matrix == "full":
-        variants = (
-            KSU_ALL_VARIANTS
-            if args.ksu_variant == "all"
-            else [args.ksu_variant or "BakaSU"]
-        )
-        for variant in variants:
+        for variant in [effective_ksu_variant]:
             if args.kpm and not supports_kpm(variant, args.ksu_branch):
                 selection = (
                     f"{variant} "
@@ -4784,14 +4678,13 @@ def cmd_build(args):
                 "ksu_variant": variant,
                 "inputs": _full_matrix_inputs(args, variant),
             })
-    elif args.matrix == "all-managers":
-        manager_variants = selected_manager_variants(args.manager_variants)
+    elif args.matrix in ("all-roots", "all-managers"):
         plans.append({
-            "workflow": FULL_MATRIX_WORKFLOWS["all-managers"],
+            "workflow": FULL_MATRIX_WORKFLOWS["all-roots"],
             "name": t("build_target_all_managers"),
-            "target": "all-managers",
+            "target": "all-roots",
             "ksu_variant": None,
-            "inputs": _all_managers_inputs(args),
+            "inputs": _all_roots_inputs(args),
         })
     else:
         if args.matrix == "both":
@@ -4829,6 +4722,7 @@ def cmd_build(args):
                         "cpu": device_info["cpu"],
                         "android_version": device_info["android"],
                         "kernel_version": device_info["kernel"],
+                        "nyasu_modules": getattr(args, "nyasu_modules", "") or "",
                         "enable_susfs": str(_susfs_enabled(args, variant)).lower(),
                         "use_kpm": str(kpm_enabled).lower(),
                         "use_lz4kd": str(bool(args.lz4kd)).lower(),
@@ -5475,7 +5369,7 @@ def cmd_list(args):
         print(f"  --matrix {key:<10} {wf['name']}")
     print(f"  --matrix {'both':<10} both")
     print(f"  --matrix {'full':<10} full")
-    print(f"  --matrix {'all-managers':<10} all-managers")
+    print(f"  --matrix {'all-roots':<10} " + t("build_target_all_managers"))
     print(f"  --oneplus{'':<10} (--device required)")
     print(
         "  "
@@ -5940,7 +5834,12 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=t("build_epilog"))
     build_mode = build_parser.add_mutually_exclusive_group()
-    build_mode.add_argument("--matrix", choices=MATRIX_TARGETS_ALL, help=t("arg_matrix"))
+    build_mode.add_argument(
+        "--matrix",
+        type=normalize_matrix_target,
+        choices=MATRIX_TARGETS_ALL,
+        help=t("arg_matrix"),
+    )
     build_mode.add_argument("--oneplus", action="store_true", help=t("arg_oneplus"))
     build_mode.add_argument(
         "--source-repo",
@@ -5977,10 +5876,9 @@ def main():
     build_parser.add_argument("--ksu", dest="ksu_variant", choices=KSU_VARIANTS + ["all"], help=t("arg_ksu"))
     build_parser.add_argument(
         "--ksu-branch",
-        choices=["Stable", "Latest", "Dev", "Custom"],
+        choices=["Stable"],
         help=t("arg_ksu_branch"),
     )
-    build_parser.add_argument("--custom-ref", help=t("arg_custom_ref"))
     build_parser.add_argument("--version", help=t("arg_version"))
     build_parser.add_argument("--device", help=t("arg_device"))
     build_parser.add_argument("--virt", choices=VIRT_OPTIONS, default=None, help=t("arg_virt"))
@@ -6000,7 +5898,6 @@ def main():
     build_parser.add_argument("--revision", help=t("arg_revision"))
     
     build_parser.add_argument("--build-scope", choices=["Both", "GKI", "OnePlus"], help=t("arg_build_scope"))
-    build_parser.add_argument("--manager-variants", help=t("arg_manager_variants"))
     
     build_parser.add_argument("--zram", action="store_true", help=t("arg_zram"))
     build_parser.add_argument("--no-zram", dest="zram", action="store_false", help=t("arg_no_zram"))
@@ -6061,7 +5958,19 @@ def main():
         help=argparse.SUPPRESS,
     )
     build_parser.add_argument("--zram-extra-algos", help=t("arg_zram_extra_algos"))
-    build_parser.add_argument("--custom-modules", help=t("arg_custom_modules"))
+    build_parser.add_argument(
+        "--build-module-repositories",
+        dest="nyasu_modules",
+        metavar="REPOSITORY_URLS",
+        help=t("arg_build_module_repositories"),
+    )
+    build_parser.add_argument(
+        "--nyasu-modules",
+        "--module-repositories",
+        dest="nyasu_modules",
+        default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
+    )
     build_parser.add_argument(
         "--kernel-options-file",
         "--custom-kernel-options-file",
@@ -6126,6 +6035,7 @@ def main():
     run_action.add_argument("--run-id", type=positive_int, help=t("arg_run_id_status"))
     status_parser.add_argument(
         "--target",
+        type=normalize_matrix_target,
         choices=list(WORKFLOWS) + list(FULL_MATRIX_WORKFLOWS),
         help=t("arg_target"),
     )

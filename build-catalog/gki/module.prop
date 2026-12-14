@@ -1,0 +1,7 @@
+id=abk_kernel_gki
+name=gki
+version=1.0
+versionCode=1
+abkSchema=1
+abkType=kernel
+abkTargets=gki

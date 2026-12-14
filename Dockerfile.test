@@ -1,4 +1,4 @@
-FROM gradle:9.3.1-jdk17-jammy
+FROM gradle:9.3.1-jdk21-jammy
 
 ARG ANDROID_CMDLINE_TOOLS_URL=https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
 

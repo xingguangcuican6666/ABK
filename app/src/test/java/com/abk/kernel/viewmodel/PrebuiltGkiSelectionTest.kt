@@ -45,27 +45,18 @@ class PrebuiltGkiSelectionTest {
     }
 
     @Test
-    fun filtersPrebuiltReleaseAndAssetCandidates() {
-        assertTrue(
-            isPrebuiltGkiReleaseCandidate(
-                GitHubReleaseSummary(
-                    tagName = "gki-android14-boot",
-                    name = "Prebuilt GKI",
-                    htmlUrl = "",
-                    body = "Contains boot.img"
-                )
-            )
-        )
-        assertFalse(
-            isPrebuiltGkiReleaseCandidate(
-                GitHubReleaseSummary(
-                    tagName = "v1.1.0",
-                    name = "ABK App",
-                    htmlUrl = "",
-                    body = "APK release"
-                )
-            )
-        )
+    fun onlyFullMatrixTagsQualifyEvenWhenAppNotesMentionGki() {
+        val matrix = listOf("full-feature-27064565676-a1", "full-feature-26822860389-a3")
+        val unrelated = listOf("app_v1.2.9", "app_v1.2.7", "app_v1.2.1", "gki-android14-boot",
+            "full-feature-123", "full-feature-123-a1-extra", "other-full-feature-123-a1")
+        val releases = matrix.map { GitHubReleaseSummary(tagName = it, htmlUrl = "") } +
+            unrelated.map { GitHubReleaseSummary(tagName = it, htmlUrl = "", name = it,
+                body = "修复预编译 GKI 全属性矩阵 boot.img 和 AnyKernel3 下载") }
+        assertEquals(matrix, releases.filter(::isPrebuiltGkiReleaseCandidate).map { it.tagName })
+    }
+
+    @Test
+    fun filtersPrebuiltAssetCandidates() {
         assertTrue(isPrebuiltGkiCandidate(asset("boot-android14-6.1.162.img")))
         assertTrue(isPrebuiltGkiCandidate(asset("AnyKernel3-android14-6.1.162.zip")))
         assertFalse(isPrebuiltGkiCandidate(asset("KernelSU-Manager.apk")))

@@ -18,6 +18,21 @@ interface GitHubApiService {
         @Path("repo") repo: String
     ): Response<GitHubRepo>
 
+    @GET("repos/{owner}/{repo}/branches")
+    suspend fun listBranches(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("page") page: Int,
+        @Query("per_page") perPage: Int = 100
+    ): Response<List<GitHubBranch>>
+
+    @GET("repos/{owner}/{repo}/branches/{branch}")
+    suspend fun getBranch(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("branch") branch: String
+    ): Response<GitHubBranch>
+
     // 拉取任意仓库单个文件原始内容（用于从 LOS 源码 Makefile 推断内核版本）
     @GET("repos/{owner}/{repo}/contents/{path}")
     suspend fun getFileRaw(
@@ -129,7 +144,8 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Query("workflow_id") workflowId: String? = null,
         @Query("per_page") perPage: Int = 10,
-        @Query("page") page: Int = 1
+        @Query("page") page: Int = 1,
+        @Query("branch") branch: String? = null
     ): Response<WorkflowRunsResponse>
 
     @GET("repos/{owner}/{repo}/actions/runs/{run_id}")

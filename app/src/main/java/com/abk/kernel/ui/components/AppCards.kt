@@ -1,61 +1,55 @@
 package com.abk.kernel.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.abk.kernel.R
 import com.abk.kernel.ui.blur.LocalBlurredCardBackgroundEnabled
 import com.abk.kernel.ui.blur.blurredCardBackground
 import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
+import dev.abk.ui.AbkSwitch
+import dev.abk.ui.AbkSwitchMark
 
 @Composable
-fun ExpressiveHeroCard(
+fun AppHeroCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     badge: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -63,9 +57,11 @@ fun ExpressiveHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .blurredCardBackground(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 enabled = true,
             ),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .085f)),
         colors = CardDefaults.cardColors(
             containerColor = blurredCardSurfaceColor(containerColor),
             contentColor = contentColor
@@ -87,13 +83,13 @@ fun ExpressiveHeroCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = if (contentColor == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.primary else contentColor,
                     modifier = Modifier.size(22.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = contentColor,
                         maxLines = 2,
@@ -121,7 +117,7 @@ fun ExpressiveHeroCard(
 }
 
 @Composable
-fun ExpressiveSectionCard(
+fun AppSectionCard(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
@@ -137,13 +133,15 @@ fun ExpressiveSectionCard(
                 shape = MaterialTheme.shapes.large,
                 enabled = true,
             ),
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .085f)),
         colors = CardDefaults.cardColors(containerColor = blurredCardSurfaceColor(containerColor)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -155,14 +153,14 @@ fun ExpressiveSectionCard(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -178,13 +176,14 @@ fun ExpressiveSectionCard(
                     trailingContent()
                 }
             }
+            dev.abk.ui.AbkDivider()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
         }
     }
 }
 
 @Composable
-fun ExpressiveListItem(
+fun AppListItem(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
@@ -225,87 +224,40 @@ fun ExpressiveListItem(
         Modifier
     }
 
-    ListItem(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .blurredCardBackground(
-                shape = MaterialTheme.shapes.large,
-                enabled = true,
-            )
-            .then(clickableModifier),
-        headlineContent = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        supportingContent = subtitle?.let {
-            {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
-        leadingContent = when {
-            leadingContent != null -> leadingContent
-            leadingIcon != null -> {
-                {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            else -> null
-        },
-        trailingContent = trailingContent,
-        colors = ListItemDefaults.colors(
-            containerColor = containerColor,
-            contentColor = titleColor,
-            supportingContentColor = subtitleColor,
-            leadingContentColor = titleColor,
-            trailingContentColor = titleColor,
-            disabledContentColor = colors.onSurface.copy(alpha = 0.38f),
-            disabledLeadingContentColor = colors.onSurface.copy(alpha = 0.38f),
-            disabledTrailingContentColor = colors.onSurface.copy(alpha = 0.38f)
-        ),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
-    )
+    val tint by androidx.compose.animation.animateColorAsState(containerColor, label = "row-selection")
+    Row(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .blurredCardBackground(shape = MaterialTheme.shapes.small, enabled = true)
+            .background(tint).then(clickableModifier).heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (leadingContent != null) leadingContent()
+        else if (leadingIcon != null) Icon(leadingIcon, null, Modifier.size(21.dp),
+            tint = if (enabled && !selected) colors.primary else titleColor)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor,
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+                color = subtitleColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        trailingContent?.invoke()
+    }
 }
 
 @Composable
-fun ExpressiveSwitch(
+fun AppSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled,
-        thumbContent = {
-            Icon(
-                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize)
-            )
-        }
-    )
+    AbkSwitch("", checked, onCheckedChange, modifier, enabled)
 }
 
 @Composable
-fun ExpressiveSwitchItem(
+fun AppSwitchItem(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -314,77 +266,46 @@ fun ExpressiveSwitchItem(
     icon: ImageVector? = null,
     enabled: Boolean = true
 ) {
-    ExpressiveListItem(
+    AppListItem(
         title = title,
         subtitle = subtitle,
         leadingIcon = icon,
         enabled = enabled,
         trailingContent = {
-            ExpressiveSwitch(
-                checked = checked,
-                enabled = enabled,
-                onCheckedChange = onCheckedChange
-            )
+            Box(Modifier.alpha(if (enabled) 1f else .4f)) { AbkSwitchMark(checked) }
         },
-        onClick = { onCheckedChange(!checked) },
-        modifier = modifier
+        modifier = modifier.toggleable(value = checked, enabled = enabled,
+            role = Role.Switch, onValueChange = onCheckedChange)
     )
 }
 
 @Composable
-fun ExpressiveStatusChip(
+fun AppStatusChip(
     label: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
-    AssistChip(
-        onClick = {},
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        modifier = modifier.wrapContentHeight(),
-        enabled = false,
-        leadingIcon = icon?.let {
-            {
-                Icon(
-                    imageVector = it,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        },
-        colors = AssistChipDefaults.assistChipColors(
-            disabledContainerColor = uiSurfaceColor(color.copy(alpha = 0.14f)),
-            disabledLabelColor = color,
-            disabledLeadingIconContentColor = color
-        ),
-        elevation = null,
-        border = null
-    )
+    Row(modifier.background(uiSurfaceColor(color.copy(alpha = .1f)), CircleShape)
+        .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = color)
+        else Box(Modifier.size(6.dp).background(color, CircleShape))
+        Text(label, color = color, style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
-fun ExpressiveEmptyState(
+fun AppEmptyState(
     title: String,
     subtitle: String,
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
-    ExpressiveSectionCard(
-        title = title,
-        subtitle = subtitle,
-        icon = icon,
-        modifier = modifier
-    ) {
-        Text(
-            text = stringResource(R.string.empty_state_build_artifacts_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(modifier.fillMaxWidth().padding(vertical = 30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+        dev.abk.ui.AbkEmptyState(title, subtitle)
     }
 }

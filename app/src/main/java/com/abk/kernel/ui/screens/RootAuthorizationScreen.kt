@@ -1,6 +1,5 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
+    androidx.compose.material3.ExperimentalMaterial3Api::class
 )
 
 package com.abk.kernel.ui.screens
@@ -39,22 +38,14 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -76,7 +67,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,20 +82,26 @@ import com.abk.kernel.ui.blur.blurredCardSurfaceColor
 import com.abk.kernel.ui.components.AbkCenteredLoadingTransition
 import com.abk.kernel.ui.components.AbkInlineLoadingPill
 import com.abk.kernel.ui.components.AbkLoadingPill
-import com.abk.kernel.ui.components.ExpressiveSwitchItem
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppFilterChip
+import com.abk.kernel.ui.components.AppIconButton
 import com.abk.kernel.ui.components.AppPageBackground
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppSwitch
+import com.abk.kernel.ui.components.AppSwitchItem
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
 import com.abk.kernel.ui.components.childPageScrimExitTransition
 import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
 import com.abk.kernel.ui.components.rememberChildPageBackController
 import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveSwitch
-import com.abk.kernel.ui.components.ExpressiveTopBar
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.viewmodel.MainViewModel
@@ -192,12 +188,12 @@ fun RootAuthorizationScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.root_auth_title),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled,
                     actions = {
-                        IconButton(
+                        AppIconButton(
                             onClick = {
                                 refreshPresentation.beginRefresh()
                                 vm.refreshRootGrantApps(force = true)
@@ -205,7 +201,7 @@ fun RootAuthorizationScreen(
                             enabled = !state.rootGrantLoading
                         ) {
                             if (state.rootGrantLoading) {
-                                LoadingIndicator(Modifier.size(22.dp))
+                                AppSpinner(Modifier.size(22.dp))
                             } else {
                                 Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.root_auth_refresh_list))
                             }
@@ -234,7 +230,7 @@ fun RootAuthorizationScreen(
                     .padding(horizontal = AbkScreenHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Spacer(Modifier.height(topBarHeight + 16.dp))
+                Spacer(Modifier.height(topBarHeight))
                 RootGrantSearchField(
                     query = query,
                     onQueryChange = { query = it }
@@ -352,10 +348,10 @@ fun RootAuthorizationScreen(
                         blurConfig = state.blurConfig,
                         containerColor = Color.Transparent,
                         topBar = {
-                            ExpressiveTopBar(
+                            AppTopBar(
                                 title = headerApp?.label?.ifBlank { packageName } ?: packageName,
                                 navigationIcon = {
-                                    IconButton(
+                                    AppIconButton(
                                         enabled = canLeaveDetail,
                                         onClick = childPageBack::requestDismiss
                                     ) {
@@ -404,7 +400,7 @@ private fun RootGrantInitialLoadingScreen(
             .fillMaxSize()
             .padding(
                 start = AbkScreenHorizontalPadding,
-                top = topBarHeight + 16.dp,
+                top = topBarHeight + 10.dp,
                 end = AbkScreenHorizontalPadding,
                 bottom = 80.dp + outerPadding.calculateBottomPadding()
             ),
@@ -434,15 +430,8 @@ private fun RootGrantSearchField(
     query: String,
     onQueryChange: (String) -> Unit
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        placeholder = { Text(stringResource(R.string.root_auth_search_apps)) },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp)
-    )
+    dev.abk.ui.AbkSearch(query, onQueryChange, placeholder = stringResource(R.string.root_auth_search_apps),
+        clearLabel = stringResource(R.string.clear))
 }
 
 @Composable
@@ -450,12 +439,12 @@ private fun RootGrantControlsCard(
     showSystemApps: Boolean,
     onShowSystemAppsChange: (Boolean) -> Unit
 ) {
-    ExpressiveSectionCard(
+    AppSectionCard(
         title = stringResource(R.string.root_auth_section_title),
         subtitle = stringResource(R.string.root_auth_section_desc),
         icon = Icons.Default.AdminPanelSettings
     ) {
-        ExpressiveSwitchItem(
+        AppSwitchItem(
             title = stringResource(R.string.root_auth_show_system_apps),
             icon = Icons.Default.Apps,
             checked = showSystemApps,
@@ -496,7 +485,7 @@ private fun RootGrantDetailLoadingPage(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = AbkScreenHorizontalPadding)
-            .padding(top = topBarHeight + 16.dp)
+            .padding(top = topBarHeight + 10.dp)
     )
 }
 
@@ -509,7 +498,7 @@ private fun RootGrantDetailMessagePage(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = AbkScreenHorizontalPadding)
-            .padding(top = topBarHeight + 16.dp),
+            .padding(top = topBarHeight + 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -588,9 +577,9 @@ private fun RootGrantAppCard(
                     )
                 }
                 if (saving) {
-                    CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                    AppSpinner(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
                 } else {
-                    ExpressiveSwitch(
+                    AppSwitch(
                         checked = app.profile.allowSu,
                         enabled = !anySaving,
                         onCheckedChange = onToggle
@@ -714,9 +703,9 @@ private fun RootGrantProfilePage(
             .padding(horizontal = AbkScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Spacer(Modifier.height(topBarHeight + 16.dp))
+        Spacer(Modifier.height(topBarHeight))
         if (!warning.isNullOrBlank()) {
-            ExpressiveSectionCard(
+            AppSectionCard(
                 title = stringResource(R.string.root_auth_profile_read_disabled_title),
                 subtitle = warning,
                 icon = Icons.Default.AdminPanelSettings
@@ -756,7 +745,7 @@ private fun RootGrantProfilePage(
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = stringResource(R.string.root_auth_title),
             subtitle = if (allowSu) stringResource(R.string.root_auth_allow_request) else stringResource(R.string.root_auth_deny_request),
             icon = Icons.Default.Security
@@ -771,7 +760,7 @@ private fun RootGrantProfilePage(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                ExpressiveSwitch(
+                AppSwitch(
                     checked = allowSu,
                     enabled = !saving,
                     onCheckedChange = { allowSu = it }
@@ -779,7 +768,7 @@ private fun RootGrantProfilePage(
             }
         }
 
-        ExpressiveSectionCard(
+        AppSectionCard(
             title = "App Profile",
             subtitle = if (allowSu) {
                 if (rootUseDefault) stringResource(R.string.root_auth_default) else stringResource(R.string.root_auth_custom)
@@ -795,12 +784,12 @@ private fun RootGrantProfilePage(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (allowSu) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        AppFilterChip(
                             selected = rootUseDefault,
                             onClick = { rootUseDefault = true },
                             label = { Text(stringResource(R.string.root_auth_default)) }
                         )
-                        FilterChip(
+                        AppFilterChip(
                             selected = !rootUseDefault && rootTemplate.isNotBlank(),
                             onClick = {
                                 rootUseDefault = false
@@ -808,7 +797,7 @@ private fun RootGrantProfilePage(
                             },
                             label = { Text(stringResource(R.string.root_auth_template)) }
                         )
-                        FilterChip(
+                        AppFilterChip(
                             selected = !rootUseDefault && rootTemplate.isBlank(),
                             onClick = {
                                 rootUseDefault = false
@@ -841,13 +830,13 @@ private fun RootGrantProfilePage(
             }
         }
 
-        Button(
+        AppButton(
             onClick = ::saveProfile,
             enabled = !saving,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (saving) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                AppSpinner(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
                 Icon(Icons.Default.Done, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -867,7 +856,7 @@ private fun RootGrantSwitchRow(label: String, checked: Boolean, onChange: (Boole
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+        AppSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -880,6 +869,8 @@ private fun RootGrantTextField(
     singleLine: Boolean = true
 ) {
     OutlinedTextField(
+        colors = appFieldColors(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
@@ -896,7 +887,7 @@ private fun RootGrantTextField(
 
 @Composable
 private fun RootGrantChip(label: String) {
-    ExpressiveStatusChip(
+    AppStatusChip(
         label = label,
         icon = Icons.Default.Tune,
         color = MaterialTheme.colorScheme.primary
@@ -924,7 +915,7 @@ private fun RootGrantMessageCard(message: String, onRefresh: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            TextButton(onClick = onRefresh) {
+            AppTextButton(onClick = onRefresh) {
                 Text(stringResource(R.string.runtime_recheck))
             }
         }

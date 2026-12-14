@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.content.pm.PackageManager.GET_SERVICES
 import android.content.pm.ResolveInfo
-import com.abk.kernel.data.model.CustomExternalModuleEntryKind
 import com.abk.kernel.data.model.AbkRuntimeModule
 import com.abk.kernel.data.model.AbkRuntimeStatus
 import com.abk.kernel.utils.RootUtils
@@ -129,7 +128,9 @@ internal fun abkShouldExposeManagedExtension(
     hasDiscoveredApp: Boolean,
 ): Boolean {
     if (module.extensionId.isBlank()) return false
-    if (CustomExternalModuleEntryKind.normalize(module.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD)
+    if (module.entryKind.trim().lowercase().replace('-', '_') in
+        setOf("module_set_child", "set", "module_set", "group_child")
+    )
         return false
     if (hasDiscoveredApp) return true
 

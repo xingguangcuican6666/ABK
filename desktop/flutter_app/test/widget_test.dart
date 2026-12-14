@@ -930,8 +930,6 @@ class _FakeSidecarApi implements AbkSidecarApi {
       templateBranch: null,
       templateCommonBranch: null,
       branchMonth: null,
-      customExternalModulesRoot: null,
-      customExternalModulesManifest: null,
       latestLogPath: null,
       supportedTemplates: <LocalBuildTemplate>[],
     );

@@ -33,9 +33,8 @@ def build_args(**overrides):
         "source_device_label": None,
         "source_kernel_version": None,
         "ref": "dev",
-        "ksu_variant": "Official",
+        "ksu_variant": "None",
         "ksu_branch": None,
-        "custom_ref": None,
         "version": None,
         "device": None,
         "virt": "off",
@@ -49,7 +48,6 @@ def build_args(**overrides):
         "os_patch_level": "2026-01",
         "revision": None,
         "build_scope": None,
-        "manager_variants": None,
         "zram": False,
         "bbg": False,
         "ddk": False,
@@ -65,7 +63,7 @@ def build_args(**overrides):
         "networking": False,
         "zram_full_algo": False,
         "zram_extra_algos": None,
-        "custom_modules": None,
+        "nyasu_modules": None,
         "kernel_options_file": None,
     }
     values.update(overrides)
@@ -236,6 +234,29 @@ class ArtifactGitHubClient:
         return str(path)
 
 class CommandBehaviorTests(unittest.TestCase):
+    def test_build_module_repository_option_and_legacy_aliases_share_the_build_input(self):
+        repository_urls = "https://example.test/build-modules.git"
+        for option in (
+            "--build-module-repositories",
+            "--nyasu-modules",
+            "--module-repositories",
+        ):
+            with self.subTest(option=option):
+                received = []
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    ["abk", "build", option, repository_urls],
+                ), mock.patch.object(
+                    abk,
+                    "cmd_build",
+                    side_effect=lambda args: received.append(args.nyasu_modules) or 0,
+                ), contextlib.redirect_stdout(io.StringIO()):
+                    result = abk.main()
+
+                self.assertEqual(0, result)
+                self.assertEqual([repository_urls], received)
+
     def test_human_whoami_does_not_fetch_signing_metadata(self):
         client = mock.Mock()
         client.repo = "alice/ABK"
@@ -360,7 +381,7 @@ class CommandBehaviorTests(unittest.TestCase):
             if line.strip().startswith("inputs=")
         )
         inputs = json.loads(inputs_line)
-        self.assertEqual(25, len(inputs))
+        self.assertEqual(24, len(inputs))
         self.assertEqual("https://github.com/example/kernel.git", inputs["source_repo"])
         self.assertEqual("lineage-23.2", inputs["source_ref"])
         self.assertEqual(
@@ -423,7 +444,7 @@ class CommandBehaviorTests(unittest.TestCase):
                 self.assertEqual(0, client.create_fork_calls)
                 self.assertEqual([], client.trigger_calls)
 
-    def test_custom_source_susfs_defaults_off_but_can_be_enabled(self):
+    def test_custom_source_susfs_is_disabled_for_nyasu(self):
         common = {
             "source_repo": "https://github.com/acme/kernel",
             "source_ref": "main",
@@ -434,10 +455,10 @@ class CommandBehaviorTests(unittest.TestCase):
             "sub_level": None,
             "os_patch_level": "2026-01",
             "revision": None,
-            "ksu_variant": "BakaSU",
+            "ksu_variant": "NyaSU",
             "dry_run": True,
         }
-        for susfs, expected in ((None, "true"), (True, "false")):
+        for susfs, expected in ((None, "true"), (True, "true")):
             with self.subTest(susfs=susfs):
                 client = RecordingGitHubClient(fork=None)
                 result, output = self._run_build(client, susfs=susfs, **common)
@@ -732,7 +753,7 @@ class CommandBehaviorTests(unittest.TestCase):
         _, output = self._run_build(
             client,
             matrix="full",
-            ksu_variant="BakaSU",
+            ksu_variant="None",
             dry_run=True,
             **defaulted,
         )
@@ -741,22 +762,77 @@ class CommandBehaviorTests(unittest.TestCase):
             "use_zram",
             "use_bbg",
             "use_ddk",
-            "use_kpm",
             "use_rekernel",
             "use_ntsync",
             "use_networking",
             "zram_full_algo",
         ):
             self.assertIn(f'"{input_name}": "true"', output)
+        self.assertIn('"use_kpm": "false"', output)
         self.assertEqual(0, client.create_fork_calls)
 
-    def test_bakasu_dev_dry_run_disables_kpm(self):
+    def test_full_matrix_accepts_nyasu_and_forwards_module_repositories(self):
+        repositories = "https://github.com/example/one.git\nhttps://github.com/example/two.git"
         client = RecordingGitHubClient(fork=None)
 
         result, output = self._run_build(
             client,
-            ksu_variant="BakaSU",
-            ksu_branch="Dev",
+            matrix="full",
+            ksu_variant="NyaSU",
+            nyasu_modules=repositories,
+            dry_run=True,
+        )
+
+        self.assertEqual(0, result, output)
+        self.assertIn("workflow=kernel-full-feature-matrix.yml", output)
+        inputs_line = next(
+            line.strip().removeprefix("inputs=")
+            for line in output.splitlines()
+            if line.strip().startswith("inputs=")
+        )
+        inputs = json.loads(inputs_line)
+        self.assertEqual("NyaSU", inputs["kernelsu_variant"])
+        self.assertEqual(repositories, inputs["nyasu_modules"])
+
+    def test_all_roots_matrix_forwards_nyasu_modules_and_rejects_single_root_selection(self):
+        repositories = "https://github.com/example/module.git"
+        client = RecordingGitHubClient(fork=None)
+
+        result, output = self._run_build(
+            client,
+            matrix="all-roots",
+            ksu_variant=None,
+            nyasu_modules=repositories,
+            dry_run=True,
+        )
+
+        self.assertEqual(0, result, output)
+        self.assertIn("workflow=all-managers-full-feature-matrix.yml", output)
+        inputs_line = next(
+            line.strip().removeprefix("inputs=")
+            for line in output.splitlines()
+            if line.strip().startswith("inputs=")
+        )
+        inputs = json.loads(inputs_line)
+        self.assertEqual(repositories, inputs["nyasu_modules"])
+        self.assertNotIn("manager_variants", inputs)
+
+        result, output = self._run_build(
+            client,
+            matrix="all-roots",
+            ksu_variant="NyaSU",
+            dry_run=True,
+        )
+        self.assertEqual(2, result)
+        self.assertIn("automatically builds both None and NyaSU", output)
+
+    def test_nyasu_dry_run_disables_legacy_kpm(self):
+        client = RecordingGitHubClient(fork=None)
+
+        result, output = self._run_build(
+            client,
+            ksu_variant="NyaSU",
+            ksu_branch="Stable",
             kpm=True,
             kpm_password="secret",
             dry_run=True,
@@ -765,23 +841,23 @@ class CommandBehaviorTests(unittest.TestCase):
         self.assertEqual(0, result, output)
         self.assertIn('"use_kpm": "false"', output)
         self.assertNotIn('"kpm_password"', output)
-        self.assertIn("BakaSU", output)
+        self.assertIn("NyaSU", output)
 
-    def test_oneplus_bakasu_dry_run_enables_supported_kpm(self):
+    def test_oneplus_nyasu_dry_run_disables_legacy_kpm(self):
         client = RecordingGitHubClient(fork=None)
 
         result, output = self._run_build(
             client,
             oneplus=True,
             device="oneplus_12_b",
-            ksu_variant="BakaSU",
+            ksu_variant="NyaSU",
             kpm=True,
             dry_run=True,
         )
 
         self.assertEqual(0, result, output)
-        self.assertIn('"use_kpm": "true"', output)
-        self.assertIn("BakaSU", output)
+        self.assertIn('"use_kpm": "false"', output)
+        self.assertIn("NyaSU", output)
 
     def test_oneplus_15t_dry_run_dispatches_sm8850_android16(self):
         client = RecordingGitHubClient(fork=None)
@@ -790,7 +866,7 @@ class CommandBehaviorTests(unittest.TestCase):
             client,
             oneplus=True,
             device="oneplus_15t",
-            ksu_variant="SukiSU",
+            ksu_variant="NyaSU",
             susfs=True,
             dry_run=True,
         )
@@ -799,7 +875,7 @@ class CommandBehaviorTests(unittest.TestCase):
         self.assertIn('"cpu": "sm8850"', output)
         self.assertIn('"android_version": "android16"', output)
         self.assertIn('"kernel_version": "6.12"', output)
-        self.assertIn('"enable_susfs": "true"', output)
+        self.assertIn('"enable_susfs": "false"', output)
 
     def test_none_dry_runs_disable_susfs_for_direct_build_modes(self):
         cases = (
@@ -826,6 +902,57 @@ class CommandBehaviorTests(unittest.TestCase):
                 self.assertEqual(0, result, output)
                 self.assertIn(expected, output)
 
+    def test_external_module_repositories_are_forwarded_for_none_gki_source_and_oneplus(self):
+        repositories = "https://github.com/example/one.git\nhttps://github.com/example/two.git"
+        cases = (
+            (
+                "gki",
+                {
+                    "ksu_variant": "None",
+                    "nyasu_modules": repositories,
+                    "dry_run": True,
+                },
+            ),
+            (
+                "source",
+                {
+                    "source_repo": "https://github.com/acme/kernel",
+                    "source_ref": "main",
+                    "source_defconfigs": ["gki_defconfig"],
+                    "source_kernel_version": "6.1",
+                    "android_version": None,
+                    "kernel_version": None,
+                    "sub_level": None,
+                    "os_patch_level": "2026-01",
+                    "revision": None,
+                    "ksu_variant": "None",
+                    "nyasu_modules": repositories,
+                    "dry_run": True,
+                },
+            ),
+            (
+                "oneplus",
+                {
+                    "oneplus": True,
+                    "device": "oneplus_12_b",
+                    "ksu_variant": "None",
+                    "nyasu_modules": repositories,
+                    "dry_run": True,
+                },
+            ),
+        )
+        for target, overrides in cases:
+            with self.subTest(target=target):
+                client = RecordingGitHubClient(fork=None)
+                result, output = self._run_build(client, **overrides)
+                self.assertEqual(0, result, output)
+                inputs_line = next(
+                    line.strip().removeprefix("inputs=")
+                    for line in output.splitlines()
+                    if line.strip().startswith("inputs=")
+                )
+                self.assertEqual(repositories, json.loads(inputs_line)["nyasu_modules"])
+
     def test_a15_and_a16_dry_runs_forward_oneplus_8e_support(self):
         for matrix in ("a15", "a16"):
             with self.subTest(matrix=matrix):
@@ -849,33 +976,6 @@ class CommandBehaviorTests(unittest.TestCase):
         )
         self.assertEqual(0, result, output)
         self.assertNotIn('"supp_op"', output)
-
-    def test_existing_full_matrix_contract_rejects_custom_ref(self):
-        client = RecordingGitHubClient(fork=None)
-
-        result, output = self._run_build(
-            client,
-            matrix="full",
-            ksu_branch="Custom",
-            custom_ref="feature/test",
-            dry_run=True,
-        )
-
-        self.assertEqual(2, result, output)
-        self.assertEqual([], client.trigger_calls)
-
-    def test_custom_workflow_forwards_custom_ref(self):
-        client = RecordingGitHubClient(fork=None)
-
-        result, output = self._run_build(
-            client,
-            ksu_branch="Custom",
-            custom_ref="feature/test",
-            dry_run=True,
-        )
-
-        self.assertEqual(0, result, output)
-        self.assertIn('"custom_ref": "feature/test"', output)
 
     def test_a16_dry_run_normalizes_legacy_virtualization_slot(self):
         client = RecordingGitHubClient(fork=None)
@@ -1001,21 +1101,16 @@ class CommandBehaviorTests(unittest.TestCase):
             "version": 'safe"; touch /tmp/abk-pwned; echo "',
             "revision": "r11;id",
             "build_time": "$(id)",
-            "custom_modules": "https://example.test/repo$(id);after_patch",
-            "custom_ref": "feature/test\nMALICIOUS=value",
+            "nyasu_modules": "https://example.test/repo$(id)\nhttps://example.test/other",
             "sub_level": "101;id",
             "os_patch_level": "2026-01;id",
             "zram_extra_algos": "zstd,$(id)",
-            "manager_variants": "Official,$(id)",
             "kpm_password": "secret\nMALICIOUS=value",
         }
         for argument, value in dangerous_values.items():
             with self.subTest(argument=argument):
                 client = RecordingGitHubClient(fork=None)
                 overrides = {argument: value, "dry_run": True}
-                if argument == "custom_ref":
-                    overrides["ksu_branch"] = "Custom"
-
                 result, _ = self._run_build(client, **overrides)
 
                 self.assertEqual(2, result)
@@ -1027,8 +1122,8 @@ class CommandBehaviorTests(unittest.TestCase):
             ("standard", {}),
             ("full", {"matrix": "full"}),
             (
-                "all-managers",
-                {"matrix": "all-managers", "manager_variants": "SukiSU"},
+                "all-roots",
+                {"matrix": "all-roots"},
             ),
         )
         for label, overrides in cases:
@@ -1036,7 +1131,11 @@ class CommandBehaviorTests(unittest.TestCase):
                 client = RecordingGitHubClient(fork=None)
                 result, output = self._run_build(
                     client,
-                    ksu_variant="SukiSU",
+                    ksu_variant=(
+                        "NyaSU" if label == "standard"
+                        else "None" if label == "full"
+                        else None
+                    ),
                     kpm=True,
                     kpm_password="safe-$password!",
                     dry_run=True,
@@ -1045,7 +1144,7 @@ class CommandBehaviorTests(unittest.TestCase):
 
                 self.assertEqual(0, result, output)
                 self.assertNotIn("safe-$password!", output)
-                self.assertIn('"kpm_password": "***"', output)
+                self.assertIn('"use_kpm": "false"', output)
 
     def test_first_build_dispatches_to_newly_created_user_fork(self):
         client = RecordingGitHubClient(fork=None)
@@ -1131,23 +1230,19 @@ class CommandBehaviorTests(unittest.TestCase):
         fork = {"full_name": "alice/ABK", "name": "ABK", "owner": {"login": "alice"}}
         client = RecordingGitHubClient(
             fork=fork,
-            trigger_error=RuntimeError(f"dispatch rejected {password}"),
+            trigger_error=RuntimeError("simulated dispatch failure"),
         )
 
         result, output = self._run_build(
             client,
-            ksu_variant="SukiSU",
+            ksu_variant="NyaSU",
             kpm=True,
             kpm_password=password,
         )
 
         self.assertEqual(1, result)
         self.assertNotIn(password, output)
-        self.assertIn("***", output)
-        self.assertEqual(
-            password,
-            client.trigger_calls[0]["inputs"]["kpm_password"],
-        )
+        self.assertNotIn("kpm_password", client.trigger_calls[0]["inputs"])
 
     def test_verified_artifact_download_succeeds(self):
         with tempfile.TemporaryDirectory() as output_dir:

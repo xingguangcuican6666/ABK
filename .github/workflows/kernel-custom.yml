@@ -55,20 +55,18 @@ on:
         type: choice
         options:
           - None
+          - NyaSU
           - Official
-          - SukiSU
           - BakaSU
-        default: BakaSU
+          - SukiSU
+        default: None
       kernelsu_branch:
-        description: "KSU 分支"
+        description: "兼容字段，Root 实现使用仓库内指定版本"
         required: true
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Latest(最新)
-          - Custom(自定义)
-        default: Stable(标准)
+          - "Stable(标准)"
+        default: "Stable(标准)"
 
       # ==================== 可选配置 ====================
       custom_ref:
@@ -164,9 +162,9 @@ on:
         type: string
         default: ""
 
-      # ==================== 自定义外部模块 ====================
-      custom_external_modules:
-        description: "自定义外部模块（兼容旧 repo;stage，也支持 module:repo;stage 与 set:repo#child;stage，用 | 分隔）"
+      # ==================== NyaSU 模块仓库 ====================
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -188,7 +186,7 @@ jobs:
       os_patch_level: ${{ inputs.os_patch_level }}
       revision: ${{ inputs.revision || '' }}
       ksu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
+      ksu_branch: "Stable(标准)"
       custom_ref: ${{ inputs.custom_ref || '' }}
       version: ${{ inputs.version || '' }}
       build_time: ${{ inputs.build_time || '' }}
@@ -197,21 +195,13 @@ jobs:
       use_ddk: ${{ inputs.use_ddk }}
       use_ntsync: ${{ inputs.use_ntsync || false }}
       use_networking: ${{ inputs.use_networking || false }}
-      use_kpm: ${{ inputs.use_kpm }}
+      use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel || false }}
-      supp_op: ${{ (inputs.supp_op || false) && !(inputs.android_version == 'android17' && inputs.kernel_version == '6.18') }}
-      enable_susfs: ${{ !(inputs.cancel_susfs || (inputs.android_version == 'android17' && inputs.kernel_version == '6.18')) }}
+      supp_op: ${{ inputs.supp_op && !(inputs.android_version == 'android17' && inputs.kernel_version == '6.18') }}
+      enable_susfs: false
       virtualization_support: ${{ inputs.virtualization_support || 'off' }}
       zram_full_algo: ${{ inputs.zram_full_algo || false }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
-      kpm_password: ${{ inputs.kpm_password || '' }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
+      kpm_password: ""
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
       custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
-
-  get-ksu-manager:
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
-      custom_ref: ${{ inputs.custom_ref || '' }}

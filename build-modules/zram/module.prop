@@ -1,0 +1,11 @@
+id=abk_zram
+name=ZRAM
+version=1.0
+description=配置 ZRAM 选项
+versionCode=100
+priority=50
+abkTargets=gki,custom_source
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_ZRAM
+abkInput=use_zram

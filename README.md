@@ -4,12 +4,12 @@
 
 **AnyBase Kernel**
 
-用于构建、分发和管理 GKI KernelSU / SUSFS 内核的自动化仓库与 Android 应用。
+用于构建 GKI、类 LOS 源码和 OnePlus 内核的自动化仓库与 Android 应用，支持 None、NyaSU、KernelSU、BakaSU 或 SukiSU Root 方案。
 
 [![Release](https://img.shields.io/github/v/release/xingguangcuican6666/ABK?label=Release&style=flat-square&logo=github&logoColor=white&color=2ea44f)](https://github.com/xingguangcuican6666/ABK/releases)
 [![ABK App](https://img.shields.io/github/actions/workflow/status/xingguangcuican6666/ABK/build-abk-app.yml?label=ABK%20App&style=flat-square&logo=android&logoColor=white)](https://github.com/xingguangcuican6666/ABK/actions/workflows/build-abk-app.yml)
 [![KernelSU](https://img.shields.io/badge/KernelSU-Supported-5AA300?style=flat-square)](https://kernelsu.org/)
-[![SUSFS](https://img.shields.io/badge/SUSFS-Integrated-E67E22?style=flat-square)](https://gitlab.com/simonpunk/susfs4ksu)
+[![NyaSU](https://img.shields.io/badge/NyaSU-SDK%20Integrated-2ea44f?style=flat-square)](https://github.com/xingguangcuican6666/NyaSU)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/xingguangcuican6666/ABK)
 
 简体中文 | [English](README-EN.md)
@@ -30,6 +30,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 
 ## 快速入口
 
+- [Overlay v1 开发者指南](docs/build-overlay.md) · [构建向导配置模板](overlay.yaml)
 - 仓库主页：https://github.com/xingguangcuican6666/ABK
 - Releases：https://github.com/xingguangcuican6666/ABK/releases
 - Actions：https://github.com/xingguangcuican6666/ABK/actions
@@ -39,9 +40,9 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 ## 支持范围
 
 - Android 12 / 13 / 14 / 15 / 16 GKI 构建流程，以及 OnePlus/Oplus 机型构建流程。
-- KernelSU Official、KernelSU Next、SukiSU、BakaSU 构建分支。
-- SUSFS、ZRAM、BBG、KPM、Re-Kernel、lz4kd、BBR、代理优化、Unicode 绕过和一加 8E 支持等可选功能。
-- AnyKernel3 包、kernel img、KernelSU 管理器和 SUSFS 模块产物整理。
+- Root 方案支持 None、NyaSU、KernelSU、BakaSU 或 SukiSU；NyaSU 通过 SDK 接入并从 `main` 克隆。
+- 可选内核功能包括 ZRAM、BBG、DDK、NTsync、网络增强、Re-Kernel、虚拟化和 OnePlus 机型选项。
+- AnyKernel3 包、kernel img 和运行时模块产物整理。
 
 实际可用性取决于目标设备、内核版本、上游分支状态和当前补丁兼容性。
 
@@ -52,7 +53,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 3. 使用 ABK App 登录 GitHub，授权后让 App 检查 fork 与上游同步状态。
 4. 在 App 的“构建内核”页确认或调整设备推荐参数。
 5. 提交构建后等待通知栏和 App 内进度更新。
-6. 构建完成后下载需要的 img、AnyKernel3、管理器或 SUSFS 模块。
+6. 构建完成后下载需要的内核镜像或 AnyKernel3 包。
 7. 在确认风险后按需刷写 boot 镜像或安装模块/APK。
 
 也可以直接在 GitHub Actions 中手动运行对应工作流。
@@ -62,10 +63,10 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 App 的“构建内核”页可在 `GKI` 和 `OnePlus` 两种目标间切换。选择 `OnePlus` 后，App 会派发 [`oneplus-custom.yml`](.github/workflows/oneplus-custom.yml)，并通过 OnePlus/Oplus manifest 拉取对应 CPU 分支和机型 XML。
 ABK 不再把 `_b/_v/_u/_t` 当作用户选择规则；App、工作流摘要和矩阵任务名会直接显示机型、ColorOS/OxygenOS 系统线、Android KMI 和 CPU，上游 XML 名称只保留为仓库初始化参数。
 
-OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 KernelSU Official、SukiSU、BakaSU 或无 Root 内核。OnePlus 专用开关包括 SUSFS、KPM、lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复；SUSFS 在 `android14/6.1`、`android15/6.6` 与 `android16/6.12` 生效，6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
+OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None、NyaSU、KernelSU、BakaSU 或 SukiSU。构建页可为各方案选择外部模块仓库。None 只应用 Linux 补丁，NyaSU 还处理兼容模块的 SDK 补丁。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复。6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
 
 需要批量构建当前支持的全部 OnePlus/Oplus 机型时，可在 GitHub Actions 手动触发 [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml)。矩阵会读取上游 manifest，按 CPU 分支和 KMI 线生成构建任务。
-如果要一次性触发 GKI 与 OnePlus 的全部管理器类型全矩阵编译，可使用 [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml)，并通过输入项控制是否包含某个变体、是否跑 GKI 或 OnePlus，以及常用构建自定义项。
+[跨平台全矩阵](.github/workflows/all-managers-full-feature-matrix.yml) 按 GKI 和 OnePlus 分别发现 None、原生 NyaSU 与 `root-providers/*/module.prop` 声明的实现。留空 `root_variants` 会构建所有兼容方案，填 `Official,BakaSU` 可仅构建指定方案。选中的外部模块从 main 读取清单和补丁范围，按依赖、目标、Root、内核及 CPU 筛选。GKI 在去重前匹配月份和子版本，OnePlus 在取得源码后由 SDK 复核子版本。
 
 ## 风险提示
 
@@ -106,36 +107,8 @@ OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`an
 - 刷写内核属于高风险操作，可能导致无法开机、数据损坏或需要恢复出厂 boot 镜像。
 - 不建议在不确定设备分区、内核版本、Android 版本和安全补丁级别时强行构建或刷写。
 - 一加 ColorOS/OxygenOS 13 / 14 / 15 / 16 等设备兼容性仍需自行验证，异常情况下可能需要清除数据。
-- 如果构建失败，优先检查 SukiSU / SUSFS / BakaSU 等上游分支是否刚更新且尚未互相适配。
-- 自定义外部模块会执行第三方仓库根目录的 `setup.sh`。启用前请审查脚本内容和来源可信度，避免执行未知或恶意代码。
+- 外部构建模块可提供 NyaSU SDK 源码包和按内核版本组织的 Linux 补丁。None 构建只读取 Linux 补丁。构建前请审查源码与补丁。
 - ABK 仅面向合法授权设备和合法研究/自用场景。禁止用于灰黑产、未授权访问、绕过风控、作弊、窃取数据、破坏服务或其他违法违规用途。
-
-## 自定义提交固定
-
-[`config/config`](config/config) 可用于固定 SUSFS 和 SukiSU 的 commit，适合在上游最新提交临时不可用时回退到稳定版本。
-
-```ini
-custom=true
-
-gki-android12-5.10=
-gki-android13-5.15=
-gki-android14-6.1=
-gki-android15-6.6=
-
-sukisu=
-```
-
-留空表示使用对应分支的最新提交。
-
-## KSU 分支 `Latest(最新)`（仅 GKI）
-
-适用于所有 GKI 的 `workflow_dispatch` 工作流（[`kernel-custom.yml`](.github/workflows/kernel-custom.yml)、[`kernel-a12-5-10.yml`](.github/workflows/kernel-a12-5-10.yml)、[`kernel-a13-5-15.yml`](.github/workflows/kernel-a13-5-15.yml)、[`kernel-a14-6-1.yml`](.github/workflows/kernel-a14-6-1.yml)、[`kernel-a15-6-6.yml`](.github/workflows/kernel-a15-6-6.yml)、[`kernel-a16-6-12.yml`](.github/workflows/kernel-a16-6-12.yml) 及 [`kernel-full-feature-matrix.yml`](.github/workflows/kernel-full-feature-matrix.yml)）。App 派发的是 [`kernel-custom.yml`](.github/workflows/kernel-custom.yml)；在 GitHub 网页上也可对固定版本工作流手动选择 **Latest(最新)**。
-
-在 GitHub Actions 与 App 的 GKI 构建界面中，**Latest(最新)** 位于 **Dev** 与 **Custom** 之间，由 [`resolve-ksu-ref.sh`](.github/scripts/resolve-ksu-ref.sh) 在运行时解析上游 KernelSU 来源：
-
-- **Official / SukiSU / BakaSU（GKI）：** 优先使用上游 `main` 的 **HEAD**，当该提交存在成功的 `release.yml`（标签发布）或独立的 `build-manager.yml` 时，内核与管理器共用该 `head_sha`；否则回退到 `main` 上最近一次成功的独立 `build-manager`。管理器经 [nightly.link](https://nightly.link/) 拉取（`manager.zip` 或 `Manager-release.zip`）；下载时同样会查找 `release.yml` 的 run。若 `main` 上两者皆无可用 CI，Latest 解析失败。
-
-若管理器下载失败，管理器 job 对应步骤会失败，但**内核构建仍会继续**。Latest 不会回退到 `releases/latest`（Stable/Dev 用的发布包路径）。
 
 ## Stock Config
 
@@ -143,92 +116,19 @@ sukisu=
 
 构建流程会自动检测并应用该文件；不存在时会跳过，不需要额外开关。
 
-## 自定义外部模块开发
+## 外部构建模块
 
-自定义外部模块用于在 ABK 内置补丁流程之外插入额外仓库逻辑。该功能默认关闭；在 App 或 GitHub Actions 中启用后，工作流会按配置 clone 外部仓库并执行仓库根目录的 `setup.sh`。
+在构建页的外部模块区域添加仓库。ABK 从 `main` 克隆每个仓库。None 构建应用模块里的 Linux 补丁。NyaSU 构建会克隆 `main` 并读取兼容的 SDK 模块包。还未迁移到 SDK 的仓库仍可贡献符合目录规则的 Linux 补丁。
 
-工作流输入格式：
-
-```text
-https://github.com/user/module-a;after_patch|https://github.com/user/module-b;before_build
-```
-
-- 用 `|` 分隔多个模块。
-- 每个模块用 `链接;阶段` 表示。
-- 支持阶段：
-  - `after_patch`：在内置补丁、ZRAM、BBG、DDK、Re-Kernel 等源码集成之后执行。
-  - `before_build`：在内核名称、构建时间等最终配置之后，正式编译前执行。
-- 工作流会将模块 clone 到 `$GITHUB_WORKSPACE/custom_external_module_XX-name`，与 `$KERNEL_ROOT`、`susfs4ksu`、`kernel_patches` 等目录同级。
-- 执行 `setup.sh` 时，当前工作目录是模块仓库根目录。
-- 脚本可使用 GitHub Actions 标准环境变量，以及 ABK 在前序步骤写入 `$GITHUB_ENV` 的变量。GitHub Actions 表达式（如 `${{ inputs.xxx }}`）不会在模块脚本中直接展开。
-
-两个阶段都可用的常用变量：
-
-| 变量 | 含义 |
-| --- | --- |
-| `GITHUB_WORKSPACE` | 当前 Actions 工作区，也是 ABK 仓库根目录。 |
-| `CONFIG` | 构建组合名，格式为 `android版本-内核版本-子版本`，例如 `android14-6.1-162`。 |
-| `KERNEL_ROOT` | 内核源码同步目录，例如 `$GITHUB_WORKSPACE/$CONFIG`。 |
-| `DEFCONFIG` | 当前 GKI defconfig 路径：`$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig`。 |
-| `ZZH_PATCHES` | ABK 仓库根目录，等同 `$GITHUB_WORKSPACE`。 |
-| `SUSFS4KSU` | SUSFS 仓库预期路径；只有启用 SUSFS 时目录一定存在。 |
-| `KERNEL_PATCHES` | `WildKernels/kernel_patches` 克隆目录。 |
-| `SUKISU_PATCHES` | `ShirkNeko/SukiSU_patch` 克隆目录。 |
-| `ANYKERNEL3` | AnyKernel3 克隆目录。 |
-| `ACTION_BUILD` | `Numbersf/Action-Build` 克隆目录。 |
-| `CUSTOM_EXTERNAL_MODULES_MANIFEST` | 已解析的自定义模块清单 TSV 文件。 |
-| `CUSTOM_EXTERNAL_MODULE_STAGE` | 当前执行阶段，值为 `after_patch` 或 `before_build`。 |
-| `REPO` | Android `repo` 工具路径。 |
-| `REMOTE_BRANCH` | `kernel/common` 目标分支查询结果。 |
-| `ACTUAL_SUBLEVEL` | 从内核 `Makefile` 提取到的实际子版本号。 |
-| `BRANCH` | KernelSU setup 使用的分支参数，例如 `-s main`。 |
-| `KSU_LATEST_COMMIT_DATE` | 当前 KernelSU 仓库最新提交时间；未知时为 `未知`。 |
-| `SUSFS_LATEST_COMMIT_DATE` | 当前 SUSFS 仓库最新提交时间；禁用时为 `禁用`。 |
-| `ABK_MANAGER_PACKAGE` | 内核信任的 ABK 管理器包名，默认来自 `app/signing/abk-manager-cert.env`。 |
-| `ABK_MANAGER_CERT_SIZE` | 内核信任的 ABK 管理器签名证书 DER 大小。 |
-| `ABK_MANAGER_CERT_SHA256` | 内核信任的 ABK 管理器签名证书 SHA-256。 |
-| `AVBTOOL` / `MKBOOTIMG` / `UNPACK_BOOTIMG` / `BOOT_SIGN_KEY_PATH` | 后续打包/签名工具路径。 |
-| `CCACHE_DIR` | ccache 目录。 |
-
-条件变量：
-
-- `KSU_VERSION`：仅 KernelSU Official 分支会设置。
-- `KBUILD_BUILD_TIMESTAMP`、`KBUILD_BUILD_VERSION`：只在 `before_build` 阶段可用，因为它们在“设置自定义构建时间”步骤后才写入环境。
-- GitHub Actions 标准变量如 `GITHUB_REPOSITORY`、`GITHUB_REF`、`GITHUB_SHA`、`GITHUB_RUN_ID`、`RUNNER_OS`、`RUNNER_TEMP`、`HOME`、`PATH` 也可使用。
-
-ABK Control 管理器识别说明：
-
-- 如果使用 `ABK_control_module` 让 ABK 直接作为 KernelSU / SukiSU / BakaSU 管理器，建议同时配置 `after_patch` 和 `before_build` 两个阶段。
-- 手机上安装的 ABK APK 必须与内核构建日志中打印的 `ABK_MANAGER_PACKAGE` 和 `ABK_MANAGER_CERT_SHA256` 一致。默认 debug / 本地临时签名 APK 不会匹配仓库内的正式签名证书。
-- 构建会在编译前校验 ABK Control 桥接标记和 `CONFIG_ABK_CONTROL=y`；失败时优先检查是否遗漏 `before_build` 阶段，或是否使用了与 APK 不一致的证书元数据。
-
-最小模块结构：
+一个仓库可以在根目录放一个模块，也可以在直接子目录中放多个模块。NyaSU SDK 模块包含 `module.prop`、`hooks.toml` 和 `src/*.c`。所有 SDK 模块会一起校验，并由 NyaSU SDK 生成一份汇总补丁。SDK 模块和仅含 Linux 补丁的模块会分别应用在干净工作树中，最后再合并各树。补丁目录按以下顺序累加应用：
 
 ```text
-your-module/
-└── setup.sh
+patches/common/
+patches/6.1/
+patches/6.1.118/
 ```
 
-最小 `setup.sh` 示例：
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-echo "Running custom module from: $PWD"
-echo "Kernel root: $KERNEL_ROOT"
-
-# 示例：向 defconfig 追加一个选项，实际模块应先确认目标内核支持该符号。
-grep -q '^CONFIG_EXAMPLE_FEATURE=y$' "$DEFCONFIG" || echo 'CONFIG_EXAMPLE_FEATURE=y' >> "$DEFCONFIG"
-```
-
-开发建议：
-
-- 保持脚本幂等：重复执行不应产生重复配置或破坏源码树。
-- 明确失败：关键文件不存在、补丁未应用或版本不匹配时应直接 `exit 1`。
-- 限定修改范围：优先只修改 `$KERNEL_ROOT`、`$DEFCONFIG` 或模块自己的临时目录。
-- 不要假设固定内核版本：需要时读取 `${CONFIG}` 或 `${KERNEL_ROOT}/common/Makefile` 判断。
-- 不要在脚本中提交密钥、token、隐私数据或不可审计的二进制逻辑。
+`common` 适用于所有内核版本，`6.1` 适用于整个 6.1 版本线，`6.1.118` 只适用于 6.1.118。最后一段子版本号可替换为目标内核的实际子版本。每个目录中的补丁按文件名排序应用。发生冲突时构建会停止，并报告模块和冲突路径。运行时模块仓库仍用于设备上的模块安装，与内核构建仓库分开。
 
 ## App
 
@@ -236,7 +136,7 @@ ABK App 使用 Material 3 Expressive 风格设计，面向手机端完成完整�
 
 - 启动后检查 Root 权限。
 - 使用 GitHub Device Flow 登录并请求用户确认授权。
-- 检查用户是否 fork 了本仓库，必要时创建 fork。
+- 选择构建仓库和分支，读取根目录的 [overlay.yaml](docs/build-overlay.md) 生成构建向导。
 - 检查 fork 是否落后上游，并提示同步。
 - 根据当前内核版本生成推荐构建参数。
 - 触发 GitHub Actions 工作流并同步进度。

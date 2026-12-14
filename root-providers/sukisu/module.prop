@@ -1,0 +1,12 @@
+id=abk_root_sukisu
+name=SukiSU
+version=4af427006d57
+versionCode=1
+priority=100
+rootRepository=https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git
+rootCommit=4af427006d570ab563d886fbe842a8ddeb1e890d
+abkSchema=1
+abkType=root
+abkVariant=SukiSU
+depends=abk_control
+abkControlAdapter=identity

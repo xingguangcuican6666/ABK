@@ -58,48 +58,11 @@ open class GitHubRepository(
         }
     }.getOrElse { Result.Error(it.message ?: "Unknown error") }
 
-    // ── Module Catalogs ───────────────────────────────────────────────────
+    // ── Runtime Module Catalog ────────────────────────────────────────────
 
-    suspend fun fetchExternalModuleMetadata(repositoryUrl: String): Result<ExternalModuleMetadata> =
+    suspend fun fetchBuildModuleCatalog(repositoryUrl: String): Result<BuildModuleCatalogFetchResult> =
         withContext(Dispatchers.IO) {
-            val candidates = externalModuleConfCandidates(repositoryUrl)
-            if (candidates.isEmpty()) {
-                return@withContext Result.Error(tr(R.string.gh_repo_link_unsupported))
-            }
-
-            var lastError = ""
-            for (confUrl in candidates) {
-                val request = Request.Builder()
-                    .url(confUrl)
-                    .header("Accept", "text/plain,*/*")
-                    .build()
-                val response = runCatching { publicHttpClient.newCall(request).execute() }
-                    .getOrElse {
-                        lastError = it.message ?: tr(R.string.gh_network_request_failed)
-                        null
-                    } ?: continue
-
-                response.use { resp ->
-                    if (!resp.isSuccessful) {
-                        lastError = "HTTP ${resp.code}"
-                        return@use
-                    }
-
-                    val body = resp.body?.string().orEmpty()
-                    return@withContext runCatching { parseExternalModuleConf(body) }
-                        .fold(
-                            onSuccess = { Result.Success(it) },
-                            onFailure = { Result.Error(tr(R.string.gh_module_conf_invalid, it.message ?: tr(R.string.gh_format_error))) }
-                        )
-                }
-            }
-
-            Result.Error(tr(R.string.gh_module_conf_unreadable, lastError))
-        }
-
-    suspend fun fetchBuildModuleCatalog(repositoryUrl: String): Result<ModuleCatalogFetchResult> =
-        withContext(Dispatchers.IO) {
-            val candidates = moduleCatalogIndexCandidates(repositoryUrl)
+            val candidates = buildModuleCatalogCandidates(repositoryUrl)
             if (candidates.isEmpty()) {
                 return@withContext Result.Error(tr(R.string.gh_repo_link_unsupported))
             }
@@ -123,14 +86,13 @@ open class GitHubRepository(
                     }
 
                     val body = resp.body?.string().orEmpty()
-                    val catalog = runCatching { parseModuleCatalogDocument(body, repositoryUrl) }
+                    val catalog = runCatching { parseBuildModuleCatalogDocument(body, repositoryUrl) }
                         .getOrElse {
                             lastError = tr(R.string.gh_json_parse_failed, it.message ?: tr(R.string.gh_format_error))
                             return@use
                         }
-
                     return@withContext Result.Success(
-                        ModuleCatalogFetchResult(
+                        BuildModuleCatalogFetchResult(
                             name = catalog.name,
                             indexUrl = indexUrl,
                             modules = catalog.modules,
@@ -139,7 +101,47 @@ open class GitHubRepository(
                     )
                 }
             }
+            Result.Error(tr(R.string.gh_build_catalog_json_unreadable, lastError))
+        }
 
+    suspend fun fetchBuildModuleSetChildren(repositoryUrl: String): Result<List<BuildModuleCatalogChild>> =
+        withContext(Dispatchers.IO) {
+            val candidates = externalModuleConfCandidates(repositoryUrl)
+            if (candidates.isEmpty()) {
+                return@withContext Result.Error(tr(R.string.gh_repo_link_unsupported))
+            }
+            var lastError = ""
+            for (confUrl in candidates) {
+                val request = Request.Builder()
+                    .url(confUrl)
+                    .header("Accept", "text/plain,*/*")
+                    .build()
+                val response = runCatching { publicHttpClient.newCall(request).execute() }
+                    .getOrElse {
+                        lastError = it.message ?: tr(R.string.gh_network_request_failed)
+                        null
+                    } ?: continue
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        return@use
+                    }
+                    val body = resp.body?.string().orEmpty()
+                    return@withContext runCatching { parseBuildModuleSetChildren(body) }
+                        .fold(
+                            onSuccess = { children ->
+                                if (children.isEmpty()) {
+                                    Result.Error(tr(R.string.build_external_modules_no_set_children))
+                                } else {
+                                    Result.Success(children)
+                                }
+                            },
+                            onFailure = {
+                                Result.Error(tr(R.string.gh_json_parse_failed, it.message ?: tr(R.string.gh_format_error)))
+                            }
+                        )
+                }
+            }
             Result.Error(tr(R.string.gh_catalog_json_unreadable, lastError))
         }
 
@@ -247,6 +249,104 @@ open class GitHubRepository(
         ref: String? = null
     ): Result<KernelRunnerConfig> =
         KernelRunnerSettingsStore(apiService).save(owner, repo, target, labels, enabled, ref)
+
+    suspend fun resolveBuildRepository(login: String, input: String): Result<GitHubRepo> {
+        val path = input.trim().trimEnd('/').removeSuffix(".git")
+            .replaceFirst(Regex("^(?:https?://)?github[.]com/", RegexOption.IGNORE_CASE), "")
+        val owner = if ('/' in path) path.substringBefore('/') else login
+        val repo = path.substringAfter('/')
+        if (!Regex("[a-zA-Z0-9-]{1,39}").matches(owner) ||
+            !Regex("[a-zA-Z0-9_.-]{1,100}").matches(repo) || repo in listOf(".", "..")) {
+            return Result.Error("GitHub · owner/repository")
+        }
+        return try {
+            val response = apiService.getRepo(owner, repo)
+            val data = response.body()
+            // GitHub follows repository renames and transfers. Use the canonical API identity.
+            when {
+                data == null -> Result.Error("$owner/$repo · HTTP ${response.code()}", response.code())
+                data.fullName.isNullOrBlank() || data.name.isNullOrBlank() ||
+                    !data.fullName.endsWith("/${data.name}", true) || data.ownerLogin.isBlank() ||
+                    data.id <= 0 || data.defaultBranch.isNullOrBlank() -> Result.Error("GitHub · $owner/$repo")
+                else -> Result.Success(data)
+            }
+        } catch (e: java.io.IOException) {
+            Result.Error(e.message ?: "GitHub")
+        }
+    }
+
+    suspend fun buildBranches(owner: String, input: String): Result<List<String>> {
+        val repo = when (val result = resolveBuildRepository(owner, input)) {
+            is Result.Success -> result.data
+            is Result.Error -> return result
+            Result.Loading -> return Result.Loading
+        }
+        return try {
+            val names = linkedSetOf(repo.defaultBranch)
+            var page = 1
+            do {
+                val response = apiService.listBranches(repo.ownerLogin, repo.name, page++)
+                val branches = response.body() ?: return Result.Error("${repo.fullName} · HTTP ${response.code()}")
+                val added = names.addAll(branches.map { it.name })
+            } while (branches.size == 100 && added)
+            Result.Success(names.toList())
+        } catch (e: java.io.IOException) {
+            Result.Error(e.message ?: "GitHub")
+        }
+    }
+
+    suspend fun buildOverlay(
+        repo: GitHubRepo,
+        branch: String = repo.defaultBranch
+    ): Result<BuildOverlay> = withContext(Dispatchers.IO) {
+        val owner = repo.ownerLogin
+        val path = "${repo.fullName}@$branch/overlay.yaml"
+        try {
+            if (branch != repo.defaultBranch) {
+                val response = apiService.getBranch(owner, repo.name, branch)
+                if (response.body()?.name != branch) {
+                    return@withContext Result.Error("${repo.fullName}@$branch · HTTP ${response.code()}", response.code())
+                }
+            }
+            val response = apiService.getFileRaw(owner, repo.name, "overlay.yaml", branch)
+            val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
+            body.use {
+                require(!it.source().request(65537L)) { "64 KiB" }
+                val entry = it.string()
+                val headers = entry.lineSequence().take(3).map { it.trim() }.toList()
+                val extension = when {
+                    "# abk-overlay-v4: overlay-v4.yaml" in headers -> 4
+                    "# abk-overlay-v3-deps: overlay-v3.yaml" in headers -> 3
+                    "# abk-overlay-v3-ui: overlay-v3.yaml" in headers -> 3
+                    "# abk-overlay-v3: overlay-v3.yaml" in headers -> 3
+                    "# abk-overlay-v2: overlay-v2.yaml" in headers -> 2
+                    else -> null
+                }
+                val overlayPath = "overlay-v$extension.yaml"
+                val yaml = if (extension != null) {
+                    val next = apiService.getFileRaw(owner, repo.name, overlayPath, branch)
+                    val file = next.body() ?: return@withContext Result.Error(
+                        "$path → $overlayPath · HTTP ${next.code()}", next.code())
+                    file.use { content ->
+                        require(!content.source().request(65537L)) { "$overlayPath > 64 KiB" }
+                        content.string()
+                    }
+                } else entry
+                try {
+                    val parsed = BuildOverlay.parse(yaml)
+                    require(extension == null || parsed.form?.schema == extension) { "$overlayPath requires version $extension" }
+                    Result.Success(parsed)
+                } catch (e: LinkageError) {
+                    // Initializer failures and subsequent NoClassDefFoundError bypass catch (Exception).
+                    Result.Error("$path · ${e.javaClass.simpleName}: ${(e.cause ?: e).message.orEmpty().take(240)}")
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.Error("$path · ${e.message?.take(240) ?: "Invalid YAML"}")
+        }
+    }
 
     open suspend fun getUserFork(sourceOwner: String, sourceRepo: String, username: String): Result<GitHubRepo?> {
         val api = apiService
@@ -417,7 +517,8 @@ open class GitHubRepository(
         owner: String,
         repo: String,
         perPage: Int = 10,
-        workflowId: Long? = null
+        workflowId: Long? = null,
+        branch: String? = null
     ): Result<List<WorkflowRun>> {
         val api = apiService
         return runCatching<Result<List<WorkflowRun>>> {
@@ -425,6 +526,7 @@ open class GitHubRepository(
                 owner,
                 repo,
                 workflowId = workflowId?.toString(),
+                branch = branch,
                 perPage = perPage
             )
             if (resp.isSuccessful) {
@@ -687,28 +789,6 @@ open class GitHubRepository(
         return "$prefix: $type$detail"
     }
 
-    internal fun moduleCatalogIndexCandidates(repositoryUrl: String): List<String> {
-        val clean = repositoryUrl.trim().trimEnd('/')
-        if (clean.isBlank()) return emptyList()
-        if (clean.endsWith(".json", ignoreCase = true)) return listOf(clean)
-        if (clean.startsWith("https://raw.githubusercontent.com/")) {
-            return listOf("$clean/$MODULE_CATALOG_INDEX_FILE")
-        }
-
-        parseGithubRepository(clean)?.let { github ->
-            val branches = if (github.branch.isNullOrBlank()) {
-                listOf("main", "master")
-            } else {
-                listOf(github.branch)
-            }
-            return branches.map { branch ->
-                "https://raw.githubusercontent.com/${github.owner}/${github.repo}/$branch/$MODULE_CATALOG_INDEX_FILE"
-            }
-        }
-
-        return emptyList()
-    }
-
     internal fun runtimeModuleCatalogCandidates(repositoryUrl: String): List<String> {
         val clean = repositoryUrl.trim().trimEnd('/')
         if (clean.isBlank()) return emptyList()
@@ -716,25 +796,33 @@ open class GitHubRepository(
         return emptyList()
     }
 
+    internal fun buildModuleCatalogCandidates(repositoryUrl: String): List<String> {
+        val clean = repositoryUrl.trim().trimEnd('/')
+        if (clean.isBlank()) return emptyList()
+        if (clean.endsWith(".json", ignoreCase = true)) return listOf(clean)
+        if (clean.startsWith("https://raw.githubusercontent.com/")) {
+            return listOf("$clean/$BUILD_MODULE_CATALOG_INDEX_FILE")
+        }
+        parseGithubRepository(clean)?.let { github ->
+            val branches = github.branch?.let(::listOf) ?: listOf("main", "master")
+            return branches.map { branch ->
+                "https://raw.githubusercontent.com/${github.owner}/${github.repo}/$branch/$BUILD_MODULE_CATALOG_INDEX_FILE"
+            }
+        }
+        return emptyList()
+    }
+
     internal fun externalModuleConfCandidates(repositoryUrl: String): List<String> {
         val clean = repositoryUrl.trim().trimEnd('/')
         if (clean.isBlank()) return emptyList()
         if (clean.endsWith("/module.conf", ignoreCase = true)) return listOf(clean)
-        if (clean.startsWith("https://raw.githubusercontent.com/")) {
-            return listOf("$clean/module.conf")
-        }
-
+        if (clean.startsWith("https://raw.githubusercontent.com/")) return listOf("$clean/module.conf")
         parseGithubRepository(clean)?.let { github ->
-            val branches = if (github.branch.isNullOrBlank()) {
-                listOf("main", "master")
-            } else {
-                listOf(github.branch)
-            }
+            val branches = github.branch?.let(::listOf) ?: listOf("main", "master")
             return branches.map { branch ->
                 "https://raw.githubusercontent.com/${github.owner}/${github.repo}/$branch/module.conf"
             }
         }
-
         return emptyList()
     }
 
@@ -802,20 +890,6 @@ open class GitHubRepository(
         return DetectedKernelVersion(major, patchlevel, sublevel)
     }
 
-    internal fun parseModuleCatalogDocument(body: String, repositoryUrl: String): ParsedModuleCatalogDocument {
-        val root = JsonParser.parseString(body)
-        val document = root.asJsonObjectOrNull() ?: error(tr(R.string.gh_root_must_be_object))
-        val rawModules = document.arrayOrEmpty("modules")
-        val modules = rawModules.mapNotNull { element ->
-            element.asJsonObjectOrNull()?.let(::sanitizeCatalogItem)
-        }.distinctBy { it.repoUrl.trim().lowercase() }
-        return ParsedModuleCatalogDocument(
-            name = document.stringOrEmpty("name").ifBlank { repositoryUrl.toCatalogFallbackName() },
-            modules = modules,
-            skippedCount = (rawModules.size() - modules.size).coerceAtLeast(0)
-        )
-    }
-
     internal fun parseRuntimeModuleCatalogDocument(
         body: String,
         repositoryUrl: String
@@ -833,6 +907,98 @@ open class GitHubRepository(
             modules = modules,
             skippedCount = (rawModules.size() - modules.size).coerceAtLeast(0)
         )
+    }
+
+    internal fun parseBuildModuleCatalogDocument(
+        body: String,
+        repositoryUrl: String
+    ): ParsedBuildModuleCatalogDocument {
+        val root = JsonParser.parseString(body)
+        val document = root.asJsonObjectOrNull() ?: error(tr(R.string.gh_root_must_be_object))
+        val rawModules = document.arrayOrEmpty("modules")
+        val modules = rawModules.mapNotNull { element ->
+            val raw = element.asJsonObjectOrNull() ?: return@mapNotNull null
+            val repoUrl = raw.stringOrEmpty("repoUrl").ifBlank { raw.stringOrEmpty("repo_url") }
+            if (repoUrl.isBlank()) return@mapNotNull null
+            BuildModuleCatalogItem(
+                name = raw.stringOrEmpty("name").ifBlank { repoUrl.toCatalogFallbackName() },
+                version = raw.stringOrEmpty("version"),
+                description = raw.stringOrEmpty("description"),
+                repoUrl = repoUrl,
+                author = raw.stringOrEmpty("author"),
+                homepage = raw.stringOrEmpty("homepage"),
+                kind = normalizeBuildModuleCatalogKind(
+                    raw.stringOrEmpty("kind").ifBlank { raw.stringOrEmpty("type") }
+                ),
+                moduleSetId = raw.stringOrEmpty("moduleSetId").ifBlank { raw.stringOrEmpty("module_set_id") },
+                children = raw.arrayOrEmpty("children").mapNotNull { childElement ->
+                    val child = childElement.asJsonObjectOrNull() ?: return@mapNotNull null
+                    val childUrl = child.stringOrEmpty("repoUrl").ifBlank { child.stringOrEmpty("repo_url") }
+                    if (childUrl.isBlank()) return@mapNotNull null
+                    BuildModuleCatalogChild(
+                        id = child.stringOrEmpty("id"),
+                        name = child.stringOrEmpty("name").ifBlank { childUrl.toCatalogFallbackName() },
+                        description = child.stringOrEmpty("description"),
+                        repoUrl = childUrl
+                    )
+                }
+            )
+        }.distinctBy { it.repoUrl.trim().lowercase() }
+        return ParsedBuildModuleCatalogDocument(
+            name = document.stringOrEmpty("name").ifBlank { repositoryUrl.toCatalogFallbackName() },
+            modules = modules,
+            skippedCount = (rawModules.size() - modules.size).coerceAtLeast(0)
+        )
+    }
+
+    internal fun parseBuildModuleSetChildren(body: String): List<BuildModuleCatalogChild> {
+        val values = parseModuleConfValues(body)
+        return values["ABK_MODULE_SET_ITEMS"].orEmpty()
+            .lineSequence()
+            .map(String::trim)
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val parts = line.split('|')
+                if (parts.size < 4) return@mapNotNull null
+                val id = parts[0].trim()
+                val name = parts[1].trim()
+                val description = parts[2].trim()
+                val repoUrl = parts[3].trim()
+                if (id.isBlank() || name.isBlank() || repoUrl.isBlank()) return@mapNotNull null
+                BuildModuleCatalogChild(id = id, name = name, description = description, repoUrl = repoUrl)
+            }
+            .distinctBy { it.id.lowercase() }
+            .toList()
+    }
+
+    private fun parseModuleConfValues(body: String): Map<String, String> {
+        val values = linkedMapOf<String, String>()
+        val lines = body.lines()
+        var index = 0
+        while (index < lines.size) {
+            val clean = lines[index].substringBefore('#').trim()
+            if (clean.isBlank() || '=' !in clean) {
+                index++
+                continue
+            }
+            val key = clean.substringBefore('=').trim()
+            var value = clean.substringAfter('=').trim()
+            if ((value == "'" || value == "\"") && index + 1 < lines.size) {
+                val quote = value
+                val collected = mutableListOf<String>()
+                index++
+                while (index < lines.size && lines[index].trim() != quote) {
+                    collected += lines[index]
+                    index++
+                }
+                value = collected.joinToString("\n")
+            } else if (value.length >= 2 && value.first() == value.last() && value.first() in setOf('\'', '"')) {
+                value = value.substring(1, value.length - 1)
+            }
+            if (key.isNotBlank()) values[key] = value
+            index++
+        }
+        return values
     }
 
     internal fun parseAppUpdateMetadata(body: String): AppUpdateMetadata {
@@ -872,47 +1038,6 @@ open class GitHubRepository(
         )
     }
 
-    private fun sanitizeCatalogItem(raw: JsonObject): ModuleCatalogItem? {
-        val repoUrl = raw.stringOrEmpty("repoUrl")
-        if (repoUrl.isBlank()) return null
-        val kind = ModuleCatalogItemKind.normalize(
-            raw.stringOrEmpty("kind").ifBlank { raw.stringOrEmpty("type") }
-        )
-        val moduleSetId = raw.stringOrEmpty("moduleSetId")
-            .ifBlank { raw.stringOrEmpty("module_set_id") }
-            .ifBlank { if (kind == ModuleCatalogItemKind.MODULE_SET) repoUrl.toCatalogFallbackName() else "" }
-        val supportedStages = raw.stringList("supportedStages")
-            .map { CustomExternalModuleStage.normalize(it) }
-            .distinct()
-            .ifEmpty { listOf(CustomExternalModuleStage.AFTER_PATCH) }
-        val defaultStage = CustomExternalModuleStage.normalize(raw.stringOrEmpty("defaultStage"))
-            .takeIf { it in supportedStages }
-            ?: supportedStages.first()
-        val recommendedStages = raw.stringList("recommendedStages")
-            .ifEmpty { raw.stringList("recommend") }
-            .ifEmpty { raw.csvString("recommendedStage") }
-            .ifEmpty { raw.csvString("recommend") }
-            .ifEmpty { listOf(defaultStage) }
-            .map { CustomExternalModuleStage.normalize(it) }
-            .distinct()
-            .filter { it in supportedStages }
-            .ifEmpty { listOf(defaultStage) }
-
-        return ModuleCatalogItem(
-            name = raw.stringOrEmpty("name").ifBlank { repoUrl.toCatalogFallbackName() },
-            version = raw.stringOrEmpty("version"),
-            description = raw.stringOrEmpty("description"),
-            kind = kind,
-            moduleSetId = moduleSetId,
-            repoUrl = repoUrl,
-            defaultStage = defaultStage,
-            supportedStages = supportedStages,
-            recommendedStages = recommendedStages,
-            author = raw.stringOrEmpty("author"),
-            homepage = raw.stringOrEmpty("homepage")
-        )
-    }
-
     private fun sanitizeRuntimeCatalogItem(raw: JsonObject): RuntimeModuleCatalogItem? {
         val versions = raw.arrayOrEmpty("versions")
         val latestVersion = versions.firstOrNull()?.asJsonObjectOrNull()
@@ -940,182 +1065,6 @@ open class GitHubRepository(
         )
     }
 
-    internal fun parseExternalModuleConf(body: String): ExternalModuleMetadata {
-        val values = parseShellLikeConf(body)
-        val kind = ModuleCatalogItemKind.normalize(values["ABK_MODULE_KIND"])
-        val name = (
-            if (kind == ModuleCatalogItemKind.MODULE_SET) {
-                values["ABK_MODULE_SET_NAME"]
-            } else {
-                values["ABK_MODULE_NAME"]
-            }
-        ).orEmpty().trim()
-        if (name.isBlank()) error(tr(R.string.gh_missing_module_name))
-        val moduleSetId = values["ABK_MODULE_SET_ID"].orEmpty().trim()
-        val supportedStages = values["ABK_MODULE_SUPPORTED_STAGES"]
-            ?.takeIf { it.isNotBlank() }
-            ?.split(',')
-            ?.map { CustomExternalModuleStage.normalize(it) }
-            ?.distinct()
-            .orEmpty()
-            .ifEmpty { CustomExternalModuleStage.options }
-        val defaultStage = CustomExternalModuleStage.normalize(
-            values["ABK_MODULE_DEFAULT_STAGE"]
-                ?: values["ABK_MODULE_RECOMMENDED_STAGE"]
-                ?: values["ABK_MODULE_STAGE"]
-                ?: ""
-        ).takeIf { it in supportedStages } ?: supportedStages.first()
-        val recommendedStages = (
-            values["ABK_MODULE_RECOMMENDED_STAGES"]
-                ?: values["ABK_MODULE_RECOMMEND_STAGES"]
-                ?: values["ABK_MODULE_RECOMMENDED_STAGE"]
-                ?: values["ABK_MODULE_RECOMMEND_STAGE"]
-                ?: values["ABK_MODULE_RECOMMEND"]
-                ?: values["ABK_MODULE_DEFAULT_STAGE"]
-                ?: values["ABK_MODULE_STAGE"]
-        )
-            ?.split(',')
-            ?.map { CustomExternalModuleStage.normalize(it) }
-            ?.distinct()
-            ?.filter { it in supportedStages }
-            .orEmpty()
-            .ifEmpty { listOf(defaultStage) }
-        val children = if (kind == ModuleCatalogItemKind.MODULE_SET) {
-            parseModuleSetChildren(values["ABK_MODULE_SET_ITEMS"].orEmpty())
-        } else {
-            emptyList()
-        }
-        if (kind == ModuleCatalogItemKind.MODULE_SET && children.isEmpty()) {
-            error(tr(R.string.gh_missing_module_name))
-        }
-        return ExternalModuleMetadata(
-            name = name,
-            version = (
-                if (kind == ModuleCatalogItemKind.MODULE_SET) {
-                    values["ABK_MODULE_SET_VERSION"]
-                } else {
-                    values["ABK_MODULE_VERSION"]
-                }
-            ).orEmpty().trim(),
-            description = (
-                if (kind == ModuleCatalogItemKind.MODULE_SET) {
-                    values["ABK_MODULE_SET_DESCRIPTION"]
-                } else {
-                    values["ABK_MODULE_DESCRIPTION"]
-                }
-            ).orEmpty().trim(),
-            kind = kind,
-            moduleSetId = moduleSetId,
-            supportedStages = supportedStages,
-            defaultStage = defaultStage,
-            recommendedStages = recommendedStages,
-            children = children,
-            magiskModuleName = values["ABK_MAGISK_MODULE_NAME"].orEmpty().trim(),
-            magiskModuleDownloadUrl = values["ABK_MAGISK_MODULE_DOWNLOAD_URL"].orEmpty().trim()
-        )
-    }
-
-    private fun parseModuleSetChildren(raw: String): List<ModuleSetChildMetadata> =
-        raw.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("#") }
-            .mapNotNull { line ->
-                val parts = line.split('|')
-                if (parts.size < 6) return@mapNotNull null
-                val id = parts.getOrNull(0).orEmpty().trim()
-                val name = parts.getOrNull(1).orEmpty().trim()
-                val description = parts.getOrNull(2).orEmpty().trim()
-                val repoUrl = parts.getOrNull(3).orEmpty().trim()
-                if (id.isBlank() || name.isBlank() || repoUrl.isBlank()) return@mapNotNull null
-                val supportedStages = parts.getOrNull(4)
-                    .orEmpty()
-                    .split(',')
-                    .map { CustomExternalModuleStage.normalize(it) }
-                    .filter { it in CustomExternalModuleStage.options }
-                    .distinct()
-                    .ifEmpty { listOf(CustomExternalModuleStage.AFTER_PATCH) }
-                val defaultStage = CustomExternalModuleStage.normalize(parts.getOrNull(5).orEmpty())
-                    .takeIf { it in supportedStages }
-                    ?: supportedStages.first()
-                val recommendedStages = parts.getOrNull(6)
-                    .orEmpty()
-                    .split(',')
-                    .mapNotNull { token ->
-                        token.trim().takeIf { it.isNotBlank() }?.let(CustomExternalModuleStage::normalize)
-                    }
-                    .filter { it in supportedStages }
-                    .distinct()
-                    .ifEmpty { listOf(defaultStage) }
-                val groupRole = parts.getOrNull(7).orEmpty().trim()
-                val controllable = parts.getOrNull(8).orEmpty().trim().lowercase() in setOf("1", "true", "yes", "on")
-                val hasWebUi = parts.getOrNull(9).orEmpty().trim().lowercase() in setOf("1", "true", "yes", "on")
-                val magiskModuleName = parts.getOrNull(10).orEmpty().trim()
-                val magiskModuleDownloadUrl = parts.getOrNull(11).orEmpty().trim()
-                ModuleSetChildMetadata(
-                    id = id,
-                    name = name,
-                    description = description,
-                    repoUrl = repoUrl,
-                    supportedStages = supportedStages,
-                    defaultStage = defaultStage,
-                    recommendedStages = recommendedStages,
-                    groupRole = groupRole,
-                    controllable = controllable,
-                    hasWebUi = hasWebUi,
-                    magiskModuleName = magiskModuleName,
-                    magiskModuleDownloadUrl = magiskModuleDownloadUrl
-                )
-            }
-            .distinctBy { it.id.lowercase() }
-            .toList()
-
-    private fun parseShellLikeConf(body: String): Map<String, String> {
-        val result = linkedMapOf<String, String>()
-        val lines = body.lines()
-        var index = 0
-        while (index < lines.size) {
-            val clean = lines[index].substringBefore('#').trim()
-            if (clean.isBlank() || '=' !in clean) {
-                index++
-                continue
-            }
-            val key = clean.substringBefore('=').trim()
-            var value = clean.substringAfter('=').trim()
-            if (key.isBlank()) {
-                index++
-                continue
-            }
-            if ((value == "'" || value == "\"") && index + 1 < lines.size) {
-                val quote = value
-                val collected = mutableListOf<String>()
-                index++
-                while (index < lines.size) {
-                    val rawLine = lines[index]
-                    if (rawLine.trim() == quote) break
-                    collected += rawLine
-                    index++
-                }
-                value = collected.joinToString("\n")
-            } else {
-                value = value.trimShellQuotes()
-            }
-            result[key] = value
-            index++
-        }
-        return result
-    }
-
-    private fun String.trimShellQuotes(): String {
-        val clean = trim()
-        return if (clean.length >= 2 &&
-            ((clean.first() == '"' && clean.last() == '"') || (clean.first() == '\'' && clean.last() == '\''))
-        ) {
-            clean.substring(1, clean.length - 1)
-        } else {
-            clean
-        }
-    }
-
     private fun JsonElement.asJsonObjectOrNull(): JsonObject? =
         takeIf { it.isJsonObject }?.asJsonObject
 
@@ -1128,22 +1077,6 @@ open class GitHubRepository(
             ?.asString
             ?.trim()
             .orEmpty()
-
-    private fun JsonObject.stringList(name: String): List<String> =
-        get(name)
-            ?.takeIf { !it.isJsonNull && it.isJsonArray }
-            ?.asJsonArray
-            ?.mapNotNull { element ->
-                element.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString?.trim()
-            }
-            ?.filter { it.isNotBlank() }
-            .orEmpty()
-
-    private fun JsonObject.csvString(name: String): List<String> =
-        stringOrEmpty(name)
-            .split(',')
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
 
     private fun JsonObject.intOrNull(name: String): Int? =
         get(name)
@@ -1173,7 +1106,7 @@ open class GitHubRepository(
 
     private companion object {
         const val DEFAULT_LOG_BUFFER_SIZE = 8 * 1024
-        const val MODULE_CATALOG_INDEX_FILE = "abk-modules.json"
+        const val BUILD_MODULE_CATALOG_INDEX_FILE = "abk-modules.json"
     }
 }
 
@@ -1191,14 +1124,14 @@ data class DetectedKernelVersion(
     fun toVersionString(): String = "$major.$patchlevel.$sublevel"
 }
 
-internal data class ParsedModuleCatalogDocument(
-    val name: String,
-    val modules: List<ModuleCatalogItem>,
-    val skippedCount: Int
-)
-
 internal data class ParsedRuntimeModuleCatalogDocument(
     val name: String,
     val modules: List<RuntimeModuleCatalogItem>,
+    val skippedCount: Int
+)
+
+internal data class ParsedBuildModuleCatalogDocument(
+    val name: String,
+    val modules: List<BuildModuleCatalogItem>,
     val skippedCount: Int
 )

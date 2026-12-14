@@ -40,13 +40,13 @@ on:
         description: "KernelSU 变体"
         required: true
         type: choice
-        options: [None, Official, SukiSU, BakaSU]
+        options: [None, NyaSU, Official, BakaSU, SukiSU]
         default: None
       kernelsu_branch:
-        description: "KernelSU 分支"
+        description: "兼容字段，Root 实现使用仓库内指定版本"
         required: true
         type: choice
-        options: ["Stable(标准)", "Dev(开发)", "Latest(最新)", "Custom(自定义)"]
+        options: ["Stable(标准)"]
         default: "Stable(标准)"
       custom_ref:
         description: "KernelSU 自定义 ref"
@@ -124,8 +124,8 @@ on:
         required: false
         type: string
         default: ""
-      custom_external_modules:
-        description: "自定义外部模块配置（失败将终止构建）"
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -261,7 +261,7 @@ jobs:
       os_patch_level: ${{ fromJSON(inputs.version_overrides).os_patch_level }}
       revision: ""
       ksu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
+      ksu_branch: "Stable(标准)"
       custom_ref: ${{ inputs.custom_ref }}
       version: ${{ inputs.version }}
       build_time: ${{ inputs.build_time }}
@@ -271,12 +271,12 @@ jobs:
       use_ddk: ${{ inputs.use_ddk }}
       use_ntsync: ${{ inputs.use_ntsync }}
       use_networking: ${{ inputs.use_networking }}
-      use_kpm: ${{ inputs.use_kpm }}
+      use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel }}
-      enable_susfs: ${{ !inputs.cancel_susfs && inputs.kernelsu_variant != 'None' && !(needs.preflight.outputs.android_version == 'android17' && needs.preflight.outputs.kernel_version == '6.18') }}
+      enable_susfs: false
       supp_op: false
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos }}
       kpm_password: ${{ inputs.kpm_password }}
-      custom_external_modules: ${{ inputs.custom_external_modules }}
+      nyasu_modules: ${{ inputs.nyasu_modules }}
       custom_kernel_options: ${{ inputs.custom_kernel_options }}

@@ -69,7 +69,7 @@ body:
         KPM 密码      : 默认
         Re-Kernel     : false
         虚拟化支持   : 678
-        自定义注入    : true
+        NyaSU 模块仓库: 已配置
         Stock Config  : 自动检测 config/stock_defconfig
         ========================================
   

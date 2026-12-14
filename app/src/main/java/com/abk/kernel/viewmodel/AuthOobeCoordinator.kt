@@ -16,7 +16,6 @@ class AuthOobeCoordinator(
     private val readState: () -> MainUiState,
     private val updateState: ((MainUiState) -> MainUiState) -> Unit,
     private val fetchUser: suspend (reportError: Boolean) -> GitHubUser?,
-    private val requestForkCheck: (closeOobeWhenReady: Boolean) -> Unit,
     private val onGitHubSessionRefreshed: () -> Unit,
     private val text: (Int, Array<out Any>) -> String,
 ) {
@@ -42,7 +41,7 @@ class AuthOobeCoordinator(
 
     private fun enterOobeFlow() {
         val state = readState()
-        val nextStep = if (state.isLoggedIn && state.user != null) AuthStep.FORK_CHECK else AuthStep.LOGIN
+        val nextStep = if (state.isLoggedIn && state.user != null) AuthStep.WORKSPACE else AuthStep.LOGIN
         updateState {
             it.copy(
                 showOobe = true,
@@ -53,11 +52,9 @@ class AuthOobeCoordinator(
         if (state.isLoggedIn && state.user == null) {
             scope.launch {
                 val user = fetchUser(true) ?: return@launch
-                updateState { it.copy(authStep = AuthStep.FORK_CHECK, user = user, isLoggedIn = true) }
-                requestForkCheck(true)
+                if (!readState().showOobe) return@launch
+                updateState { it.copy(authStep = AuthStep.WORKSPACE, user = user, isLoggedIn = true) }
             }
-        } else if (nextStep == AuthStep.FORK_CHECK) {
-            requestForkCheck(true)
         }
     }
 
@@ -150,15 +147,15 @@ class AuthOobeCoordinator(
 
     private suspend fun fetchUserAndContinueOobe() {
         val user = fetchUser(true) ?: return
+        if (!readState().showOobe) return
         updateState {
             it.copy(
                 user = user,
                 isLoggedIn = true,
                 showOobe = true,
-                authStep = AuthStep.FORK_CHECK,
+                authStep = AuthStep.WORKSPACE,
             )
         }
-        requestForkCheck(true)
     }
 
     private fun closeOobe() {

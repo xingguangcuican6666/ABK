@@ -20,6 +20,19 @@ class AbkExtensionHostTest {
     }
 
     @Test
+    fun `does not expose runtime module set children as managed extensions`() {
+        listOf("module_set_child", "module-set-child", "group_child").forEach { entryKind ->
+            val module = AbkRuntimeModule(
+                id = "dependency",
+                extensionId = "demo.extension",
+                entryKind = entryKind
+            )
+
+            assertFalse(abkShouldExposeManagedExtension(module, hasDiscoveredApp = true))
+        }
+    }
+
+    @Test
     fun `exposes entries backed by a discovered app or explicit companion metadata`() {
         val discoveredOnly = AbkRuntimeModule(
             id = "installed-app",

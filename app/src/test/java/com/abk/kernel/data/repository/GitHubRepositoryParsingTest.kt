@@ -1,12 +1,9 @@
 package com.abk.kernel.data.repository
 
-import com.abk.kernel.data.model.CustomExternalModuleStage
-import com.abk.kernel.data.model.ModuleCatalogItemKind
 import com.abk.kernel.data.model.shouldOfferAppUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,146 +25,88 @@ class GitHubRepositoryParsingTest {
     }
 
     @Test
-    fun buildsModuleCatalogAndModuleConfCandidates() {
+    fun parsesRuntimeModuleCatalogAndKeepsRuntimeRepositorySupport() {
+        assertEquals(
+            listOf("https://example.com/runtime-modules.json"),
+            repository.runtimeModuleCatalogCandidates("https://example.com/runtime-modules.json")
+        )
+        assertTrue(repository.runtimeModuleCatalogCandidates("https://github.com/example/modules").isEmpty())
+
+        val parsed = repository.parseRuntimeModuleCatalogDocument(
+            """
+                {
+                  "name": "Runtime modules",
+                  "modules": [
+                    {
+                      "id": "demo",
+                      "name": "Demo module",
+                      "author": "tester",
+                      "versions": [{
+                        "version": "1.2.3",
+                        "versionCode": 123,
+                        "zipUrl": "https://example.com/demo.zip",
+                        "changelog": "Fixes"
+                      }],
+                      "website": "https://example.com",
+                      "verified": true
+                    },
+                    { "name": "Missing download" }
+                  ]
+                }
+            """.trimIndent(),
+            "https://example.com/runtime-modules.json"
+        )
+
+        assertEquals("Runtime modules", parsed.name)
+        assertEquals(1, parsed.modules.size)
+        assertEquals(1, parsed.skippedCount)
+        assertEquals("demo", parsed.modules.single().id)
+        assertEquals("1.2.3", parsed.modules.single().version)
+        assertEquals("https://example.com/demo.zip", parsed.modules.single().zipUrl)
+        assertTrue(parsed.modules.single().verified)
+    }
+
+    @Test
+    fun parsesBuildModuleCatalogKindsAndReadOnlyModuleSetChildren() {
         assertEquals(
             listOf(
                 "https://raw.githubusercontent.com/owner/repo/main/abk-modules.json",
                 "https://raw.githubusercontent.com/owner/repo/master/abk-modules.json"
             ),
-            repository.moduleCatalogIndexCandidates("https://github.com/owner/repo")
+            repository.buildModuleCatalogCandidates("https://github.com/owner/repo")
         )
-        assertEquals(
-            listOf("https://raw.githubusercontent.com/owner/repo/dev/module.conf"),
-            repository.externalModuleConfCandidates("https://github.com/owner/repo/tree/dev")
-        )
-        assertEquals(
-            listOf("https://example.com/catalog.json"),
-            repository.moduleCatalogIndexCandidates("https://example.com/catalog.json")
-        )
-    }
-
-    @Test
-    fun parsesAndSanitizesModuleCatalogDocument() {
-        val document = """
-            {
-              "name": "Demo Catalog",
-              "modules": [
+        val parsed = repository.parseBuildModuleCatalogDocument(
+            """
                 {
-                  "name": "Demo Module",
-                  "version": "1.0",
-                  "description": "desc",
-                  "repoUrl": " https://github.com/demo/module.git ",
-                  "supportedStages": ["after-patch", "before_build"],
-                  "defaultStage": "before-build",
-                  "recommendedStage": "after_patch,before_build",
-                  "author": "tester",
-                  "homepage": "https://example.com"
-                },
-                { "name": "Missing Repo" },
-                { "name": "Duplicate", "repoUrl": "https://github.com/demo/module.git" }
-              ]
-            }
-        """.trimIndent()
-
-        val parsed = repository.parseModuleCatalogDocument(document, "https://github.com/demo/catalog")
-
-        assertEquals("Demo Catalog", parsed.name)
-        assertEquals(1, parsed.modules.size)
-        assertEquals(2, parsed.skippedCount)
-        val module = parsed.modules.first()
-        assertEquals("Demo Module", module.name)
-        assertEquals("https://github.com/demo/module.git", module.repoUrl)
-        assertEquals(
-            listOf(CustomExternalModuleStage.AFTER_PATCH, CustomExternalModuleStage.BEFORE_BUILD),
-            module.supportedStages
-        )
-        assertEquals(CustomExternalModuleStage.BEFORE_BUILD, module.defaultStage)
-        assertEquals(
-            listOf(CustomExternalModuleStage.AFTER_PATCH, CustomExternalModuleStage.BEFORE_BUILD),
-            module.recommendedStages
-        )
-    }
-
-    @Test
-    fun parsesModuleSetCatalogAndModuleConfChildren() {
-        val document = """
-            {
-              "name": "Demo Catalog",
-              "modules": [
-                {
-                  "name": "Security Suite",
-                  "kind": "module_set",
-                  "moduleSetId": "security_suite",
-                  "repoUrl": "https://github.com/demo/security-suite",
-                  "supportedStages": ["after_patch", "before_build"],
-                  "defaultStage": "after_patch",
-                  "recommendedStages": ["after_patch"]
+                  "name": "Build modules",
+                  "modules": [
+                    {"name": "Patch module", "repoUrl": "https://github.com/example/patch"},
+                    {
+                      "name": "Module set",
+                      "type": "module_set",
+                      "repoUrl": "https://github.com/example/set",
+                      "children": [{"id": "child", "name": "Child", "repoUrl": "https://github.com/example/child"}]
+                    }
+                  ]
                 }
-              ]
-            }
-        """.trimIndent()
+            """.trimIndent(),
+            "https://github.com/owner/repo"
+        )
+        assertEquals(2, parsed.modules.size)
+        assertEquals("module_set", parsed.modules.last().kind)
+        assertEquals("https://github.com/example/child", parsed.modules.last().children.single().repoUrl)
 
-        val parsed = repository.parseModuleCatalogDocument(document, "https://github.com/demo/catalog")
-        val module = parsed.modules.single()
-        assertEquals(ModuleCatalogItemKind.MODULE_SET, module.kind)
-        assertEquals("security_suite", module.moduleSetId)
-
-        val metadata = repository.parseExternalModuleConf(
+        val children = repository.parseBuildModuleSetChildren(
             """
-                ABK_MODULE_KIND="module_set"
-                ABK_MODULE_SET_ID="security_suite"
-                ABK_MODULE_SET_NAME="Security Suite"
-                ABK_MODULE_SET_VERSION="0.1.0"
-                ABK_MODULE_SET_DESCRIPTION="Grouped security patches"
-                ABK_MODULE_SUPPORTED_STAGES="after_patch,before_build"
-                ABK_MODULE_DEFAULT_STAGE="after_patch"
-                ABK_MODULE_RECOMMENDED_STAGES="after_patch"
-                ABK_MODULE_SET_ITEMS='
-                feat_guard|SELinux Guard|Harden checks|https://github.com/demo/security-suite|after_patch,before_build|after_patch|after_patch|feat|true|false|Play Integrity Fix|https://example.com/pif.zip
-                fix_cleanup|Policy Cleanup|Remove redundant grants|https://github.com/demo/security-suite|before_build|before_build|before_build|fix|false|false||
-                '
+                ABK_MODULE_SET_KIND="module_set"
+                ABK_MODULE_SET_ITEMS="
+                linux|Linux patches|Patch-only child|https://github.com/example/linux|ignored|ignored
+                sdk|NyaSU hooks|SDK child|https://github.com/example/sdk|ignored|ignored
+                "
             """.trimIndent()
         )
-
-        assertEquals(ModuleCatalogItemKind.MODULE_SET, metadata.kind)
-        assertEquals("security_suite", metadata.moduleSetId)
-        assertEquals(2, metadata.children.size)
-        assertEquals("feat_guard", metadata.children.first().id)
-        assertEquals(CustomExternalModuleStage.AFTER_PATCH, metadata.children.first().defaultStage)
-        assertEquals("Play Integrity Fix", metadata.children.first().magiskModuleName)
-        assertEquals("https://example.com/pif.zip", metadata.children.first().magiskModuleDownloadUrl)
-    }
-
-    @Test
-    fun parsesExternalModuleConfAndRejectsMissingName() {
-        val metadata = repository.parseExternalModuleConf(
-            """
-                ABK_MODULE_NAME="Demo Module"
-                ABK_MODULE_VERSION='1.2.3'
-                ABK_MODULE_DESCRIPTION=Test module
-                ABK_MODULE_SUPPORTED_STAGES=after-patch,before_build
-                ABK_MODULE_DEFAULT_STAGE=before-build
-                ABK_MODULE_RECOMMENDED_STAGES=before-build
-                ABK_MAGISK_MODULE_NAME="Play Integrity Fix"
-                ABK_MAGISK_MODULE_DOWNLOAD_URL="https://example.com/pif.zip"
-            """.trimIndent()
-        )
-
-        assertEquals("Demo Module", metadata.name)
-        assertEquals("1.2.3", metadata.version)
-        assertEquals("Test module", metadata.description)
-        assertEquals(
-            listOf(CustomExternalModuleStage.AFTER_PATCH, CustomExternalModuleStage.BEFORE_BUILD),
-            metadata.supportedStages
-        )
-        assertEquals(CustomExternalModuleStage.BEFORE_BUILD, metadata.defaultStage)
-        assertEquals(listOf(CustomExternalModuleStage.BEFORE_BUILD), metadata.recommendedStages)
-        assertEquals("Play Integrity Fix", metadata.magiskModuleName)
-        assertEquals("https://example.com/pif.zip", metadata.magiskModuleDownloadUrl)
-
-        assertThrows(IllegalStateException::class.java) {
-            repository.parseExternalModuleConf("ABK_MODULE_VERSION=1")
-        }
+        assertEquals(listOf("linux", "sdk"), children.map { it.id })
+        assertEquals("https://github.com/example/linux", children.first().repoUrl)
     }
 
     @Test

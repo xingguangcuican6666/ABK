@@ -1,0 +1,11 @@
+id=abk_oplus_bbr
+name=Oplus BBR
+version=1.0
+description=BBR 和 FQ
+versionCode=100
+priority=50
+abkTargets=oneplus
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_OPLUS_BBR
+abkInput=use_bbr

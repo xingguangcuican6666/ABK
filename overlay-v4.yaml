@@ -1,0 +1,233 @@
+# ABK Overlay SDK v4 · docs/build-overlay-v4.md
+version: 4
+workspace:
+  roots: [NyaSU, Official, BakaSU, SukiSU, None]
+  prebuilt: true
+  tag_prefix: full-feature-
+workflows:
+  gki: kernel-custom.yml
+  custom_source: kernel-source.yml
+  oneplus: oneplus-custom.yml
+
+# BEGIN module index
+module_index:
+  - {"id": "abk_bbg", "name": "BBG", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6", "6.12"], "input": "use_bbg", "values": ["true"], "targets": ["gki", "custom_source", "oneplus"]}
+  - {"id": "abk_networking", "name": "IPSet + BBR", "kind": "feature", "version": "1.0", "input": "use_networking", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_ntsync", "name": "NTsync", "kind": "feature", "version": "1.0", "input": "use_ntsync", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_oneplus_8e", "name": "OnePlus 8E", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6", "6.12"], "input": "supp_op", "values": ["true"], "targets": ["gki"]}
+  - {"id": "abk_oplus_bbr", "name": "Oplus BBR", "kind": "feature", "version": "1.0", "input": "use_bbr", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_lz4kd", "name": "Oplus LZ4KD", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6"], "input": "use_lz4kd", "values": ["true"], "targets": ["oneplus"], "depends": ["abk_oplus_zram"]}
+  - {"id": "abk_oplus_proxy", "name": "Oplus Proxy", "kind": "feature", "version": "1.0", "input": "use_proxy_optimization", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_unicode", "name": "Unicode", "kind": "feature", "version": "1.0", "input": "use_unicode_bypass", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_zram", "name": "Oplus ZRAM", "kind": "feature", "version": "1.0", "input": "always", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_rekernel", "name": "Re-Kernel", "kind": "feature", "version": "1.0", "input": "use_rekernel", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_virtualization", "name": "Droidspaces", "kind": "feature", "version": "7.5.0", "input": "virtualization_support", "values": ["678", "345", "123", "on"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_zram", "name": "ZRAM", "kind": "feature", "version": "1.0", "input": "use_zram", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_control", "name": "ABK Control", "kind": "feature", "version": "1.0", "roots": ["Official", "BakaSU", "SukiSU"]}
+  - {"id": "abk_root_bakasu", "name": "BakaSU", "kind": "root", "version": "ee6f4c6d95ac", "input": "root.variant", "values": ["BakaSU"], "depends": ["abk_control"]}
+  - {"id": "abk_root_kernelsu", "name": "KernelSU", "kind": "root", "version": "64b69190d1af", "input": "root.variant", "values": ["Official"], "depends": ["abk_control"]}
+  - {"id": "abk_root_sukisu", "name": "SukiSU", "kind": "root", "version": "4af427006d57", "input": "root.variant", "values": ["SukiSU"], "depends": ["abk_control"]}
+  - {"id": "abk_packager_anykernel3", "name": "anykernel3", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
+  - {"id": "abk_packager_bundle", "name": "bundle", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["gki", "custom_source"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_kernel_custom_source", "name": "@kernel.custom_source", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["custom_source"], "targets": ["custom_source"]}
+  - {"id": "abk_kernel_gki", "name": "@kernel.gki", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["gki"], "targets": ["gki"]}
+  - {"id": "abk_root_nyasu", "name": "@root.nyasu", "kind": "root", "version": "1.0", "input": "root.variant", "values": ["NyaSU"], "targets": ["gki", "custom_source", "oneplus"]}
+  - {"id": "abk_kernel_oneplus", "name": "@kernel.oneplus", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
+# END module index
+
+templates:
+  extensions:
+    type: navigation
+    title: "@modules.title"
+    route: modules
+    icon: extension
+
+pages:
+  modules:
+    title: "@modules.title"
+    components:
+      - type: module_graph
+        title: "@modules.graph"
+        layout: tree
+        direction: vertical
+        interactive: true
+      - type: module_picker
+      - type: module_inactive
+  options:
+    title: "@options.title"
+    components:
+      - type: kernel_options
+
+steps:
+  - id: target
+    title: "@step.target"
+    icon: build
+    components:
+      - type: radio_card
+        style: icon_cards
+        id: platform
+        bind: build.target
+        title: ""
+        options:
+          - {value: gki, label: GKI, icon: memory, description: "@ui.wizard_gki"}
+          - {value: custom_source, label: "@target.source", icon: code, description: "@ui.wizard_source"}
+          - {value: oneplus, label: OnePlus, icon: phone_android, description: "@ui.wizard_oneplus"}
+      - type: plan_tools
+  - id: version
+    title: "@step.version"
+    icon: memory
+    validate: source
+    components:
+      - {type: gki_versions, visible_if: "build.target == gki"}
+      - {type: source_editor, visible_if: "build.target == custom_source"}
+      - {type: device_picker, visible_if: "build.target == oneplus"}
+  - id: root
+    title: "@step.root"
+    icon: shield
+    components:
+      - type: radio_card
+        style: choice_panel
+        id: provider
+        bind: root.variant
+        title: ""
+        options:
+          - {value: None, label: "@root.none", description: "@root.none_desc"}
+          - {value: NyaSU, label: "@root.nyasu", description: "@root.nyasu_desc"}
+          - {value: Official, label: "@root.official", description: "@root.provider_desc"}
+          - {value: BakaSU, label: "@root.bakasu", description: "@root.provider_desc"}
+          - {value: SukiSU, label: "@root.sukisu", description: "@root.provider_desc"}
+  - id: features
+    title: "@step.features"
+    icon: tune
+    components:
+      - type: card
+        title: ""
+        children:
+          - {type: switch, id: use_zram, title: "@input.use_zram", bind: use_zram, visible_if: "build.target != oneplus"}
+          - {type: switch, id: zram_full_algo, title: "@ui.build_zram_full_algo", bind: zram_full_algo, visible_if: "use_zram == true"}
+          - {type: multi_select, style: chips, id: zram_extra_algos, title: "@ui.build_zram_custom_algo", bind: zram_extra_algos, visible_if: "zram_full_algo == false"}
+          - {type: switch, id: use_bbg, title: "@input.use_bbg", bind: use_bbg}
+          - {type: switch, id: use_ntsync, title: "@input.use_ntsync", bind: use_ntsync, visible_if: "build.target != oneplus"}
+          - {type: switch, id: use_networking, title: "@input.use_networking", bind: use_networking, visible_if: "build.target != oneplus"}
+          - {type: switch, id: use_rekernel, title: "@input.use_rekernel", bind: use_rekernel, visible_if: "build.target != oneplus"}
+          - {type: select, id: virtualization_support, title: "@input.virtualization_support", bind: virtualization_support, visible_if: "build.target != oneplus"}
+          - {type: switch, id: supp_op, title: "@input.supp_op", bind: supp_op, visible_if: "build.target == gki"}
+          - {type: switch, id: use_lz4kd, title: "@input.use_lz4kd", bind: use_lz4kd, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_bbr, title: "@input.use_bbr", bind: use_bbr, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_proxy_optimization, title: "@input.use_proxy_optimization", bind: use_proxy_optimization, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_unicode_bypass, title: "@input.use_unicode_bypass", bind: use_unicode_bypass, visible_if: "build.target == oneplus"}
+      - template: extensions
+        visible_if: build.target == oneplus
+  - id: extras
+    title: "@step.extras"
+    icon: extension
+    visible_if: build.target != oneplus
+    components:
+      - {type: navigation, title: "@options.title", route: options}
+      - template: extensions
+      - type: expandable
+        title: "@ui.wizard_stamp"
+        description: "@ui.wizard_defaults"
+        expanded: false
+        children:
+          - {type: text_input, style: preview, id: version, title: "@ui.build_custom_version_optional", bind: version}
+          - {type: text_input, style: preview, id: build_time, title: "@ui.build_custom_time_optional", bind: build_time}
+          - type: button
+            title: "@stamp.reset"
+            on_click:
+              - reset: [version, build_time]
+
+# Keep each target's existing input contract. Explicit bindings override defaults.
+dispatch:
+  ref: $repository.branch
+  inherit: true
+  inputs:
+    nyasu_modules: $inputs.nyasu_modules
+
+i18n:
+  kernel.gki: {zh: GKI, en: GKI, ru: GKI}
+  kernel.oneplus: {zh: OnePlus, en: OnePlus, ru: OnePlus}
+  kernel.custom_source: {zh: 自定义源码, en: Custom source, ru: Свои исходники}
+  modules.graph: {zh: 依赖关系图, en: Module graph, ru: Граф зависимостей}
+  modules.title: {zh: 构建模块, en: Build modules, ru: Модули сборки}
+  options.title: {zh: 自定义内核选项, en: Custom kernel options, ru: Параметры ядра}
+  stamp.reset: {zh: 恢复默认版本与时间, en: Reset version and time, ru: Сбросить версию и время}
+  modules.incompatible: {zh: 依赖与当前方案不兼容, en: Incompatible dependency, ru: Несовместимая зависимость}
+  modules.automatic: {zh: 自动依赖, en: Automatic dependencies, ru: Автоматические зависимости}
+  target.source: {zh: 类 LOS 源码, en: LOS-like source, ru: Исходники LOS}
+  input.android_version: {"zh": "Android 版本", "en": "Android version", "ru": "Версия Android"}
+  input.kernel_version: {"zh": "内核版本", "en": "Kernel version", "ru": "Версия ядра"}
+  input.sub_level: {"zh": "内核补丁版本", "en": "Kernel patch version", "ru": "Версия патча ядра"}
+  input.os_patch_level: {"zh": "安全补丁级别", "en": "Security patch level", "ru": "Уровень исправлений"}
+  input.revision: {"zh": "修订版", "en": "Revision", "ru": "Ревизия"}
+  input.kernelsu_variant: {"zh": "Root 方案", "en": "Root solution", "ru": "Решение для Root"}
+  input.ksu_variant: {"zh": "Root 方案", "en": "Root solution", "ru": "Решение для Root"}
+  input.kernelsu_branch: {"zh": "Root 分支", "en": "Root branch", "ru": "Ветка Root"}
+  input.version: {"zh": "版本标识", "en": "Version label", "ru": "Метка версии"}
+  input.build_time: {"zh": "构建时间", "en": "Build time", "ru": "Время сборки"}
+  input.use_zram: {"zh": "ZRAM 增强", "en": "Enhanced ZRAM", "ru": "Улучшенный ZRAM"}
+  input.use_bbg: {"zh": "BBG 防格", "en": "BBG protection", "ru": "Защита BBG"}
+  input.use_ddk: {"zh": "DDK", "en": "DDK", "ru": "DDK"}
+  input.use_ntsync: {"zh": "NTSync", "en": "NTSync", "ru": "NTSync"}
+  input.use_networking: {"zh": "网络增强", "en": "Network enhancements", "ru": "Улучшения сети"}
+  input.use_kpm: {"zh": "KPM", "en": "KPM", "ru": "KPM"}
+  input.use_rekernel: {"zh": "Re-Kernel", "en": "Re-Kernel", "ru": "Re-Kernel"}
+  input.cancel_susfs: {"zh": "SUSFS", "en": "SUSFS", "ru": "SUSFS"}
+  input.supp_op: {"zh": "一加 8E 支持", "en": "OnePlus 8E support", "ru": "Поддержка OnePlus 8E"}
+  input.zram_full_algo: {"zh": "全部 ZRAM 算法", "en": "All ZRAM algorithms", "ru": "Все алгоритмы ZRAM"}
+  input.zram_extra_algos: {"zh": "额外 ZRAM 算法", "en": "Extra ZRAM algorithms", "ru": "Дополнительные алгоритмы ZRAM"}
+  input.kpm_password: {"zh": "KPM 密码", "en": "KPM password", "ru": "Пароль KPM"}
+  input.virtualization_support: {"zh": "虚拟化支持", "en": "Virtualization", "ru": "Виртуализация"}
+  input.custom_kernel_options: {"zh": "内核选项", "en": "Kernel options", "ru": "Параметры ядра"}
+  input.custom_ref: {"zh": "自定义引用", "en": "Custom reference", "ru": "Пользовательская ссылка"}
+  input.nyasu_modules: {"zh": "构建模块仓库", "en": "Module repositories", "ru": "Репозитории модулей"}
+  input.source_repo: {"zh": "源码仓库", "en": "Source repository", "ru": "Репозиторий исходников"}
+  input.source_ref: {"zh": "源码分支或版本", "en": "Source revision", "ru": "Ревизия исходников"}
+  input.source_private: {"zh": "私有源码", "en": "Private source", "ru": "Закрытые исходники"}
+  input.defconfigs: {"zh": "内核配置文件", "en": "Kernel configurations", "ru": "Конфигурации ядра"}
+  input.device_label: {"zh": "设备名称", "en": "Device name", "ru": "Имя устройства"}
+  input.version_overrides: {"zh": "版本覆盖", "en": "Version overrides", "ru": "Замены версий"}
+  input.cpu: {"zh": "处理器", "en": "Processor", "ru": "Процессор"}
+  input.device_manifest: {"zh": "设备清单", "en": "Device manifest", "ru": "Манифест устройства"}
+  input.enable_susfs: {"zh": "SUSFS", "en": "SUSFS", "ru": "SUSFS"}
+  input.use_lz4kd: {"zh": "LZ4KD", "en": "LZ4KD", "ru": "LZ4KD"}
+  input.use_bbr: {"zh": "BBR", "en": "BBR", "ru": "BBR"}
+  input.use_proxy_optimization: {"zh": "代理优化", "en": "Proxy optimization", "ru": "Оптимизация прокси"}
+  input.use_unicode_bypass: {"zh": "Unicode 兼容", "en": "Unicode compatibility", "ru": "Совместимость с Unicode"}
+  value.cancel_susfs.true: {"zh": "禁用", "en": "Disabled", "ru": "Отключено"}
+  value.cancel_susfs.false: {"zh": "启用", "en": "Enabled", "ru": "Включено"}
+  value.virtualization_support.off: {"zh": "禁用", "en": "Disabled", "ru": "Отключено"}
+  value.virtualization_support.on: {"zh": "启用", "en": "Enabled", "ru": "Включено"}
+  value.kernelsu_variant.None: {"zh": "无 Root", "en": "No root", "ru": "Без Root"}
+  value.ksu_variant.None: {"zh": "无 Root", "en": "No root", "ru": "Без Root"}
+  value.virtualization_support.678: {"zh": "槽位 6/7/8", "en": "Slots 6/7/8", "ru": "Слоты 6/7/8"}
+  value.virtualization_support.123: {"zh": "槽位 1/2/3", "en": "Slots 1/2/3", "ru": "Слоты 1/2/3"}
+  value.virtualization_support.345: {"zh": "槽位 3/4/5", "en": "Slots 3/4/5", "ru": "Слоты 3/4/5"}
+  step.target: {"zh": "选择构建目标", "en": "Choose a target", "ru": "Цель сборки"}
+  step.version: {"zh": "配置内核版本", "en": "Configure the kernel", "ru": "Версия ядра"}
+  step.root: {"zh": "选择 Root 方案", "en": "Choose a root method", "ru": "Способ root-доступа"}
+  step.features: {"zh": "选择内核功能", "en": "Choose features", "ru": "Функции ядра"}
+  step.extras: {"zh": "检查与定制", "en": "Review and customize", "ru": "Проверка и настройка"}
+  root.none: {"zh": "None（无 Root 方案）", "en": "None (no root scheme)", "ru": "None (без root)"}
+  root.official: {en: KernelSU}
+  root.bakasu: {en: BakaSU}
+  root.sukisu: {en: SukiSU}
+  value.kernelsu_variant.Official: {en: KernelSU}
+  value.ksu_variant.Official: {en: KernelSU}
+  root.provider_desc: {"zh": "使用上游 Root 实现，同时识别原版管理器和 ABK 正式版。", "en": "Use the upstream root implementation with its original manager and ABK Release.", "ru": "Использовать исходную реализацию Root со штатным менеджером и релизной версией ABK."}
+  root.nyasu: {"zh": "NyaSU", "en": "NyaSU", "ru": "NyaSU"}
+  root.nyasu_desc: {"zh": "使用 NyaSU SDK 注入 Root 支持。构建模块仓库可在检查和定制步骤中选择或填写。", "en": "Inject root support with the NyaSU SDK. Add build module repositories one per line in the review and customization step.", "ru": "Внедряет поддержку root с помощью SDK NyaSU. Добавьте репозитории модулей для сборки по одному в строке на шаге проверки и настройки."}
+  root.none_desc: {"zh": "不注入 Root 授权方案；仍可应用构建模块仓库中的 Linux 补丁，不处理 NyaSU 补丁。", "en": "Do not inject a root authorization scheme. Selected build module repositories can still contribute matching Linux patches.", "ru": "Не внедрять схему авторизации root. Выбранные репозитории модулей для сборки могут добавлять подходящие патчи Linux."}
+  root.oneplus_none: {"zh": "构建无 Root 的 OnePlus 内核；仍可应用构建模块仓库中的 Linux 补丁，不处理 NyaSU 补丁。", "en": "Build a OnePlus kernel without a root scheme. Selected build module repositories can still contribute matching Linux patches.", "ru": "Сборка ядра OnePlus без root-схемы. Выбранные репозитории модулей для сборки могут добавлять подходящие патчи Linux."}
+  input.version_overrides.os_patch_level: {zh: 安全补丁级别, en: Security patch level, ru: Уровень исправлений}
+  input.version_overrides.kernel_version_override: {zh: 内核版本, en: Kernel version, ru: Версия ядра}
+  error.required: {zh: 必填, en: Required, ru: Обязательное поле}
+  ui.wizard_gki: {"zh": "适用于通用内核设备", "en": "For generic kernel devices", "ru": "Для устройств с общим ядром"}
+  ui.wizard_source: {"zh": "从指定仓库和分支编译", "en": "Build from a repository and branch", "ru": "Сборка из репозитория и ветки"}
+  ui.wizard_oneplus: {"zh": "按一加或 Oplus 机型编译", "en": "Build for a OnePlus or Oplus model", "ru": "Сборка для модели OnePlus или Oplus"}
+  ui.build_zram_full_algo: {"zh": "启用完整算法支持 (LZO/LZ4/ZSTD 等)", "en": "Enable full algorithm support (LZO/LZ4/ZSTD, etc.)", "ru": "Полный набор алгоритмов (LZO/LZ4/ZSTD…)"}
+  ui.build_zram_custom_algo: {"zh": "自定义 ZRAM 算法", "en": "Custom ZRAM algorithms", "ru": "Свои алгоритмы ZRAM"}
+  ui.wizard_stamp: {"zh": "版本与时间", "en": "Version and time", "ru": "Версия и время"}
+  ui.wizard_defaults: {"zh": "跟随默认设置", "en": "Use defaults", "ru": "По умолчанию"}
+  ui.build_custom_version_optional: {"zh": "自定义版本名 (可选)", "en": "Custom version name (optional)", "ru": "Своё название версии (необязательно)"}
+  ui.build_custom_time_optional: {"zh": "自定义构建时间 (可选)", "en": "Custom build time (optional)", "ru": "Своё время сборки (необязательно)"}

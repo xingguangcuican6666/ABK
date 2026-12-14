@@ -71,22 +71,15 @@ bool_is_true() {
 normalize_variant() {
     case "${1,,}" in
         none) printf 'None\n' ;;
-        official) printf 'Official\n' ;;
-        sukisu) printf 'SukiSU\n' ;;
-        bakasu) printf 'BakaSU\n' ;;
-        *) log_error "unsupported KSU_VARIANT: $1" ;;
+        nyasu) printf 'NyaSU\n' ;;
+        *) log_error "unsupported root solution: $1 (use None or NyaSU)" ;;
     esac
 }
 
 normalize_track() {
     case "${1,,}" in
         stable|"stable(标准)") printf 'Stable(标准)\n' ;;
-        dev|"dev(开发)") printf 'Dev(开发)\n' ;;
-        custom|"custom(自定义)") printf 'Custom(自定义)\n' ;;
-        latest|"latest(最新)")
-            log_error "KSU_TRACK=Latest(最新) is not supported in local rebuild.sh. Use Stable(标准), Dev(开发), or Custom(自定义)."
-            ;;
-        *) log_error "unsupported KSU_TRACK: $1" ;;
+        *) printf 'Stable(标准)\n' ;;
     esac
 }
 
@@ -124,10 +117,7 @@ source_env() {
     : "${TEMPLATE_NAME:=$(basename "$TEMPLATE_ROOT")}"
     : "${TEMPLATE_BRANCH:=unknown}"
     : "${TEMPLATE_COMMON_BRANCH:=unknown}"
-    : "${USE_CUSTOM_EXTERNAL_MODULES:=false}"
-    : "${CUSTOM_EXTERNAL_MODULES:=}"
-    : "${CUSTOM_EXTERNAL_MODULES_MANIFEST:=$STATE_DATA_DIR/custom_external_modules.tsv}"
-    : "${CUSTOM_EXTERNAL_MODULES_ROOT:=$WORKSPACE_DIR/custom_modules}"
+    : "${NYASU_MODULES:=}"
     : "${VIRTUALIZATION_SUPPORT:=off}"
     : "${VIRTUALIZATION_SOURCE:=$SOURCES_DIR/Droidspaces-OSS}"
     : "${VIRTUALIZATION_SUPPORT_PATCHES:=$VIRTUALIZATION_SOURCE/Documentation/resources/kernel-patches/GKI}"
@@ -239,11 +229,8 @@ reset_workspace_state() {
     if [[ -d "$KERNEL_ROOT/gcc" ]]; then
         rm -rf "$KERNEL_ROOT/gcc"
     fi
-    if [[ -d "$CUSTOM_EXTERNAL_MODULES_ROOT" ]]; then
-        rm -rf "$CUSTOM_EXTERNAL_MODULES_ROOT"
-    fi
+    rm -rf "$WORKSPACE_DIR/nyasu-source" "$WORKSPACE_DIR/nyasu-worktrees" "$WORKSPACE_DIR"/nyasu-module-*
     rm -rf "$WORKSPACE_DIR/staging"
-    rm -f "$CUSTOM_EXTERNAL_MODULES_MANIFEST"
 
     while IFS= read -r rel_path; do
         [[ -n "$rel_path" ]] || continue
@@ -278,53 +265,9 @@ clean_outputs() {
 }
 
 resolve_ksu_ref() {
-    local variant track
-    variant="$(normalize_variant "$KSU_VARIANT")"
-    track="$(normalize_track "$KSU_TRACK")"
-
-    case "$variant:$track" in
-        # 与 .github/scripts/resolve-ksu-ref.sh 的 Stable/Dev 层保持一致：同一 commit 在两处
-        # 独立维护，漂移会让本地构建与 CI 编出不同的内核管理器。
-        Official:'Stable(标准)') printf '%s\n' '08a3b087e49227c8a6731c5f1114998b5e25255b' ;;
-        Official:'Dev(开发)') printf '%s\n' '08a3b087e49227c8a6731c5f1114998b5e25255b' ;;
-        SukiSU:'Stable(标准)') printf '%s\n' 'cf87e3f4ddd3f6e5464d85acf56aaa6950e70841' ;;
-        SukiSU:'Dev(开发)') printf '%s\n' 'cf87e3f4ddd3f6e5464d85acf56aaa6950e70841' ;;
-        # Baka-SU/BakaSU 上游没有 dev 分支（只有 main 与若干 feature 分支），故 Stable 与 Dev
-        # 同钉 main HEAD 9dbce02e；旧 SHA b6706363/fb771414 在改名后的仓库里仍可达，可作回退。
-        BakaSU:'Stable(标准)') printf '%s\n' '9dbce02e511ea6b6305a238b84e456f6a92e1d0b' ;;
-        BakaSU:'Dev(开发)') printf '%s\n' '9dbce02e511ea6b6305a238b84e456f6a92e1d0b' ;;
-        None:'Stable(标准)'|None:'Dev(开发)'|None:'Custom(自定义)') printf '%s\n' '' ;;
-        *:'Custom(自定义)')
-            [[ -n "$KSU_CUSTOM_REF" ]] || log_error "KSU_CUSTOM_REF must be set when KSU_TRACK=Custom(自定义)"
-            printf '%s\n' "$KSU_CUSTOM_REF"
-            ;;
-        *)
-            log_error "unsupported KSU variant/track combination: $variant / $track"
-            ;;
-    esac
-}
-
-resolve_ksu_setup_url() {
-    local variant
-    variant="$(normalize_variant "$KSU_VARIANT")"
-    case "$variant" in
-        Official) printf '%s\n' 'https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh' ;;
-        SukiSU) printf '%s\n' 'https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh' ;;
-        BakaSU) printf '%s\n' 'https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh' ;;
+    case "$(normalize_variant "$KSU_VARIANT")" in
+        NyaSU) printf '%s\n' main ;;
         None) printf '%s\n' '' ;;
-        *) log_error "unsupported KSU_VARIANT: $variant" ;;
-    esac
-}
-
-resolve_ksu_repo_url() {
-    local variant
-    variant="$(normalize_variant "$KSU_VARIANT")"
-    case "$variant" in
-        Official) printf '%s\n' 'https://github.com/tiann/KernelSU.git' ;;
-        SukiSU) printf '%s\n' 'https://github.com/SukiSU-Ultra/SukiSU-Ultra.git' ;;
-        BakaSU) printf '%s\n' 'https://github.com/Baka-SU/BakaSU.git' ;;
-        None) printf '%s\n' '' ;;
-        *) log_error "unsupported KSU_VARIANT: $variant" ;;
     esac
 }
 
@@ -338,6 +281,7 @@ REVISION=$REVISION
 KSU_VARIANT=$(normalize_variant "$KSU_VARIANT")
 KSU_TRACK=$(normalize_track "$KSU_TRACK")
 KSU_CUSTOM_REF=$KSU_CUSTOM_REF
+NYASU_MODULES=$NYASU_MODULES
 ENABLE_SUSFS=$ENABLE_SUSFS
 VIRTUALIZATION_SUPPORT=$VIRTUALIZATION_SUPPORT
 VIRTUALIZATION_REF=${VIRTUALIZATION_REF:-$ABK_DROIDSPACES_REF}
@@ -352,8 +296,6 @@ USE_KPM=$USE_KPM
 KPM_PASSWORD=$KPM_PASSWORD
 USE_REKERNEL=$USE_REKERNEL
 SUPP_OP=$SUPP_OP
-USE_CUSTOM_EXTERNAL_MODULES=$USE_CUSTOM_EXTERNAL_MODULES
-CUSTOM_EXTERNAL_MODULES=$CUSTOM_EXTERNAL_MODULES
 VERSION_INPUT=$VERSION_INPUT
 BUILD_TIME=$BUILD_TIME
 ABK_MANAGER_PACKAGE=$ABK_MANAGER_PACKAGE
@@ -468,197 +410,6 @@ enable_zstdp_config() {
     fi
 }
 
-normalize_custom_stage() {
-    local raw stage
-    raw="$1"
-    stage="$(printf '%s' "$raw" | tr '[:upper:] -' '[:lower:]__')"
-    case "$stage" in
-        after_patch) printf '%s\n' "after_patch" ;;
-        before_build|befor_build) printf '%s\n' "before_build" ;;
-        *) return 1 ;;
-    esac
-}
-
-read_actual_sublevel() {
-    local value
-    value="$(awk '/^SUBLEVEL = / {print $3}' "$KERNEL_ROOT/common/Makefile" 2>/dev/null || true)"
-    printf '%s\n' "${value:-$SUB_LEVEL}"
-}
-
-prepare_custom_external_modules() {
-    local modules_input manifest root index block lhs repo_url stage_raw stage source_type source_path module_name module_dir
-    local entry_kind group_repo_url child_id descriptor
-
-    bool_is_true "$USE_CUSTOM_EXTERNAL_MODULES" || {
-        rm -f "$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-        rm -rf "$CUSTOM_EXTERNAL_MODULES_ROOT"
-        return 0
-    }
-
-    modules_input="$(printf '%s' "$CUSTOM_EXTERNAL_MODULES" | tr -d '\r')"
-    manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-    root="$CUSTOM_EXTERNAL_MODULES_ROOT"
-
-    rm -rf "$root"
-    mkdir -p "$root" "$(dirname "$manifest")"
-    : >"$manifest"
-
-    if [[ -z "$(trim_value "$modules_input")" ]]; then
-        log_warn "USE_CUSTOM_EXTERNAL_MODULES=true but CUSTOM_EXTERNAL_MODULES is empty; skipping module preparation"
-        return 0
-    fi
-
-    IFS='|' read -r -a module_blocks <<<"$modules_input"
-    index=0
-    for block in "${module_blocks[@]}"; do
-        block="$(trim_value "$block")"
-        [[ -n "$block" ]] || continue
-
-        [[ "$block" == *";"* ]] || log_error "invalid custom module entry (missing ';'): $block"
-
-        lhs="$(trim_value "${block%%;*}")"
-        stage_raw="$(trim_value "${block#*;}")"
-        [[ -n "$lhs" && -n "$stage_raw" ]] || log_error "invalid custom module entry: $block"
-
-        if ! stage="$(normalize_custom_stage "$stage_raw")"; then
-            log_error "unsupported custom module stage: $stage_raw"
-        fi
-
-        entry_kind="module"
-        group_repo_url=""
-        child_id=""
-
-        case "$lhs" in
-            module:*)
-                repo_url="$(trim_value "${lhs#module:}")"
-                ;;
-            set:*)
-                descriptor="$(trim_value "${lhs#set:}")"
-                [[ "$descriptor" == *"#"* ]] || log_error "invalid module-set entry (missing child id): $block"
-                group_repo_url="$(trim_value "${descriptor%%#*}")"
-                child_id="$(trim_value "${descriptor#*#}")"
-                repo_url="$group_repo_url"
-                entry_kind="module_set_child"
-                ;;
-            *)
-                repo_url="$lhs"
-                ;;
-        esac
-
-        [[ -n "$repo_url" ]] || log_error "invalid custom module repo/path: $block"
-        if [[ "$entry_kind" == "module_set_child" && -z "$child_id" ]]; then
-            log_error "module-set child id is empty: $block"
-        fi
-
-        source_type="remote"
-        source_path="$repo_url"
-        case "$repo_url" in
-            http://*|https://*|git://*|ssh://*|git@*) ;;
-            *)
-                source_type="local"
-                if [[ "$repo_url" = /* ]]; then
-                    source_path="$repo_url"
-                else
-                    source_path="$ROOT_DIR/$repo_url"
-                fi
-                [[ -d "$source_path" ]] || log_error "custom module local path does not exist: $source_path"
-                ;;
-        esac
-
-        index=$((index + 1))
-        module_name="${repo_url##*/}"
-        module_name="${module_name%.git}"
-        module_name="$(printf '%s' "$module_name" | sed 's/[^A-Za-z0-9._-]/_/g')"
-        [[ -n "$module_name" ]] || module_name="module"
-        module_dir="$root/$(printf '%02d' "$index")-$module_name"
-
-        log_info "preparing custom module #$index ($stage/$entry_kind): $repo_url"
-        if [[ "$source_type" == "remote" ]]; then
-            git clone --depth 1 "$source_path" "$module_dir"
-        else
-            rsync -a --delete --exclude='.git' "$source_path"/ "$module_dir"/
-        fi
-
-        printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-            "$stage" \
-            "$module_dir" \
-            "$repo_url" \
-            "$entry_kind" \
-            "$group_repo_url" \
-            "$child_id" >>"$manifest"
-    done
-
-    if [[ ! -s "$manifest" ]]; then
-        log_warn "no valid custom modules resolved from CUSTOM_EXTERNAL_MODULES"
-    fi
-}
-
-run_custom_external_modules() {
-    local stage="$1"
-    local manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-    local executed=0 entry_stage module_dir repo_or_path entry_kind group_repo_url child_id setup_path
-    local actual_sublevel
-
-    bool_is_true "$USE_CUSTOM_EXTERNAL_MODULES" || return 0
-    [[ -s "$manifest" ]] || {
-        log_info "no custom module manifest found for stage $stage"
-        return 0
-    }
-
-    actual_sublevel="$(read_actual_sublevel)"
-
-    while IFS=$'\t' read -r entry_stage module_dir repo_or_path entry_kind group_repo_url child_id; do
-        [[ "$entry_stage" == "$stage" ]] || continue
-
-        setup_path="$module_dir/setup.sh"
-        [[ -f "$setup_path" ]] || log_error "custom module missing setup.sh: $repo_or_path ($module_dir)"
-
-        chmod +x "$setup_path"
-        log_info "running custom module [$stage]: $repo_or_path"
-        (
-            export CUSTOM_EXTERNAL_MODULE_STAGE="$stage"
-            export ABK_BUILD_ANDROID_VERSION="$ANDROID_VERSION"
-            export ABK_BUILD_KERNEL_VERSION="$KERNEL_VERSION"
-            export ABK_BUILD_SUB_LEVEL="$SUB_LEVEL"
-            export ABK_BUILD_OS_PATCH_LEVEL="$OS_PATCH_LEVEL"
-            export ABK_BUILD_REVISION="$REVISION"
-            export ABK_BUILD_KSU_VARIANT="$(normalize_variant "$KSU_VARIANT")"
-            export ABK_BUILD_KSU_BRANCH="$(normalize_track "$KSU_TRACK")"
-            export ABK_BUILD_KSU_REF="$(resolve_ksu_ref)"
-            export ABK_BUILD_VERSION="$VERSION_INPUT"
-            export ABK_BUILD_TIME="$BUILD_TIME"
-            export ABK_BUILD_VIRTUALIZATION_SUPPORT="$VIRTUALIZATION_SUPPORT"
-            export ABK_BUILD_ZRAM_EXTRA_ALGOS="$ZRAM_EXTRA_ALGOS"
-            export ABK_FEATURE_USE_ZRAM="$USE_ZRAM"
-            export ABK_FEATURE_USE_BBG="$USE_BBG"
-            export ABK_FEATURE_USE_DDK="$USE_DDK"
-            export ABK_FEATURE_USE_NTSYNC="$USE_NTSYNC"
-            export ABK_FEATURE_USE_NETWORKING="$USE_NETWORKING"
-            export ABK_FEATURE_USE_KPM="$USE_KPM"
-            export ABK_FEATURE_USE_REKERNEL="$USE_REKERNEL"
-            export ABK_FEATURE_ENABLE_SUSFS="$ENABLE_SUSFS"
-            export ABK_FEATURE_SUPP_OP="$SUPP_OP"
-            export ABK_FEATURE_ZRAM_FULL_ALGO="$ZRAM_FULL_ALGO"
-            export ABK_MANAGER_PACKAGE="$ABK_MANAGER_PACKAGE"
-            export ABK_MANAGER_CERT_SIZE="$ABK_MANAGER_CERT_SIZE"
-            export ABK_MANAGER_CERT_SHA256="$(printf '%s' "$ABK_MANAGER_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
-            export REMOTE_BRANCH="${TEMPLATE_COMMON_BRANCH:-}"
-            export ACTUAL_SUBLEVEL="$actual_sublevel"
-            export ABK_MODULE_ENTRY_KIND="${entry_kind:-module}"
-            export ABK_MODULE_GROUP_REPO_URL="${group_repo_url:-}"
-            export ABK_MODULE_CHILD_ID="${child_id:-}"
-            export ROOT_DIR STATE_DIR SOURCES_DIR WORKSPACE_DIR ARTIFACTS_DIR LOGS_DIR CACHE_DIR KEYS_DIR STATE_DATA_DIR
-            export TEMPLATE_ROOT KERNEL_ROOT DEFCONFIG ABK_SOURCE ANYKERNEL3_SOURCE KERNEL_PATCHES_SOURCE SUKISU_PATCHES_SOURCE ACTION_BUILD_SOURCE SUSFS_SOURCE GCC_SOURCE VIRTUALIZATION_SOURCE VIRTUALIZATION_SUPPORT_PATCHES
-            cd "$module_dir"
-            bash "$setup_path"
-        )
-        executed=$((executed + 1))
-    done <"$manifest"
-
-    if (( executed == 0 )); then
-        log_info "no custom modules configured for stage $stage"
-    fi
-}
 
 apply_stock_config() {
     local stock_src="$ABK_SOURCE/config/stock_defconfig"
@@ -708,38 +459,32 @@ apply_supp_op() {
 }
 
 inject_kernelsu() {
-    local variant ref setup_url repo_url actual_head
+    local variant python_runner
     variant="$(normalize_variant "$KSU_VARIANT")"
-    [[ "$variant" == "None" ]] && return 0
-
-    ref="$(resolve_ksu_ref)"
-    setup_url="$(resolve_ksu_setup_url)"
-    repo_url="$(resolve_ksu_repo_url)"
-
-    log_info "injecting $variant ($ref)"
-    (
-        cd "$KERNEL_ROOT"
-        curl -LSs "$setup_url" | bash
-    )
-
-    if [[ -d "$KERNEL_ROOT/KernelSU/.git" && -n "$ref" ]]; then
-        log_info "refreshing KernelSU repository for clean pin"
-        rm -rf "$KERNEL_ROOT/KernelSU"
-        git clone --no-checkout "$repo_url" "$KERNEL_ROOT/KernelSU"
-        log_info "pinning KernelSU repository to $ref"
-        git -C "$KERNEL_ROOT/KernelSU" fetch origin "$ref"
-        git -C "$KERNEL_ROOT/KernelSU" checkout --detach "$ref"
-        actual_head="$(git -C "$KERNEL_ROOT/KernelSU" rev-parse HEAD)"
-        if [[ "$ref" =~ ^[0-9a-fA-F]{40}$ && "$actual_head" != "$ref" ]]; then
-            log_error "KernelSU HEAD mismatch after pinning: expected $ref, got $actual_head"
-        fi
+    if [[ "$variant" == "None" && -z "${NYASU_MODULES//[[:space:]]/}" ]]; then
+        return 0
     fi
 
-    if [[ "$variant" == "Official" && -f "$KERNEL_ROOT/KernelSU/kernel/Kbuild" ]]; then
-        local git_version ksu_version
-        git_version="$(git -C "$KERNEL_ROOT/KernelSU" rev-list --count HEAD)"
-        ksu_version="$((20000 + git_version))"
-        sed -i "s/DKSU_VERSION=16/DKSU_VERSION=${ksu_version}/" "$KERNEL_ROOT/KernelSU/kernel/Kbuild"
+    python_runner="$(command -v python3.11 || command -v python3 || true)"
+    [[ -n "$python_runner" ]] || log_error "Python 3 is required to prepare external module patches"
+    if [[ "$variant" == "NyaSU" ]]; then
+        "$python_runner" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || \
+            log_error "NyaSU SDK requires Python 3.11 or newer"
+    fi
+
+    rm -rf "$WORKSPACE_DIR/nyasu-source" "$WORKSPACE_DIR/nyasu-worktrees" \
+        "$WORKSPACE_DIR"/nyasu-module-*
+    log_info "preparing $variant root solution and external module patches"
+    "$python_runner" "$ABK_SOURCE/.github/scripts/prepare-nyasu-build.py" \
+        --root-solution "$variant" \
+        --kernel-root "$KERNEL_ROOT" \
+        --nyasu-root "$WORKSPACE_DIR/nyasu-source" \
+        --worktree-root "$WORKSPACE_DIR/nyasu-worktrees" \
+        --modules "${NYASU_MODULES:-}" \
+        --kernel-version "$KERNEL_VERSION" \
+        --sub-level "$SUB_LEVEL"
+    if [[ "$variant" == "NyaSU" ]]; then
+        ensure_defconfig_value CONFIG_KSU y
     fi
 }
 
@@ -770,353 +515,11 @@ fix_task_mmu_show_pad() {
     fi
 }
 
-apply_unicode_bypass_fix() {
-    bool_is_true "$ENABLE_SUSFS" || return 0
-    (
-        cd "$KERNEL_ROOT/common"
-        patch -p1 --forward <"$ACTION_BUILD_SOURCE/patches/unicode_bypass_fix_6.1+.patch" || true
-    )
-}
-
-apply_bakasu_susfs_pre_compat() {
-    [[ "$(normalize_variant "$KSU_VARIANT")" == "BakaSU" ]] || return 0
-    bool_is_true "$ENABLE_SUSFS" || return 0
-
-    (
-        cd "$KERNEL_ROOT"
-        python3 - <<'PY'
-from pathlib import Path
-
-roots = [Path("KernelSU/kernel"), Path("common/drivers/kernelsu"), Path("drivers/kernelsu")]
-candidates = []
-seen = set()
-for base in roots:
-    if not base.exists():
-        continue
-    resolved = base.resolve()
-    if resolved in seen:
-        continue
-    markers = ["Kbuild", "core/init.c", "feature/sucompat.c", "sulog/event.c"]
-    if any((base / marker).exists() for marker in markers):
-        candidates.append(base)
-        seen.add(resolved)
-
-if not candidates:
-    raise SystemExit("未找到实际 BakaSU 源码目录，无法应用 SUSFS 兼容修复")
-
-for kernel_dir in candidates:
-    tree_text = "\n".join(
-        path.read_text(errors="ignore")
-        for path in kernel_dir.rglob("*")
-        if path.is_file()
-    )
-    ksu_c = kernel_dir / "ksu.c"
-    if ksu_c.exists():
-        text = ksu_c.read_text()
-        anchor = '#include "infra/kernel_compat.h"\n'
-        if (
-            anchor in text
-            and "DEFINE_STATIC_KEY_TRUE(ksu_is_init_rc_hook_enabled);" not in tree_text
-        ):
-            block = (
-                "\n/* ABK: BakaSU builtin SUSFS expects these inline hook static keys. */\n"
-                "#ifdef CONFIG_KSU_SUSFS\n"
-                "DEFINE_STATIC_KEY_TRUE(ksu_is_init_rc_hook_enabled);\n"
-                "DEFINE_STATIC_KEY_TRUE(ksu_is_input_hook_enabled);\n"
-                "#if defined(KSU_COMPAT_USE_STATIC_KEY)\n"
-                "DEFINE_STATIC_KEY_FALSE(ksu_init_rc_hook_key_false);\n"
-                "DEFINE_STATIC_KEY_FALSE(ksu_input_hook_key_false);\n"
-                "#endif\n"
-                "#endif\n"
-            )
-            ksu_c.write_text(text.replace(anchor, anchor + block, 1))
-
-    selinux_c = kernel_dir / "selinux/selinux.c"
-    if selinux_c.exists():
-        text = selinux_c.read_text()
-        compat_symbols = [
-            "ksu_selinux_hide_running",
-            "struct selinux_state fake_state",
-            "struct selinux_policy *backup_sepolicy",
-            "security_context_to_sid_with_policy",
-            "security_sid_to_context_with_policy",
-            "security_compute_av_user_with_policy",
-        ]
-        if not all(symbol in tree_text for symbol in compat_symbols):
-            anchor = 'u32 ksu_file_sid __read_mostly = 0;\n'
-            block = (
-                "\n/* ABK: simonpunk SUSFS SELinux hooks reference KernelSU selinux_hide globals. */\n"
-                "#ifdef CONFIG_KSU_SUSFS\n"
-                "struct selinux_state fake_state;\n"
-                "bool ksu_selinux_hide_running __read_mostly = false;\n"
-                "struct selinux_policy *backup_sepolicy;\n"
-                "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)\n"
-                "int security_context_to_sid_with_policy(struct selinux_policy *policy, const char *scontext, u32 scontext_len,\n"
-                "                                        u32 *sid, u32 def_sid, unsigned int gfp_flags)\n"
-                "{\n"
-                "    return -22;\n"
-                "}\n"
-                "int security_sid_to_context_with_policy(struct selinux_policy *policy, u32 sid, char **scontext,\n"
-                "                                        u32 *scontext_len)\n"
-                "{\n"
-                "    return -22;\n"
-                "}\n"
-                "void security_compute_av_user_with_policy(struct selinux_policy *policy, u32 ssid, u32 tsid, u16 tclass,\n"
-                "                                          struct av_decision *avd)\n"
-                "{\n"
-                "}\n"
-                "#endif\n"
-                "#endif\n"
-            )
-            if anchor in text:
-                selinux_c.write_text(text.replace(anchor, anchor + block, 1))
-
-    selinux_hide_c = kernel_dir / "feature/selinux_hide.c"
-    if selinux_hide_c.exists():
-        text = selinux_hide_c.read_text()
-
-        if "#include <linux/jump_label.h>\n" not in text and "#include <linux/version.h>\n" in text:
-            text = text.replace(
-                "#include <linux/version.h>\n",
-                "#include <linux/version.h>\n#include <linux/jump_label.h>\n",
-                1,
-            )
-
-        for old in (
-            "__maybe_bool ksu_selinux_hide_enabled __read_mostly = false;\n",
-            "__maybe_static bool ksu_selinux_hide_enabled __read_mostly = false;\n",
-            "static bool ksu_selinux_hide_enabled __read_mostly = false;\n",
-        ):
-            if old in text:
-                text = text.replace(old, "bool ksu_selinux_hide_enabled __read_mostly = false;\n", 1)
-
-        old_static_key_block = (
-            "#ifdef KSU_COMPAT_USE_STATIC_KEY\n"
-            "// We should talk to you, susfs\n"
-            "// Why use manual hook instead of auto hook\n"
-            "__maybe_static DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);\n"
-            "#else\n"
-            "static bool fake_status_initialize_key __read_mostly = false;\n"
-            "#endif\n"
-        )
-        if old_static_key_block in text:
-            text = text.replace(
-                old_static_key_block,
-                "DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);\n",
-                1,
-            )
-
-        for old in (
-            "__maybe_static struct page *fake_status = NULL;\n",
-            "static struct page *fake_status = NULL;\n",
-        ):
-            if old in text:
-                text = text.replace(old, "struct page *fake_status = NULL;\n", 1)
-
-        for old, new in (
-            ("__maybe_static void initialize_fake_status();\n", "void initialize_fake_status(void);\n"),
-            ("static void initialize_fake_status();\n", "void initialize_fake_status(void);\n"),
-            ("__maybe_static void initialize_fake_status()\n", "void initialize_fake_status(void)\n"),
-            ("static void initialize_fake_status()\n", "void initialize_fake_status(void)\n"),
-        ):
-            if old in text:
-                text = text.replace(old, new, 1)
-
-        anchor = "bool ksu_selinux_hide_running __read_mostly = false;\n"
-        inject = (
-            "bool ksu_selinux_hide_running __read_mostly = false;\n"
-            "DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);\n"
-            "struct page *fake_status = NULL;\n"
-        )
-        if anchor in text and "fake_status_initialize_key" not in text:
-            text = text.replace(anchor, inject, 1)
-
-        if "initialize_fake_status(" not in text:
-            text += (
-                "\nvoid initialize_fake_status(void)\n"
-                "{\n"
-                "}\n"
-            )
-
-        selinux_hide_c.write_text(text)
-
-    sucompat_c = kernel_dir / "feature/sucompat.c"
-    if sucompat_c.exists():
-        text = sucompat_c.read_text()
-        marker = "\n// dead code\n"
-        guard = "#endif /* CONFIG_KSU_SUSFS */\n"
-        if marker in text and guard not in text:
-            sucompat_c.write_text(text.replace(marker, "\n" + guard + marker, 1))
-
-    sulog_event_c = kernel_dir / "sulog/event.c"
-    if sulog_event_c.exists():
-        text = sulog_event_c.read_text()
-        if "builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer" not in text:
-            for old in (
-                "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, USER_ARG_NULL, gfp);",
-                "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, &USER_ARG_NULL, gfp);",
-            ):
-                if old in text:
-                    new = (
-                        "    /* ABK: builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer. */\n"
-                        "#ifdef CONFIG_KSU_SUSFS\n"
-                        "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, NULL, gfp);\n"
-                        "#else\n"
-                        f"{old}\n"
-                        "#endif"
-                    )
-                    sulog_event_c.write_text(text.replace(old, new, 1))
-                    break
-PY
-    )
-}
-
-apply_susfs_patch_stack() {
-    local variant current_sub susfs_version susfs_fix_root susfs_ksu_fix_root patch_source
-    variant="$(normalize_variant "$KSU_VARIANT")"
-    bool_is_true "$ENABLE_SUSFS" || return 0
-    [[ "$variant" != "None" ]] || return 0
-
-    susfs_version="$(
-        grep -E '^#define[[:space:]]+SUSFS_VERSION' "$SUSFS_SOURCE/kernel_patches/include/linux/susfs.h" \
-        | awk '{print $3}' | tr -d '"' | sed 's/^v//'
-    )"
-    [[ -n "$susfs_version" ]] || susfs_version="2.0.0"
-
-    for candidate in \
-        "$KERNEL_PATCHES_SOURCE/wild/susfs_fix_patches/v${susfs_version}" \
-        "$KERNEL_PATCHES_SOURCE/wild/archived/susfs_fix_patches/v${susfs_version}" \
-        "$KERNEL_PATCHES_SOURCE/ksu/susfs_fix_patches/v${susfs_version}"
-    do
-        [[ -d "$candidate" ]] || continue
-        susfs_fix_root="$candidate"
-        break
-    done
-    [[ -n "${susfs_fix_root:-}" ]] || susfs_fix_root="$KERNEL_PATCHES_SOURCE/wild/archived/susfs_fix_patches/v2.0.0"
-    [[ -d "$KERNEL_PATCHES_SOURCE/ksu/susfs_fix_patches/v${susfs_version}" ]] && susfs_ksu_fix_root="$KERNEL_PATCHES_SOURCE/ksu/susfs_fix_patches/v${susfs_version}"
-
-    cp "$SUSFS_SOURCE/kernel_patches/50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" "$KERNEL_ROOT/common/"
-    cp "$SUSFS_SOURCE/kernel_patches/fs/"* "$KERNEL_ROOT/common/fs/"
-    cp "$SUSFS_SOURCE/kernel_patches/include/linux/"* "$KERNEL_ROOT/common/include/linux/"
-
-    (
-        cd "$KERNEL_ROOT/common"
-        patch -p1 <"50_add_susfs_in_gki-${ANDROID_VERSION}-${KERNEL_VERSION}.patch" || true
-    )
-
-    if [[ "$variant" == "SukiSU" || "$variant" == "BakaSU" ]]; then
-        [[ -f "$KERNEL_ROOT/common/fs/susfs.c" ]] && \
-            sed -i 's/^static void susfs_run_sus_path_loop(/void susfs_run_sus_path_loop(/' "$KERNEL_ROOT/common/fs/susfs.c"
-    fi
-
-    current_sub="$(current_sublevel)"
-    if [[ "$ANDROID_VERSION" == "android14" && "$KERNEL_VERSION" == "6.1" ]] && sub_in_range "$current_sub" 25 162; then
-        patch_source=""
-        [[ -f "$susfs_fix_root/a14-6.1/base.c.patch" ]] && patch_source="$susfs_fix_root/a14-6.1/base.c.patch"
-        [[ -z "$patch_source" && -n "${susfs_ksu_fix_root:-}" && -f "$susfs_ksu_fix_root/1_fix_base.c.patch" ]] && patch_source="$susfs_ksu_fix_root/1_fix_base.c.patch"
-        if [[ -n "$patch_source" ]]; then
-            (
-                cd "$KERNEL_ROOT/common"
-                patch -p1 <"$patch_source" || true
-            )
-        fi
-
-        if grep -Eq 'susfs_is_current_proc_umounted|SUSFS_IS_INODE_SUS_MAP|SUSFS_IS_INODE_OPEN_REDIRECT' "$KERNEL_ROOT/common/fs/proc/base.c" \
-            && ! grep -qF '#include <linux/susfs_def.h>' "$KERNEL_ROOT/common/fs/proc/base.c"; then
-            if grep -qF '#include <linux/dma-buf.h>' "$KERNEL_ROOT/common/fs/proc/base.c"; then
-                sed -i '/#include <linux\/dma-buf.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' "$KERNEL_ROOT/common/fs/proc/base.c"
-            else
-                sed -i '/#include <linux\/cpufreq_times.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' "$KERNEL_ROOT/common/fs/proc/base.c"
-            fi
-        fi
-
-        if [[ "$OS_PATCH_LEVEL" != "2024-05" ]]; then
-            fix_task_mmu_show_pad
-        fi
-
-        if grep -Eq 'DEFAULT_KSU_MNT_ID|susfs_mnt_id_ida' "$KERNEL_ROOT/common/fs/namespace.c" \
-            && ! grep -qF '#include <linux/susfs_def.h>' "$KERNEL_ROOT/common/fs/namespace.c"; then
-            sed -i '/#include <linux\/mnt_idmapping.h>/a #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n#include <linux\/susfs_def.h>\n#endif' "$KERNEL_ROOT/common/fs/namespace.c"
-            if ! grep -q 'extern bool susfs_is_current_ksu_domain' "$KERNEL_ROOT/common/fs/namespace.c"; then
-                sed -i '/#include "internal.h"/a \\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern bool susfs_is_current_ksu_domain(void);\nextern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n\n#define CL_COPY_MNT_NS BIT(25)\n\n#endif' "$KERNEL_ROOT/common/fs/namespace.c"
-            fi
-        fi
-    fi
-}
-
-finalize_sukisu_bakasu_susfs_compat() {
-    local variant
-    variant="$(normalize_variant "$KSU_VARIANT")"
-    [[ "$variant" == "SukiSU" || "$variant" == "BakaSU" ]] || return 0
-
-    (
-        cd "$KERNEL_ROOT"
-        python3 - <<'PY'
-from pathlib import Path
-import re
-
-def repair_sucompat(path: Path):
-    text = path.read_text()
-    changed = False
-    marker = "\n// dead code\n"
-    guard = "#endif /* CONFIG_KSU_SUSFS */\n"
-    if marker in text and guard not in text:
-        text = text.replace(marker, "\n" + guard + marker, 1)
-        changed = True
-    depth = 0
-    out = []
-    for line in text.splitlines(keepends=True):
-        if re.match(r"^\s*#\s*(if|ifdef|ifndef)\b", line):
-            depth += 1
-            out.append(line)
-        elif re.match(r"^\s*#\s*endif\b", line):
-            if depth == 0:
-                continue
-            depth -= 1
-            out.append(line)
-        else:
-            out.append(line)
-    text = "".join(out)
-    if changed:
-        path.write_text(text)
-
-for base in (Path("common/drivers/kernelsu"), Path("drivers/kernelsu"), Path("KernelSU/kernel")):
-    if not base.exists():
-        continue
-    sucompat = base / "feature/sucompat.c"
-    if sucompat.exists():
-        repair_sucompat(sucompat)
-    sulog = base / "sulog/event.c"
-    if sulog.exists():
-        text = sulog.read_text()
-        if "builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer" not in text:
-            for old in (
-                "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, USER_ARG_NULL, gfp);",
-                "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, &USER_ARG_NULL, gfp);",
-            ):
-                if old in text:
-                    new = (
-                        "    /* ABK: builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer. */\n"
-                        "#ifdef CONFIG_KSU_SUSFS\n"
-                        "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, NULL, gfp);\n"
-                        "#else\n"
-                        f"{old}\n"
-                        "#endif"
-                    )
-                    sulog.write_text(text.replace(old, new, 1))
-                    break
-PY
-    )
-}
-
 prepare_profile() {
-    prepare_custom_external_modules
+    inject_kernelsu
     apply_stock_config
     apply_glibc_fix
     apply_supp_op
-    inject_kernelsu
-    apply_bakasu_susfs_pre_compat
-    apply_susfs_patch_stack
 
     cp "$DEFCONFIG" "$DEFCONFIG.orig"
 }
@@ -1573,43 +976,24 @@ configure_kernel_options() {
     # prefix filter in scripts/kallsyms.c and break base-relative kallsyms.
     patch_kallsyms_filters
 
-    if [[ "$variant" != "None" ]]; then
+    if [[ "$variant" == "NyaSU" ]]; then
         ensure_defconfig_value CONFIG_KSU y
         ensure_defconfig_value CONFIG_TMPFS_XATTR y
         ensure_defconfig_value CONFIG_TMPFS_POSIX_ACL y
-    fi
-
-    if [[ "$variant" == "SukiSU" || "$variant" == "BakaSU" ]]; then
-        if bool_is_true "$USE_KPM"; then
-            ensure_defconfig_value CONFIG_KPM y
-        else
-            disable_defconfig_symbol CONFIG_KPM
-        fi
-    fi
-
-    if bool_is_true "$ENABLE_SUSFS" && [[ "$variant" != "None" ]]; then
-        ensure_defconfig_value CONFIG_KSU_SUSFS y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SUS_PATH y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SUS_MOUNT y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SUS_KSTAT y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SPOOF_UNAME y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_ENABLE_LOG y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_OPEN_REDIRECT y
-        ensure_defconfig_value CONFIG_KSU_SUSFS_SUS_MAP y
     else
-        disable_defconfig_symbol CONFIG_KSU_SUSFS
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_PATH
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_MOUNT
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_KSTAT
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SPOOF_UNAME
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_ENABLE_LOG
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_OPEN_REDIRECT
-        disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_MAP
+        disable_defconfig_symbol CONFIG_KSU
     fi
+    disable_defconfig_symbol CONFIG_KPM
+    disable_defconfig_symbol CONFIG_KSU_SUSFS
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_PATH
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_MOUNT
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_KSTAT
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SPOOF_UNAME
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_ENABLE_LOG
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_OPEN_REDIRECT
+    disable_defconfig_symbol CONFIG_KSU_SUSFS_SUS_MAP
 
     sed -i 's/check_defconfig//' "$KERNEL_ROOT/common/build.config.gki"
 }
@@ -1660,13 +1044,11 @@ finalize_profile() {
     apply_ntsync
     apply_networking
     apply_virtualization_support
-    apply_unicode_bypass_fix
     apply_zram_stack
     configure_zram_options
     apply_bbg
     apply_ddk
     apply_rekernel
-    run_custom_external_modules after_patch
     configure_kernel_options
     configure_kernel_name
     set_build_time_override
@@ -1745,31 +1127,6 @@ run_kernel_build() {
     require_file "$dist_dir/Image"
 }
 
-apply_kpm_patch() {
-    local target_path
-    bool_is_true "$USE_KPM" || return 0
-
-    case "$(normalize_variant "$KSU_VARIANT")" in
-        SukiSU|BakaSU) ;;
-        *) return 0 ;;
-    esac
-
-    target_path="$(kernel_dist_dir)"
-    require_dir "$target_path"
-    cp -r "$SUKISU_PATCHES_SOURCE/kpm/patch_linux" "$target_path/patch"
-    (
-        cd "$target_path"
-        chmod 0755 patch
-        if [[ -n "$KPM_PASSWORD" ]]; then
-            ./patch -s "$KPM_PASSWORD"
-        else
-            ./patch
-        fi
-        rm -f Image
-        mv oImage Image
-    )
-}
-
 write_metadata() {
     local meta="$ARTIFACTS_DIR/build-meta.txt"
     local ksu_dir="$KERNEL_ROOT/KernelSU"
@@ -1778,6 +1135,8 @@ write_metadata() {
 
     if [[ -d "$ksu_dir/.git" ]]; then
         ksu_commit="$(git -C "$ksu_dir" rev-parse HEAD)"
+    elif [[ "$(normalize_variant "$KSU_VARIANT")" == "NyaSU" && -d "$WORKSPACE_DIR/nyasu-source/.git" ]]; then
+        ksu_commit="$(git -C "$WORKSPACE_DIR/nyasu-source" rev-parse HEAD)"
     fi
 
     cat >"$meta" <<EOF
@@ -1873,8 +1232,6 @@ USE_NETWORKING=$USE_NETWORKING
 USE_KPM=$USE_KPM
 USE_REKERNEL=$USE_REKERNEL
 VIRTUALIZATION_SUPPORT=$VIRTUALIZATION_SUPPORT
-USE_CUSTOM_EXTERNAL_MODULES=$USE_CUSTOM_EXTERNAL_MODULES
-CUSTOM_EXTERNAL_MODULES=$CUSTOM_EXTERNAL_MODULES
 ABK_MANAGER_PACKAGE=$ABK_MANAGER_PACKAGE
 ABK_MANAGER_CERT_SIZE=$ABK_MANAGER_CERT_SIZE
 EOF
@@ -1910,14 +1267,11 @@ main() {
         log_info "realizing profile into workspace"
         prepare_profile
         finalize_profile
-        run_custom_external_modules before_build
-        finalize_sukisu_bakasu_susfs_compat
         store_profile_snapshot
     fi
 
     prepare_defconfig_fragment
     run_kernel_build
-    apply_kpm_patch
     mkdir -p "$ARTIFACTS_DIR"
     write_metadata
 

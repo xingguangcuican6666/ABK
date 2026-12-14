@@ -8,7 +8,6 @@ import '../../core/localization/app_strings.dart';
 import '../../core/models/build_models.dart';
 import '../../core/state/dashboard_controller.dart';
 import 'build_form_state.dart';
-import 'build_module_catalog.dart';
 import 'kernel_support.dart';
 
 const _missing = Object();
@@ -58,20 +57,12 @@ class BuildPageState {
     required this.localProfileBackendKind,
     required this.localForm,
     required this.localFormDirty,
-    required this.localSelectedModules,
     required this.localArtifacts,
     required this.localLogs,
-    required this.selectedModules,
     required this.runs,
     required this.selectedRunId,
     required this.artifacts,
     required this.artifactsByRunId,
-    required this.moduleRepositories,
-    required this.moduleCatalogLoading,
-    required this.moduleCatalogError,
-    required this.repositoryUrlDraft,
-    required this.manualModuleUrl,
-    required this.manualModuleStage,
     required this.tasks,
     required this.taskOrder,
     required this.lastError,
@@ -115,20 +106,12 @@ class BuildPageState {
       localProfileBackendKind: null,
       localForm: BuildFormState.defaults(),
       localFormDirty: false,
-      localSelectedModules: const <SelectedBuildModule>[],
       localArtifacts: const <LocalBuildArtifactEntry>[],
       localLogs: const <LocalBuildLogEntry>[],
-      selectedModules: const <SelectedBuildModule>[],
       runs: const <BuildRunSummary>[],
       selectedRunId: null,
       artifacts: const <BuildArtifactSummary>[],
       artifactsByRunId: const <int, List<BuildArtifactSummary>>{},
-      moduleRepositories: const <BuildModuleRepository>[],
-      moduleCatalogLoading: false,
-      moduleCatalogError: null,
-      repositoryUrlDraft: '',
-      manualModuleUrl: '',
-      manualModuleStage: 'after_patch',
       tasks: const <DesktopTaskSnapshot>[],
       taskOrder: const <String>[],
       lastError: null,
@@ -171,20 +154,12 @@ class BuildPageState {
   final LocalBuildBackendKind? localProfileBackendKind;
   final BuildFormState localForm;
   final bool localFormDirty;
-  final List<SelectedBuildModule> localSelectedModules;
   final List<LocalBuildArtifactEntry> localArtifacts;
   final List<LocalBuildLogEntry> localLogs;
-  final List<SelectedBuildModule> selectedModules;
   final List<BuildRunSummary> runs;
   final int? selectedRunId;
   final List<BuildArtifactSummary> artifacts;
   final Map<int, List<BuildArtifactSummary>> artifactsByRunId;
-  final List<BuildModuleRepository> moduleRepositories;
-  final bool moduleCatalogLoading;
-  final String? moduleCatalogError;
-  final String repositoryUrlDraft;
-  final String manualModuleUrl;
-  final String manualModuleStage;
   final List<DesktopTaskSnapshot> tasks;
   final List<String> taskOrder;
   final String? lastError;
@@ -301,20 +276,12 @@ class BuildPageState {
     Object? localProfileBackendKind = _missing,
     BuildFormState? localForm,
     bool? localFormDirty,
-    List<SelectedBuildModule>? localSelectedModules,
     List<LocalBuildArtifactEntry>? localArtifacts,
     List<LocalBuildLogEntry>? localLogs,
-    List<SelectedBuildModule>? selectedModules,
     List<BuildRunSummary>? runs,
     Object? selectedRunId = _missing,
     List<BuildArtifactSummary>? artifacts,
     Map<int, List<BuildArtifactSummary>>? artifactsByRunId,
-    List<BuildModuleRepository>? moduleRepositories,
-    bool? moduleCatalogLoading,
-    Object? moduleCatalogError = _missing,
-    String? repositoryUrlDraft,
-    String? manualModuleUrl,
-    String? manualModuleStage,
     List<DesktopTaskSnapshot>? tasks,
     List<String>? taskOrder,
     Object? lastError = _missing,
@@ -380,24 +347,14 @@ class BuildPageState {
           : localProfileBackendKind as LocalBuildBackendKind?,
       localForm: localForm ?? this.localForm,
       localFormDirty: localFormDirty ?? this.localFormDirty,
-      localSelectedModules: localSelectedModules ?? this.localSelectedModules,
       localArtifacts: localArtifacts ?? this.localArtifacts,
       localLogs: localLogs ?? this.localLogs,
-      selectedModules: selectedModules ?? this.selectedModules,
       runs: runs ?? this.runs,
       selectedRunId: identical(selectedRunId, _missing)
           ? this.selectedRunId
           : selectedRunId as int?,
       artifacts: artifacts ?? this.artifacts,
       artifactsByRunId: artifactsByRunId ?? this.artifactsByRunId,
-      moduleRepositories: moduleRepositories ?? this.moduleRepositories,
-      moduleCatalogLoading: moduleCatalogLoading ?? this.moduleCatalogLoading,
-      moduleCatalogError: identical(moduleCatalogError, _missing)
-          ? this.moduleCatalogError
-          : moduleCatalogError as String?,
-      repositoryUrlDraft: repositoryUrlDraft ?? this.repositoryUrlDraft,
-      manualModuleUrl: manualModuleUrl ?? this.manualModuleUrl,
-      manualModuleStage: manualModuleStage ?? this.manualModuleStage,
       tasks: tasks ?? this.tasks,
       taskOrder: taskOrder ?? this.taskOrder,
       lastError: identical(lastError, _missing)
@@ -414,9 +371,7 @@ class BuildPageController extends StateNotifier<BuildPageState> {
   BuildPageController({
     required this.api,
     this.bootstrapOnInit = true,
-    BuildModuleCatalogClient? catalogClient,
-  }) : _catalogClient = catalogClient ?? BuildModuleCatalogClient(),
-       super(BuildPageState.initial()) {
+  }) : super(BuildPageState.initial()) {
     if (bootstrapOnInit) {
       unawaited(bootstrap());
     }
@@ -424,9 +379,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
 
   final AbkSidecarApi api;
   final bool bootstrapOnInit;
-  final BuildModuleCatalogClient _catalogClient;
-  final Map<String, BuildExternalModuleMetadata> _moduleMetadataCache =
-      <String, BuildExternalModuleMetadata>{};
 
   AppStrings get _strings =>
       AppStrings.fromLocale(PlatformDispatcher.instance.locale);
@@ -447,13 +399,10 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     }
     if (!mounted) return;
 
-    final loadModuleCatalog = state.moduleRepositories.isEmpty;
     state = state.copyWith(
       isRefreshing: true,
       lastError: null,
       infoMessage: null,
-      moduleCatalogLoading: loadModuleCatalog ? true : state.moduleCatalogLoading,
-      moduleCatalogError: loadModuleCatalog ? null : state.moduleCatalogError,
     );
 
     String? remoteError;
@@ -479,9 +428,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
       final localArtifacts = await localArtifactsFuture;
       final localLogs = await localLogsFuture;
       final form = state.form;
-      final selectedModules = form.customModules == state.form.customModules
-          ? state.selectedModules
-          : parseSelectedBuildModules(form.customModules);
 
       final selectedLocalSourceInstanceId = _resolveLocalSourceInstanceId(
         candidates: localSources.sourceInstances,
@@ -507,12 +453,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
               BuildFormState.fromRequest(selectedLocalProfile.build),
               selectedLocalSourceInstance,
             );
-      final localSelectedModules = state.localFormDirty
-          ? parseSelectedBuildModules(localFormSeed.customModules)
-          : selectedLocalProfile != null ||
-                localFormSeed.customModules != state.localForm.customModules
-          ? parseSelectedBuildModules(localFormSeed.customModules)
-          : state.localSelectedModules;
       if (!mounted) return;
 
       state = state.copyWith(
@@ -549,10 +489,8 @@ class BuildPageController extends StateNotifier<BuildPageState> {
             selectedLocalProfile?.backendKind ?? state.localProfileBackendKind,
         localForm: localFormSeed,
         localFormDirty: state.localFormDirty,
-        localSelectedModules: localSelectedModules,
         localArtifacts: localArtifacts,
         localLogs: localLogs,
-        selectedModules: selectedModules,
         isBootstrapping: false,
       );
       runtime = await runtimeFuture;
@@ -561,15 +499,9 @@ class BuildPageController extends StateNotifier<BuildPageState> {
         final runtimeForm = prefillFromRuntime && !state.formDirty
             ? BuildFormState.defaults(runtime: runtime)
             : null;
-        final runtimeSelectedModules = runtimeForm == null
-            ? state.selectedModules
-            : runtimeForm.customModules == state.form.customModules
-            ? state.selectedModules
-            : parseSelectedBuildModules(runtimeForm.customModules);
         state = state.copyWith(
           runtime: runtime,
           form: runtimeForm ?? state.form,
-          selectedModules: runtimeSelectedModules,
         );
       }
     } on SidecarException catch (error) {
@@ -584,9 +516,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
 
     GitHubSessionStatus? session;
     List<BuildRunSummary>? filteredRuns;
-    List<BuildModuleRepository>? repositories;
-    String? moduleCatalogError;
-
     try {
       session = await api.getGitHubSession();
     } on SidecarException catch (error) {
@@ -602,31 +531,10 @@ class BuildPageController extends StateNotifier<BuildPageState> {
       remoteError ??= error.message;
     }
 
-    try {
-      repositories = await _loadModuleRepositories();
-      moduleCatalogError = repositories
-          .firstWhere(
-            (repository) => repository.error != null,
-            orElse: () => const BuildModuleRepository(
-              url: '',
-              name: '',
-              modules: <BuildModuleCatalogItem>[],
-              error: null,
-              indexUrl: null,
-            ),
-          )
-          .error;
-    } catch (error) {
-      moduleCatalogError = error.toString();
-    }
-
     if (!mounted) return;
     state = state.copyWith(
       session: session ?? state.session,
       runs: filteredRuns ?? state.runs,
-      moduleRepositories: repositories ?? state.moduleRepositories,
-      moduleCatalogLoading: false,
-      moduleCatalogError: moduleCatalogError,
       isRefreshing: false,
       isBootstrapping: false,
       lastError: remoteError,
@@ -648,9 +556,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     state = state.copyWith(
       form: normalized,
       formDirty: true,
-      selectedModules: normalized.customModules == state.form.customModules
-          ? state.selectedModules
-          : parseSelectedBuildModules(normalized.customModules),
     );
   }
 
@@ -659,10 +564,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     state = state.copyWith(
       localForm: normalized,
       localFormDirty: true,
-      localSelectedModules:
-          normalized.customModules == state.localForm.customModules
-          ? state.localSelectedModules
-          : parseSelectedBuildModules(normalized.customModules),
     );
   }
 
@@ -886,7 +787,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
       localProfileBackendKind: profile?.backendKind,
       localForm: nextForm,
       localFormDirty: false,
-      localSelectedModules: parseSelectedBuildModules(nextForm.customModules),
     );
   }
 
@@ -909,7 +809,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
         localProfileBackendKind: null,
         localForm: nextForm,
         localFormDirty: false,
-        localSelectedModules: parseSelectedBuildModules(nextForm.customModules),
       );
       return;
     }
@@ -934,7 +833,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
           state.localBuildBranchMonth,
       localForm: nextForm,
       localFormDirty: false,
-      localSelectedModules: parseSelectedBuildModules(nextForm.customModules),
     );
   }
 
@@ -1041,18 +939,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
       state = state.copyWith(lastError: error.message);
       return null;
     }
-  }
-
-  void updateRepositoryUrlDraft(String value) {
-    state = state.copyWith(repositoryUrlDraft: value);
-  }
-
-  void updateManualModuleUrl(String value) {
-    state = state.copyWith(manualModuleUrl: value);
-  }
-
-  void updateManualModuleStage(String value) {
-    state = state.copyWith(manualModuleStage: value);
   }
 
   Future<GitHubLoginChallenge?> startLogin() async {
@@ -1247,189 +1133,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
       artifacts: state.selectedRunId == runId ? artifacts : state.artifacts,
     );
     return artifacts;
-  }
-
-  Future<void> addModuleRepository() async {
-    final url = state.repositoryUrlDraft.trim();
-    if (url.isEmpty) return;
-    if (!mounted) return;
-    state = state.copyWith(
-      moduleCatalogLoading: true,
-      moduleCatalogError: null,
-    );
-    final repository = await _catalogClient.fetchRepository(url);
-    if (!mounted) return;
-    final repositories = <BuildModuleRepository>[
-      repository,
-      ...state.moduleRepositories.where(
-        (item) => item.url.toLowerCase() != repository.url.toLowerCase(),
-      ),
-    ];
-    state = state.copyWith(
-      moduleRepositories: repositories,
-      moduleCatalogLoading: false,
-      repositoryUrlDraft: '',
-      moduleCatalogError: repository.error,
-    );
-  }
-
-  Future<void> refreshModuleRepository(String url) async {
-    if (!mounted) return;
-    state = state.copyWith(
-      moduleCatalogLoading: true,
-      moduleCatalogError: null,
-    );
-    final repository = await _catalogClient.fetchRepository(url);
-    if (!mounted) return;
-    final repositories = state.moduleRepositories
-        .map(
-          (item) => item.url.toLowerCase() == repository.url.toLowerCase()
-              ? repository
-              : item,
-        )
-        .toList(growable: false);
-    state = state.copyWith(
-      moduleRepositories: repositories,
-      moduleCatalogLoading: false,
-      moduleCatalogError: repository.error,
-    );
-  }
-
-  void addCatalogModule(
-    BuildModuleCatalogItem module, {
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final currentModules = _selectedModulesFor(scope);
-    final modules = <SelectedBuildModule>[
-      ...currentModules,
-      ...module.recommendedStages
-          .map((stage) => selectedBuildModuleFromCatalog(module, stage: stage))
-          .where(
-            (selection) => !currentModules.any(
-              (existing) =>
-                  existing.workflowEntry.toLowerCase() ==
-                  selection.workflowEntry.toLowerCase(),
-            ),
-          ),
-    ];
-    _replaceSelectedModules(modules, scope: scope);
-  }
-
-  Future<BuildExternalModuleMetadata> fetchModuleMetadata(
-    String repositoryUrl,
-  ) async {
-    final cleanUrl = normalizeRepositoryUrl(repositoryUrl);
-    if (cleanUrl.isEmpty) {
-      throw const FormatException('empty repository url');
-    }
-    final cacheKey = cleanUrl.toLowerCase();
-    final cached = _moduleMetadataCache[cacheKey];
-    if (cached != null) {
-      return cached;
-    }
-    final metadata = await _catalogClient.fetchModuleMetadata(cleanUrl);
-    _moduleMetadataCache[cacheKey] = metadata;
-    return metadata;
-  }
-
-  Future<BuildExternalModuleMetadata?> addManualModule({
-    BuildFormScope scope = BuildFormScope.remote,
-  }) async {
-    final url = state.manualModuleUrl.trim();
-    if (url.isEmpty) return null;
-
-    BuildExternalModuleMetadata? metadata;
-    try {
-      final fetchedMetadata = await fetchModuleMetadata(url);
-      metadata = fetchedMetadata;
-      if (fetchedMetadata.isModuleSet) {
-        state = state.copyWith(moduleCatalogError: null);
-        return fetchedMetadata;
-      }
-    } catch (_) {
-      metadata = null;
-    }
-
-    final effectiveStage =
-        metadata != null &&
-            !metadata.supportedStages.contains(state.manualModuleStage)
-        ? metadata.defaultStage
-        : state.manualModuleStage;
-    final selection = selectedBuildModuleFromManualUrl(
-      url,
-      stage: effectiveStage,
-    );
-    final currentModules = _selectedModulesFor(scope);
-    final modules = <SelectedBuildModule>[
-      ...currentModules.where(
-        (existing) =>
-            existing.workflowEntry.toLowerCase() !=
-            selection.workflowEntry.toLowerCase(),
-      ),
-      selection,
-    ];
-    state = state.copyWith(manualModuleUrl: '', moduleCatalogError: null);
-    _replaceSelectedModules(modules, scope: scope);
-    return null;
-  }
-
-  void removeSelectedModule(
-    String workflowEntry, {
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final modules = _selectedModulesFor(scope)
-        .where(
-          (module) =>
-              module.workflowEntry.toLowerCase() != workflowEntry.toLowerCase(),
-        )
-        .toList(growable: false);
-    _replaceSelectedModules(modules, scope: scope);
-  }
-
-  void setRegularModuleStages({
-    required SelectedBuildModule seed,
-    required List<String> stages,
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final cleanRepoUrl = normalizeRepositoryUrl(seed.repoUrl);
-    final normalizedStages = stages
-        .map(normalizeCustomModuleStage)
-        .toSet()
-        .toList(growable: false);
-    final remaining = _selectedModulesFor(scope)
-        .where(
-          (module) =>
-              module.isModuleSetChild ||
-              normalizeRepositoryUrl(module.repoUrl).toLowerCase() !=
-                  cleanRepoUrl.toLowerCase(),
-        )
-        .toList(growable: true);
-    final additions = normalizedStages
-        .map(
-          (stage) => SelectedBuildModule(
-            label: seed.label,
-            repoUrl: cleanRepoUrl,
-            stage: stage,
-            workflowEntry: 'module:$cleanRepoUrl;$stage',
-            fromCatalog: seed.fromCatalog,
-          ),
-        )
-        .toList(growable: false);
-    _replaceSelectedModules(<SelectedBuildModule>[
-      ...remaining,
-      ...additions,
-    ], scope: scope);
-  }
-
-  void removeModuleSetSelection(
-    String groupRepoUrl, {
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final cleanGroupRepoUrl = normalizeRepositoryUrl(groupRepoUrl);
-    final remaining = _selectedModulesFor(scope)
-        .where((module) => !module.matchesModuleSetGroup(cleanGroupRepoUrl))
-        .toList(growable: false);
-    _replaceSelectedModules(remaining, scope: scope);
   }
 
   Future<void> submitBuild() async {
@@ -1733,62 +1436,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     state = state.copyWith(tasks: tasks, taskOrder: order);
   }
 
-  void _replaceSelectedModules(
-    List<SelectedBuildModule> modules, {
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final dedupedModules = _dedupeSelectedModules(modules);
-    final workflowValue = buildSelectedModulesWorkflowValue(dedupedModules);
-    if (scope == BuildFormScope.remote) {
-      final updatedForm = state.form.copyWith(customModules: workflowValue);
-      state = state.copyWith(
-        form: updatedForm.normalized(),
-        formDirty: true,
-        selectedModules: dedupedModules,
-      );
-      return;
-    }
-    final updatedForm = state.localForm.copyWith(customModules: workflowValue);
-    state = state.copyWith(
-      localForm: updatedForm.normalized(),
-      localSelectedModules: dedupedModules,
-    );
-  }
-
-  void replaceModuleSetSelection({
-    required String groupRepoUrl,
-    required BuildExternalModuleMetadata metadata,
-    required Map<BuildModuleSetChildMetadata, List<String>> selections,
-    required bool fromCatalog,
-    BuildFormScope scope = BuildFormScope.remote,
-  }) {
-    final cleanGroupRepoUrl = normalizeRepositoryUrl(groupRepoUrl);
-    final remaining = _selectedModulesFor(scope)
-        .where((module) => !module.matchesModuleSetGroup(cleanGroupRepoUrl))
-        .toList(growable: true);
-    final additions = selections.entries
-        .expand(
-          (entry) => selectedBuildModulesFromModuleSet(
-            groupRepoUrl: cleanGroupRepoUrl,
-            metadata: metadata,
-            child: entry.key,
-            stages: entry.value,
-            fromCatalog: fromCatalog,
-          ),
-        )
-        .toList(growable: false);
-    _replaceSelectedModules(<SelectedBuildModule>[
-      ...remaining,
-      ...additions,
-    ], scope: scope);
-  }
-
-  List<SelectedBuildModule> _selectedModulesFor(BuildFormScope scope) {
-    return scope == BuildFormScope.remote
-        ? state.selectedModules
-        : state.localSelectedModules;
-  }
-
   LocalBuildSourceInstance? _findLocalSourceById(String? sourceInstanceId) {
     if (sourceInstanceId == null || sourceInstanceId.isEmpty) {
       return null;
@@ -1958,7 +1605,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
           _defaultLocalProfileName(nextKernelLineId, nextBranchMonth),
       localProfileBackendKind: retainedProfile?.backendKind,
       localForm: nextForm,
-      localSelectedModules: parseSelectedBuildModules(nextForm.customModules),
     );
   }
 
@@ -2017,16 +1663,6 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     );
   }
 
-  Future<List<BuildModuleRepository>> _loadModuleRepositories() async {
-    if (state.moduleRepositories.isNotEmpty) {
-      return state.moduleRepositories;
-    }
-    final repository = await _catalogClient.fetchRepository(
-      officialBuildModuleCatalogUrl,
-    );
-    return <BuildModuleRepository>[repository];
-  }
-
   int? _resolveSelectedRunId(List<BuildRunSummary> runs) {
     if (runs.isEmpty) {
       return null;
@@ -2038,25 +1674,8 @@ class BuildPageController extends StateNotifier<BuildPageState> {
     return runs.first.id;
   }
 
-  List<SelectedBuildModule> _dedupeSelectedModules(
-    List<SelectedBuildModule> modules,
-  ) {
-    final seen = <String>{};
-    final deduped = <SelectedBuildModule>[];
-    for (final module in modules) {
-      final key = module.workflowEntry.trim().toLowerCase();
-      if (key.isEmpty || seen.contains(key)) {
-        continue;
-      }
-      seen.add(key);
-      deduped.add(module);
-    }
-    return deduped;
-  }
-
   @override
   void dispose() {
-    _catalogClient.close();
     super.dispose();
   }
 }

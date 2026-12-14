@@ -43,6 +43,13 @@ class WorkflowArtifactCoordinator(
     private val loadGenerations = mutableMapOf<Long, Int>()
     private val lastRefreshAt = mutableMapOf<Long, Long>()
 
+    fun cancelWorkspaceLoads() {
+        loadJobs.values.toList().forEach { it.cancel() }
+        loadJobs.clear()
+        loadGenerations.clear()
+        lastRefreshAt.clear()
+    }
+
     fun loadArtifacts(
         runId: Long,
         autoDownload: Boolean = false,
@@ -51,7 +58,7 @@ class WorkflowArtifactCoordinator(
     ) {
         if (runId <= 0L) return
         val state = readState()
-        val username = state.user?.login ?: return
+        val username = state.buildOwner ?: return
         val repoName = state.forkRepo?.name ?: return
         if (!force && loadJobs[runId]?.isActive == true) return
 
@@ -76,6 +83,7 @@ class WorkflowArtifactCoordinator(
                                 toBuildArtifact(artifact, runId, workflowRunTitle(runId))
                             }
                         }
+                        if (state.buildRepositoryLabel != readState().buildRepositoryLabel) return@launch
                         val merged = mergeRemoteArtifacts(readState().artifacts, buildArtifacts)
                         updateState { it.copy(artifacts = merged) }
                         prefs.saveRemoteArtifactsJson(gson.toJson(merged))
@@ -110,11 +118,15 @@ class WorkflowArtifactCoordinator(
         includeCompleted: Boolean = true,
         includeCompletedPureManagers: Boolean = false,
     ) {
-        val runsToRefresh = runsNeedingArtifactRefresh(
+        val known = runsNeedingArtifactRefresh(
             runs,
             includeCompleted = includeCompleted,
             includeCompletedPureManagers = includeCompletedPureManagers,
-        ).take(MAX_REMOTE_ARTIFACT_RUNS)
+        )
+        val probes = if (includeCompleted) runs.filter {
+            it.status == "completed" && it.conclusion == "success" && it !in known
+        }.take(5) else emptyList()
+        val runsToRefresh = (known.take(MAX_REMOTE_ARTIFACT_RUNS) + probes).distinctBy { it.id }
         if (runsToRefresh.isEmpty()) return
 
         val existingArtifacts = readState().artifacts

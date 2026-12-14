@@ -22,8 +22,7 @@ use std::process::Command;
 use uuid::Uuid;
 
 const STORE_SCHEMA_VERSION: u32 = 1;
-const DEFAULT_CONTAINER_IMAGE: &str =
-    "ghcr.io/xingguangcuican6666/abk:2026-07-17-rsync-fix";
+const DEFAULT_CONTAINER_IMAGE: &str = "ghcr.io/xingguangcuican6666/abk:2026-07-17-rsync-fix";
 const DEFAULT_WSL_ROOTFS_TAR_URL: &str =
     "https://github.com/xingguangcuican6666/ABK/releases/download/v1.0.0-wsl/wsl-ubuntu-abk.tar";
 const CONTAINER_HOME_MOUNT_TARGET: &str = "/tmp/abk-home";
@@ -771,14 +770,12 @@ impl LocalBuildManager {
                 &source_instance,
                 request.force.unwrap_or(false),
                 request.skip_deps.unwrap_or(false),
-                None,
             )?,
             LocalBuildBackendKind::Podman => self.build_container_init_command(
                 "podman",
                 &source_instance,
                 request.force.unwrap_or(false),
                 request.skip_deps.unwrap_or(false),
-                None,
             )?,
             _ => {
                 return Err(anyhow!(
@@ -956,7 +953,6 @@ impl LocalBuildManager {
                 request.clean_out.unwrap_or(false),
                 request.reseed.unwrap_or(false),
                 request.no_package.unwrap_or(false),
-                &build_request,
             )?,
             LocalBuildBackendKind::Podman => self.build_container_rebuild_command(
                 "podman",
@@ -964,7 +960,6 @@ impl LocalBuildManager {
                 request.clean_out.unwrap_or(false),
                 request.reseed.unwrap_or(false),
                 request.no_package.unwrap_or(false),
-                &build_request,
             )?,
             _ => {
                 return Err(anyhow!(
@@ -999,7 +994,10 @@ impl LocalBuildManager {
         let source_instance = self.require_source_instance(source_instance_id)?;
         let env_file_path = self.source_env_file_path(&source_instance);
         if !env_file_path.is_file() {
-            if self.inspect_source_materialized_env(&source_instance).is_none() {
+            if self
+                .inspect_source_materialized_env(&source_instance)
+                .is_none()
+            {
                 self.write_generated_source_environment(&source_instance, build_request)?;
             }
         }
@@ -1325,7 +1323,6 @@ impl LocalBuildManager {
         source_instance: &LocalBuildSourceInstance,
         force: bool,
         skip_deps: bool,
-        build_request: Option<&BuildGkiRequest>,
     ) -> Result<CommandSpec> {
         let script_root = self.script_root();
         let script = script_root.join("init.sh");
@@ -1344,13 +1341,7 @@ impl LocalBuildManager {
         if skip_deps {
             script_args.push("--skip-deps".into());
         }
-        self.build_container_command(
-            engine,
-            source_instance,
-            script_root,
-            script_args,
-            build_request,
-        )
+        self.build_container_command(engine, source_instance, script_root, script_args)
     }
 
     fn build_container_rebuild_command(
@@ -1360,7 +1351,6 @@ impl LocalBuildManager {
         clean_out: bool,
         reseed: bool,
         no_package: bool,
-        build_request: &BuildGkiRequest,
     ) -> Result<CommandSpec> {
         let script_root = self.script_root();
         let script = script_root.join("rebuild.sh");
@@ -1374,13 +1364,7 @@ impl LocalBuildManager {
         if no_package {
             script_args.push("--no-package".into());
         }
-        self.build_container_command(
-            engine,
-            source_instance,
-            script_root,
-            script_args,
-            Some(build_request),
-        )
+        self.build_container_command(engine, source_instance, script_root, script_args)
     }
 
     fn build_container_command(
@@ -1389,7 +1373,6 @@ impl LocalBuildManager {
         source_instance: &LocalBuildSourceInstance,
         script_root: PathBuf,
         script_args: Vec<String>,
-        build_request: Option<&BuildGkiRequest>,
     ) -> Result<CommandSpec> {
         let image = container_image_for(match engine {
             "docker" => LocalBuildBackendKind::Docker,
@@ -1415,15 +1398,12 @@ impl LocalBuildManager {
         fs::create_dir_all(&workspace_dir)
             .with_context(|| format!("failed to create {}", workspace_dir.display()))?;
 
-        let mut mounts = vec![
+        let mounts = vec![
             repo_root(),
             self.script_root(),
             workspace_dir.clone(),
             cache_root,
         ];
-        if let Some(build_request) = build_request {
-            mounts.extend(extract_custom_module_paths(build_request));
-        }
         let mounts = normalize_mounts(mounts);
         let (uid, gid) = current_uid_gid();
 
@@ -1661,42 +1641,41 @@ fn shell_quote(value: &str) -> String {
     format!("'{escaped}'")
 }
 
-fn local_build_env_updates(
-    request: &BuildGkiRequest,
-    repo_root: &Path,
-) -> HashMap<String, String> {
-    let custom_modules = request
-        .custom_modules
-        .clone()
+fn local_build_env_updates(request: &BuildGkiRequest, repo_root: &Path) -> HashMap<String, String> {
+    let mut module_repositories = Vec::<String>::new();
+    for repository in request
+        .nyasu_modules
+        .as_deref()
         .unwrap_or_default()
-        .trim()
-        .to_string();
-    let ksu_branch = request
-        .ksu_branch
-        .clone()
-        .unwrap_or_else(|| "Stable".into());
+        .replace('\r', "")
+        .lines()
+        .map(str::trim)
+        .filter(|repository| !repository.is_empty())
+    {
+        if !module_repositories
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(repository))
+        {
+            module_repositories.push(repository.to_string());
+        }
+    }
+    let nyasu_modules = module_repositories.join("\n");
+    let variant = request
+        .ksu_variant
+        .as_deref()
+        .filter(|value| value.eq_ignore_ascii_case("NyaSU"))
+        .map(|_| "NyaSU")
+        .unwrap_or("None");
+    let ksu_branch = "Stable";
 
     let mut updates = HashMap::<String, String>::new();
+    updates.insert("KSU_VARIANT".into(), variant.to_string());
     updates.insert(
-        "KSU_VARIANT".into(),
-        request
-            .ksu_variant
-            .clone()
-            .unwrap_or_else(|| "BakaSU".into())
-            .trim()
-            .to_string(),
+        "KSU_TRACK".into(),
+        local_ksu_track_label(&ksu_branch).into(),
     );
-    updates.insert("KSU_TRACK".into(), local_ksu_track_label(&ksu_branch).into());
-    updates.insert(
-        "KSU_CUSTOM_REF".into(),
-        request
-            .custom_ref
-            .clone()
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-    );
-    updates.insert("ENABLE_SUSFS".into(), bool_env(request.susfs));
+    updates.insert("KSU_CUSTOM_REF".into(), String::new());
+    updates.insert("ENABLE_SUSFS".into(), "false".into());
     updates.insert("USE_ZRAM".into(), bool_env(request.zram));
     updates.insert("ZRAM_FULL_ALGO".into(), bool_env(request.zram_full_algo));
     updates.insert(
@@ -1712,23 +1691,11 @@ fn local_build_env_updates(
     updates.insert("USE_DDK".into(), bool_env(request.ddk));
     updates.insert("USE_NTSYNC".into(), bool_env(request.ntsync));
     updates.insert("USE_NETWORKING".into(), bool_env(request.networking));
-    updates.insert("USE_KPM".into(), bool_env(request.kpm));
-    updates.insert(
-        "KPM_PASSWORD".into(),
-        request
-            .kpm_password
-            .clone()
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-    );
+    updates.insert("USE_KPM".into(), "false".into());
+    updates.insert("KPM_PASSWORD".into(), String::new());
     updates.insert("USE_REKERNEL".into(), bool_env(request.rekernel));
     updates.insert("SUPP_OP".into(), "false".into());
-    updates.insert(
-        "USE_CUSTOM_EXTERNAL_MODULES".into(),
-        bool_env(!custom_modules.is_empty()),
-    );
-    updates.insert("CUSTOM_EXTERNAL_MODULES".into(), custom_modules);
+    updates.insert("NYASU_MODULES".into(), nyasu_modules);
     updates.insert(
         "VIRTUALIZATION_SUPPORT".into(),
         request
@@ -1856,14 +1823,26 @@ impl LocalBuildManager {
             .unwrap_or_else(|| template_branch.clone());
 
         let mut values = HashMap::<String, String>::new();
-        values.insert("ROOT_DIR".into(), self.script_root().to_string_lossy().to_string());
+        values.insert(
+            "ROOT_DIR".into(),
+            self.script_root().to_string_lossy().to_string(),
+        );
         values.insert("SOURCE_INSTANCE_ID".into(), source.id.clone());
         values.insert("STATE_DIR".into(), state_dir.to_string_lossy().to_string());
-        values.insert("SOURCES_DIR".into(), sources_dir.to_string_lossy().to_string());
-        values.insert("WORKSPACE_DIR".into(), workspace_dir.to_string_lossy().to_string());
+        values.insert(
+            "SOURCES_DIR".into(),
+            sources_dir.to_string_lossy().to_string(),
+        );
+        values.insert(
+            "WORKSPACE_DIR".into(),
+            workspace_dir.to_string_lossy().to_string(),
+        );
         values.insert(
             "ARTIFACTS_DIR".into(),
-            workspace_dir.join("artifacts").to_string_lossy().to_string(),
+            workspace_dir
+                .join("artifacts")
+                .to_string_lossy()
+                .to_string(),
         );
         values.insert(
             "LOGS_DIR".into(),
@@ -1890,9 +1869,17 @@ impl LocalBuildManager {
             template_root
                 .file_name()
                 .map(|value| value.to_string_lossy().to_string())
-                .unwrap_or_else(|| format!("AOSP_Kernel_{}_{}", source.android_version, source.kernel_version)),
+                .unwrap_or_else(|| {
+                    format!(
+                        "AOSP_Kernel_{}_{}",
+                        source.android_version, source.kernel_version
+                    )
+                }),
         );
-        values.insert("KERNEL_ROOT".into(), kernel_root.to_string_lossy().to_string());
+        values.insert(
+            "KERNEL_ROOT".into(),
+            kernel_root.to_string_lossy().to_string(),
+        );
         values.insert(
             "DEFCONFIG".into(),
             kernel_root
@@ -1900,22 +1887,34 @@ impl LocalBuildManager {
                 .to_string_lossy()
                 .to_string(),
         );
-        values.insert("ABK_SOURCE".into(), self.repo_root.to_string_lossy().to_string());
+        values.insert(
+            "ABK_SOURCE".into(),
+            self.repo_root.to_string_lossy().to_string(),
+        );
         values.insert(
             "ANYKERNEL3_SOURCE".into(),
             sources_dir.join("AnyKernel3").to_string_lossy().to_string(),
         );
         values.insert(
             "KERNEL_PATCHES_SOURCE".into(),
-            sources_dir.join("kernel_patches").to_string_lossy().to_string(),
+            sources_dir
+                .join("kernel_patches")
+                .to_string_lossy()
+                .to_string(),
         );
         values.insert(
             "SUKISU_PATCHES_SOURCE".into(),
-            sources_dir.join("SukiSU_patch").to_string_lossy().to_string(),
+            sources_dir
+                .join("SukiSU_patch")
+                .to_string_lossy()
+                .to_string(),
         );
         values.insert(
             "ACTION_BUILD_SOURCE".into(),
-            sources_dir.join("Action-Build").to_string_lossy().to_string(),
+            sources_dir
+                .join("Action-Build")
+                .to_string_lossy()
+                .to_string(),
         );
         values.insert(
             "SUSFS_SOURCE".into(),
@@ -1969,22 +1968,17 @@ impl LocalBuildManager {
         );
         values.insert(
             "CCACHE_DIR".into(),
-            workspace_dir.join("cache/ccache").to_string_lossy().to_string(),
-        );
-        values.insert(
-            "BAZEL_DISK_CACHE".into(),
-            workspace_dir.join("cache/bazel-disk").to_string_lossy().to_string(),
-        );
-        values.insert(
-            "CUSTOM_EXTERNAL_MODULES_MANIFEST".into(),
             workspace_dir
-                .join("state/custom_external_modules.tsv")
+                .join("cache/ccache")
                 .to_string_lossy()
                 .to_string(),
         );
         values.insert(
-            "CUSTOM_EXTERNAL_MODULES_ROOT".into(),
-            workspace_dir.join("custom_modules").to_string_lossy().to_string(),
+            "BAZEL_DISK_CACHE".into(),
+            workspace_dir
+                .join("cache/bazel-disk")
+                .to_string_lossy()
+                .to_string(),
         );
         values.insert(
             "TEMPLATE_ANDROID_VERSION".into(),
@@ -1995,7 +1989,10 @@ impl LocalBuildManager {
             source.kernel_version.clone(),
         );
         values.insert("TEMPLATE_SUB_LEVEL".into(), template_sublevel.clone());
-        values.insert("TEMPLATE_OS_PATCH_LEVEL".into(), template_patch_level.clone());
+        values.insert(
+            "TEMPLATE_OS_PATCH_LEVEL".into(),
+            template_patch_level.clone(),
+        );
         values.insert("TEMPLATE_BRANCH".into(), template_branch.clone());
         values.insert("TEMPLATE_COMMON_BRANCH".into(), template_common_branch);
         values.insert("ANDROID_VERSION".into(), source.android_version.clone());
@@ -2013,19 +2010,14 @@ impl LocalBuildManager {
             "KSU_VARIANT".into(),
             build_request
                 .ksu_variant
-                .clone()
-                .unwrap_or_else(|| String::from("BakaSU")),
+                .as_deref()
+                .filter(|value| value.eq_ignore_ascii_case("NyaSU"))
+                .map(|_| String::from("NyaSU"))
+                .unwrap_or_else(|| String::from("None")),
         );
-        values.insert(
-            "KSU_TRACK".into(),
-            local_ksu_track_label(build_request.ksu_branch.as_deref().unwrap_or("Stable"))
-                .into(),
-        );
-        values.insert(
-            "KSU_CUSTOM_REF".into(),
-            build_request.custom_ref.clone().unwrap_or_default(),
-        );
-        values.insert("ENABLE_SUSFS".into(), bool_env(build_request.susfs));
+        values.insert("KSU_TRACK".into(), "Stable(标准)".into());
+        values.insert("KSU_CUSTOM_REF".into(), String::new());
+        values.insert("ENABLE_SUSFS".into(), "false".into());
         values.insert("USE_ZRAM".into(), bool_env(build_request.zram));
         values.insert(
             "ZRAM_FULL_ALGO".into(),
@@ -2039,25 +2031,13 @@ impl LocalBuildManager {
         values.insert("USE_DDK".into(), bool_env(build_request.ddk));
         values.insert("USE_NTSYNC".into(), bool_env(build_request.ntsync));
         values.insert("USE_NETWORKING".into(), bool_env(build_request.networking));
-        values.insert("USE_KPM".into(), bool_env(build_request.kpm));
-        values.insert(
-            "KPM_PASSWORD".into(),
-            build_request.kpm_password.clone().unwrap_or_default(),
-        );
+        values.insert("USE_KPM".into(), "false".into());
+        values.insert("KPM_PASSWORD".into(), String::new());
         values.insert("USE_REKERNEL".into(), bool_env(build_request.rekernel));
         values.insert("SUPP_OP".into(), "false".into());
         values.insert(
-            "USE_CUSTOM_EXTERNAL_MODULES".into(),
-            bool_env(!build_request
-                .custom_modules
-                .clone()
-                .unwrap_or_default()
-                .trim()
-                .is_empty()),
-        );
-        values.insert(
-            "CUSTOM_EXTERNAL_MODULES".into(),
-            build_request.custom_modules.clone().unwrap_or_default(),
+            "NYASU_MODULES".into(),
+            build_request.nyasu_modules.clone().unwrap_or_default(),
         );
         values.insert(
             "VIRTUALIZATION_SUPPORT".into(),
@@ -2089,7 +2069,11 @@ impl LocalBuildManager {
 }
 
 fn bool_env(value: bool) -> String {
-    if value { "true".into() } else { "false".into() }
+    if value {
+        "true".into()
+    } else {
+        "false".into()
+    }
 }
 
 /// Upstream Droidspaces release the GKI kABI patches and their required defconfig
@@ -2127,12 +2111,8 @@ fn resolve_droidspaces_ref(repo_root: &Path) -> String {
     DEFAULT_DROIDSPACES_REF.to_string()
 }
 
-fn local_ksu_track_label(value: &str) -> &'static str {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "dev" => "Dev(开发)",
-        "custom" => "Custom(自定义)",
-        _ => "Stable(标准)",
-    }
+fn local_ksu_track_label(_value: &str) -> &'static str {
+    "Stable(标准)"
 }
 
 fn strip_shell_quotes(value: &str) -> &str {
@@ -2309,7 +2289,7 @@ fn source_instance_id(kernel_line_id: &str, branch_month: &str) -> String {
 fn default_build_request_for_source(source_instance: &LocalBuildSourceInstance) -> BuildGkiRequest {
     BuildGkiRequest {
         target: "custom".into(),
-        ksu_variant: Some("BakaSU".into()),
+        ksu_variant: Some("None".into()),
         ksu_branch: Some("Stable".into()),
         version: Some(String::new()),
         revision: Some(if source_instance.kernel_version == "5.10" {
@@ -2319,14 +2299,14 @@ fn default_build_request_for_source(source_instance: &LocalBuildSourceInstance) 
         }),
         custom_ref: Some(String::new()),
         build_time: Some(String::new()),
-        custom_modules: Some(String::new()),
+        nyasu_modules: Some(String::new()),
         kpm_password: Some(String::new()),
         virt: Some("off".into()),
         zram: false,
         bbg: false,
         ddk: false,
         kpm: false,
-        susfs: true,
+        susfs: false,
         rekernel: false,
         ntsync: false,
         networking: false,
@@ -2351,6 +2331,38 @@ fn normalize_build_request(
     mut build_request: BuildGkiRequest,
     source_instance: &LocalBuildSourceInstance,
 ) -> BuildGkiRequest {
+    build_request.ksu_variant = Some(
+        build_request
+            .ksu_variant
+            .as_deref()
+            .filter(|value| value.eq_ignore_ascii_case("NyaSU"))
+            .map(|_| "NyaSU")
+            .unwrap_or("None")
+            .to_string(),
+    );
+    build_request.ksu_branch = Some("Stable".into());
+    build_request.custom_ref = Some(String::new());
+    build_request.susfs = false;
+    build_request.kpm = false;
+    build_request.kpm_password = Some(String::new());
+    let mut nyasu_modules = Vec::new();
+    for repository in build_request
+        .nyasu_modules
+        .as_deref()
+        .unwrap_or_default()
+        .replace('\r', "")
+        .lines()
+        .map(str::trim)
+        .filter(|repository| !repository.is_empty())
+    {
+        if !nyasu_modules
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(repository))
+        {
+            nyasu_modules.push(repository.to_string());
+        }
+    }
+    build_request.nyasu_modules = Some(nyasu_modules.join("\n"));
     build_request.target = "custom".into();
     build_request.android_version = Some(source_instance.android_version.clone());
     build_request.kernel_version = Some(source_instance.kernel_version.clone());
@@ -2421,7 +2433,9 @@ fn powershell_quote(value: &str) -> String {
 
 fn build_wsl_import_command(data_root: &Path) -> Result<CommandSpec> {
     if !cfg!(windows) {
-        return Err(anyhow!("WSL backend installation is available on Windows only"));
+        return Err(anyhow!(
+            "WSL backend installation is available on Windows only"
+        ));
     }
     let wsl_root = data_root.join("wsl");
     let tar_path = wsl_root.join("wsl-ubuntu-abk.tar");
@@ -2550,7 +2564,9 @@ fn inspect_container_backend(program: &str, image: &str) -> BackendProbe {
                     || lower.contains("not found")
                     || lower.contains("image not known")
                 {
-                    Some(format!("Pull {image} into the local {program} image store."))
+                    Some(format!(
+                        "Pull {image} into the local {program} image store."
+                    ))
                 } else {
                     None
                 },
@@ -2653,36 +2669,6 @@ fn current_uid_gid() -> (u32, u32) {
     }
 }
 
-fn extract_custom_module_paths(build_request: &BuildGkiRequest) -> Vec<PathBuf> {
-    build_request
-        .custom_modules
-        .as_deref()
-        .unwrap_or_default()
-        .split('|')
-        .filter_map(parse_custom_module_path)
-        .collect()
-}
-
-fn parse_custom_module_path(entry: &str) -> Option<PathBuf> {
-    let head = entry.trim().split(';').next()?.trim();
-    if head.is_empty() {
-        return None;
-    }
-    let path = head
-        .strip_prefix("module:")
-        .or_else(|| head.strip_prefix("set:"))
-        .unwrap_or(head)
-        .split('#')
-        .next()
-        .unwrap_or_default()
-        .trim();
-    if path.starts_with('/') {
-        Some(PathBuf::from(path))
-    } else {
-        None
-    }
-}
-
 fn normalize_mounts(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut unique = paths
         .into_iter()
@@ -2780,6 +2766,67 @@ fn now_ms() -> u64 {
 mod tests {
     use super::*;
 
+    fn build_request(variant: &str, modules: &str) -> BuildGkiRequest {
+        BuildGkiRequest {
+            target: "custom".into(),
+            ksu_variant: Some(variant.into()),
+            ksu_branch: Some("Custom".into()),
+            version: None,
+            revision: None,
+            custom_ref: Some("legacy-ref".into()),
+            build_time: None,
+            nyasu_modules: Some(modules.into()),
+            kpm_password: Some("legacy-password".into()),
+            virt: None,
+            zram: false,
+            bbg: false,
+            ddk: false,
+            kpm: true,
+            susfs: true,
+            rekernel: false,
+            ntsync: false,
+            networking: false,
+            zram_full_algo: false,
+            zram_extra_algos: None,
+            android_version: Some("android14".into()),
+            kernel_version: Some("6.1".into()),
+            sub_level: Some("162".into()),
+            os_patch_level: Some("2026-03".into()),
+            force: None,
+        }
+    }
+
+    #[test]
+    fn local_build_accepts_only_none_or_nyasu_and_forces_nyasu_main() {
+        let repo = repo_root();
+        let nyasu = local_build_env_updates(
+            &build_request(
+                "NyaSU",
+                " https://example.test/one.git \n\nhttps://example.test/two.git\n",
+            ),
+            &repo,
+        );
+        assert_eq!(nyasu["KSU_VARIANT"], "NyaSU");
+        assert_eq!(nyasu["KSU_TRACK"], "Stable(标准)");
+        assert_eq!(nyasu["KSU_CUSTOM_REF"], "");
+        assert_eq!(
+            nyasu["NYASU_MODULES"],
+            "https://example.test/one.git\nhttps://example.test/two.git"
+        );
+        assert_eq!(nyasu["ENABLE_SUSFS"], "false");
+        assert_eq!(nyasu["USE_KPM"], "false");
+        assert_eq!(nyasu["KPM_PASSWORD"], "");
+
+        let none = local_build_env_updates(
+            &build_request("None", "https://example.test/linux-patches.git"),
+            &repo,
+        );
+        assert_eq!(none["KSU_VARIANT"], "None");
+        assert_eq!(none["NYASU_MODULES"], "https://example.test/linux-patches.git");
+        assert_eq!(none["ENABLE_SUSFS"], "false");
+        assert_eq!(none["USE_KPM"], "false");
+    }
+
     #[test]
     fn droidspaces_ref_falls_back_through_env_and_config() {
         // Process-wide env would shadow config/config; tests run in parallel threads,
@@ -2805,8 +2852,11 @@ mod tests {
         assert_eq!(resolve_droidspaces_ref(&missing), DEFAULT_DROIDSPACES_REF);
 
         // An unpinned commit hash is accepted verbatim.
-        fs::write(&config, "droidspaces=4344dc5fc4ab981f1cf2df54c93bf32a6ebbdc85\n")
-            .expect("write sha pin");
+        fs::write(
+            &config,
+            "droidspaces=4344dc5fc4ab981f1cf2df54c93bf32a6ebbdc85\n",
+        )
+        .expect("write sha pin");
         assert_eq!(
             resolve_droidspaces_ref(&dir),
             "4344dc5fc4ab981f1cf2df54c93bf32a6ebbdc85"
@@ -2899,7 +2949,7 @@ mod tests {
         };
 
         let command = manager
-            .build_container_init_command("docker", &source, false, true, None)
+            .build_container_init_command("docker", &source, false, true)
             .expect("command");
 
         assert!(command
@@ -2957,10 +3007,10 @@ mod tests {
         };
 
         let command_a = manager
-            .build_container_init_command("docker", &source_a, false, true, None)
+            .build_container_init_command("docker", &source_a, false, true)
             .expect("command a");
         let command_b = manager
-            .build_container_init_command("docker", &source_b, false, true, None)
+            .build_container_init_command("docker", &source_b, false, true)
             .expect("command b");
 
         let workspace_a = manager

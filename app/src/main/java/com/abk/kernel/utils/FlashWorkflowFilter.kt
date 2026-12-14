@@ -1,6 +1,7 @@
 package com.abk.kernel.utils
 
 import com.abk.kernel.data.model.BuildParameterSummary
+import com.abk.kernel.data.model.KSU_VARIANT_NYASU
 import com.abk.kernel.data.model.KSU_VARIANT_BAKASU
 import com.abk.kernel.data.model.KSU_VARIANT_SUKISU
 import com.abk.kernel.data.model.KernelSupport
@@ -11,16 +12,17 @@ import com.abk.kernel.data.model.isManagerDevBuild
 import com.abk.kernel.data.model.isPureManagerBuild
 import com.abk.kernel.data.model.workflowNameIndicatesManagerDev
 
-enum class FlashFilterKernelKind { BakaSu, SukiSu, Official, None }
+enum class FlashFilterKernelKind { NyaSu, BakaSu, SukiSu, Official, None }
 
 enum class FlashFilterManagerKind { Release, Dev }
 
-enum class FlashFilterWorkflowState { Running, Finished }
+enum class FlashFilterWorkflowState { Running, Finished, Success, Failed, Cancelled }
 
 data class FlashFilter(
     val kernelEnabled: Boolean = true,
     val kernelKinds: Set<FlashFilterKernelKind> = emptySet(),
     val workflowStates: Set<FlashFilterWorkflowState> = emptySet(),
+    val root: String? = null,
 )
 
 enum class WorkflowPrimary { Kernel, Manager, Unknown }
@@ -76,18 +78,20 @@ object FlashWorkflowFilter {
         summary: BuildParameterSummary?,
         fallbackVariant: String?
     ): FlashFilterKernelKind? {
-        val raw = summary?.ksuVariant.orEmpty().ifBlank { fallbackVariant.orEmpty() }
-        val v = raw.lowercase()
-        if (v.isBlank()) return null
-        // Shared classifier first: "ReSukiSU"/"ReSuki"/"Baka-SU" spellings must land on
-        // BakaSu even though they contain "sukisu"/"suki".
-        when (KernelSupport.inferRuntimeKsuFamily(v)) {
-            KSU_VARIANT_BAKASU -> return FlashFilterKernelKind.BakaSu
-            KSU_VARIANT_SUKISU -> return FlashFilterKernelKind.SukiSu
-        }
-        return when {
-            "kernelsu" in v || "official" in v -> FlashFilterKernelKind.Official
-            else -> FlashFilterKernelKind.None
+        return classifyVariant(summary?.ksuVariant) ?: classifyVariant(fallbackVariant)
+    }
+
+    private fun classifyVariant(raw: String?): FlashFilterKernelKind? {
+        val v = raw.orEmpty().trim().lowercase()
+        return when (KernelSupport.inferRuntimeKsuFamily(v)) {
+            KSU_VARIANT_NYASU -> FlashFilterKernelKind.NyaSu
+            KSU_VARIANT_BAKASU -> FlashFilterKernelKind.BakaSu
+            KSU_VARIANT_SUKISU -> FlashFilterKernelKind.SukiSu
+            else -> when {
+                v in setOf("none", "no root", "rootless", "无 ksu", "无 root") -> FlashFilterKernelKind.None
+                "kernelsu" in v || "official" in v -> FlashFilterKernelKind.Official
+                else -> null
+            }
         }
     }
 
@@ -99,11 +103,13 @@ object FlashWorkflowFilter {
         workflowState: FlashFilterWorkflowState?
     ): Boolean {
         if (filter.workflowStates.isNotEmpty()) {
-            if (workflowState == null || workflowState !in filter.workflowStates) return false
+            val finished = workflowState != null && workflowState != FlashFilterWorkflowState.Running
+            if (workflowState !in filter.workflowStates &&
+                !(finished && FlashFilterWorkflowState.Finished in filter.workflowStates)) return false
         }
         return when (primary) {
             WorkflowPrimary.Kernel -> matchesKernelKindFilter(filter, kernelKind, workflowState)
-            WorkflowPrimary.Manager -> true
+            WorkflowPrimary.Manager -> filter.kernelKinds.isEmpty()
             WorkflowPrimary.Unknown -> {
                 if (!filter.kernelEnabled) return false
                 matchesKernelKindFilter(filter, kernelKind, workflowState)

@@ -1,6 +1,5 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class
+    androidx.compose.material3.ExperimentalMaterial3Api::class
 )
 
 package com.abk.kernel.ui.screens
@@ -15,31 +14,40 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
@@ -54,7 +62,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -65,6 +72,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abk.kernel.R
@@ -75,28 +83,35 @@ import com.abk.kernel.data.model.downloadFileName
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.blur.blurredCardBackground
 import com.abk.kernel.ui.blur.blurredCardSurfaceColor
-import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
 import com.abk.kernel.ui.components.AbkInlineLoadingPill
+import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
+import com.abk.kernel.ui.components.AppButton
+import com.abk.kernel.ui.components.AppDialog
+import com.abk.kernel.ui.components.AppHeroCard
+import com.abk.kernel.ui.components.AppIconButton
+import com.abk.kernel.ui.components.AppSectionCard
+import com.abk.kernel.ui.components.AppSpinner
+import com.abk.kernel.ui.components.AppStatusChip
+import com.abk.kernel.ui.components.AppSwitch
+import com.abk.kernel.ui.components.AppTextButton
+import com.abk.kernel.ui.components.AppTonalButton
+import com.abk.kernel.ui.components.AppTopBar
+import com.abk.kernel.ui.components.HomeTopBar
 import com.abk.kernel.ui.components.ObserveChildPageVisibility
+import com.abk.kernel.ui.components.ShimmerLinearProgress
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
 import com.abk.kernel.ui.components.childPageScrimExitTransition
+import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
 import com.abk.kernel.ui.components.rememberChildPageBackController
 import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
-import com.abk.kernel.ui.components.ExpressiveSwitch
-import com.abk.kernel.ui.components.ExpressiveHeroCard
-import com.abk.kernel.ui.components.ExpressiveSectionCard
-import com.abk.kernel.ui.components.ExpressiveStatusChip
-import com.abk.kernel.ui.components.ExpressiveTopBar
-import com.abk.kernel.ui.components.ShimmerLinearProgress
-import com.abk.kernel.ui.components.rememberAbkInteractiveRefreshPresentation
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.ui.webui.ModuleWebUiActivity
 import com.abk.kernel.utils.DownloadUtils
 import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.viewmodel.MainViewModel
-import com.abk.kernel.viewmodel.RuntimeModuleUpdateInfo
+import com.abk.kernel.viewmodel.MainUiState
 import com.abk.kernel.viewmodel.RuntimeModuleUpdateTarget
 import com.abk.kernel.viewmodel.findRuntimeModuleUpdateTarget
 import com.abk.kernel.viewmodel.resolveRuntimeModuleChangelog
@@ -115,7 +130,11 @@ fun RuntimeHomeScreen(
     vm: MainViewModel,
     outerPadding: PaddingValues = PaddingValues(0.dp),
     onSwitchToClassic: () -> Unit,
-    onManagerPatchPageVisibleChange: (Boolean) -> Unit = {}
+    onManagerPatchPageVisibleChange: (Boolean) -> Unit = {},
+    onOpenInstalledModules: () -> Unit = {},
+    onOpenModuleRepository: () -> Unit = {},
+    onOpenRootAuth: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsState()
     val refreshPresentation = rememberAbkInteractiveRefreshPresentation(loading = state.abkRuntimeLoading)
@@ -170,69 +189,40 @@ fun RuntimeHomeScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
-                    title = "AnyBase Kernel",
-                    compactTitle = true,
+                HomeTopBar(
+                    onSwitch = onSwitchToClassic,
+                    switchLabel = stringResource(R.string.nav_status),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled,
-                    actions = {
-                        IconButton(onClick = {
-                            refreshPresentation.beginRefresh()
-                            vm.refreshAbkRuntimeStatus()
-                        }) {
-                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.runtime_refresh))
-                        }
-                        IconButton(onClick = onSwitchToClassic) {
-                            Icon(Icons.Default.SwapHoriz, contentDescription = stringResource(R.string.nav_status))
-                        }
+                    onRefresh = {
+                        refreshPresentation.beginRefresh()
+                        vm.refreshAbkRuntimeStatus()
                     }
                 )
             }
         ) { topBarHeight ->
-            Column(
+            RuntimeHomeContent(
+                state = state,
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = AbkScreenHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Spacer(Modifier.height(topBarHeight + 16.dp))
-                RuntimeStatusHeader(
-                    runtimeStatus = state.abkRuntimeStatus,
-                    hasNativeManagerPermission = state.hasNativeManagerPermission,
-                    loading = state.abkRuntimeLoading,
-                    error = state.abkRuntimeError,
-                    onRefresh = {
-                        refreshPresentation.beginRefresh()
-                        vm.refreshAbkRuntimeStatus()
-                    },
-                    onOpenManagerPatch = {
-                        childPageBack.resetProgress()
-                        managerPatchBackEnabled = true
-                        showManagerPatchPage = true
-                    }
-                )
-
-                Crossfade(targetState = showRefreshLoading, label = "runtime-home-refresh") { refreshing ->
-                    if (refreshing) {
-                        AbkInlineLoadingPill(
-                            text = stringResource(R.string.runtime_refreshing_status),
-                            modifier = Modifier.fillMaxWidth(),
-                            compact = false
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            state.abkRuntimeStatus?.let { runtimeStatus ->
-                                RuntimeManagerCard(runtimeStatus)
-                                RuntimeBuildParametersCard(runtimeStatus)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(80.dp + outerPadding.calculateBottomPadding()))
-            }
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                topBarHeight = topBarHeight,
+                bottomPadding = outerPadding.calculateBottomPadding(),
+                refreshing = showRefreshLoading,
+                onRefresh = {
+                    refreshPresentation.beginRefresh()
+                    vm.refreshAbkRuntimeStatus()
+                },
+                onOpenManagerPatch = {
+                    childPageBack.resetProgress()
+                    managerPatchBackEnabled = true
+                    showManagerPatchPage = true
+                },
+                onOpenInstalledModules = onOpenInstalledModules,
+                onOpenModuleRepository = onOpenModuleRepository,
+                onOpenRootAuth = onOpenRootAuth,
+                onOpenSettings = onOpenSettings
+            )
         }
 
         managerPatchPageTransition.AnimatedVisibility(
@@ -521,12 +511,12 @@ fun InstalledModulesScreen(
             blurConfig = state.blurConfig,
             containerColor = appPageBackgroundColor(uiSurfaceColor(MaterialTheme.colorScheme.surface)),
             topBar = {
-                ExpressiveTopBar(
+                AppTopBar(
                     title = stringResource(R.string.runtime_installed_modules_title),
                     scrollBehavior = scrollBehavior,
                     enableBlur = state.blurEnabled,
                     actions = {
-                        IconButton(onClick = {
+                        AppIconButton(onClick = {
                             refreshPresentation.beginRefresh()
                             vm.refreshAbkRuntimeStatus()
                         }) {
@@ -544,7 +534,7 @@ fun InstalledModulesScreen(
                     .padding(horizontal = AbkScreenHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Spacer(Modifier.height(topBarHeight + 16.dp))
+                Spacer(Modifier.height(topBarHeight))
                 RuntimeModuleSearchField(query, onValueChange = { query = it })
 
             when {
@@ -653,10 +643,10 @@ fun InstalledModulesScreen(
     }
 
     if (state.abkRuntimeModuleActionTitle != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = vm::dismissRuntimeModuleActionOutput,
             confirmButton = {
-            TextButton(onClick = vm::dismissRuntimeModuleActionOutput) {
+            AppTextButton(onClick = vm::dismissRuntimeModuleActionOutput) {
                     Text(stringResource(R.string.close))
                 }
             },
@@ -747,6 +737,169 @@ fun InstalledModulesScreen(
 }
 
 @Composable
+internal fun RuntimeHomeContent(
+    state: MainUiState,
+    modifier: Modifier = Modifier,
+    topBarHeight: Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
+    refreshing: Boolean,
+    systemKernelVersion: String? = null,
+    onRefresh: () -> Unit,
+    onOpenManagerPatch: () -> Unit,
+    onOpenInstalledModules: () -> Unit,
+    onOpenModuleRepository: () -> Unit,
+    onOpenRootAuth: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val currentKernelVersion = systemKernelVersion ?: remember { RootUtils.getKernelVersion() }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = AbkScreenHorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Spacer(Modifier.height(topBarHeight))
+        RuntimeStatusHeader(
+            runtimeStatus = state.abkRuntimeStatus,
+            hasNativeManagerPermission = state.hasNativeManagerPermission,
+            loading = state.abkRuntimeLoading,
+            error = state.abkRuntimeError,
+            onRefresh = onRefresh,
+            onOpenManagerPatch = onOpenManagerPatch
+        )
+
+        RuntimeHomeQuickActions(
+            rootGranted = state.rootGranted,
+            hasNativeManagerPermission = state.hasNativeManagerPermission,
+            moduleCount = state.abkRuntimeStatus?.modules?.size ?: 0,
+            onOpenInstalledModules = onOpenInstalledModules,
+            onOpenModuleRepository = onOpenModuleRepository,
+            onOpenRootAuth = onOpenRootAuth,
+            onOpenSettings = onOpenSettings
+        )
+
+        if (refreshing) {
+            AbkInlineLoadingPill(
+                text = stringResource(R.string.runtime_refreshing_status),
+                modifier = Modifier.fillMaxWidth(),
+                compact = false
+            )
+        }
+        state.abkRuntimeStatus?.let { runtimeStatus ->
+            RuntimeManagerCard(runtimeStatus)
+            RuntimeBuildParametersCard(runtimeStatus, currentKernelVersion)
+        }
+
+        Spacer(Modifier.height(80.dp + bottomPadding))
+    }
+}
+
+private data class RuntimeHomeShortcut(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val onClick: () -> Unit
+)
+
+@Composable
+internal fun RuntimeHomeQuickActions(
+    rootGranted: Boolean,
+    hasNativeManagerPermission: Boolean,
+    moduleCount: Int,
+    onOpenInstalledModules: () -> Unit,
+    onOpenModuleRepository: () -> Unit,
+    onOpenRootAuth: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val installedModulesAction = if (rootGranted) RuntimeHomeShortcut(
+        title = stringResource(R.string.nav_installed_modules),
+        subtitle = stringResource(R.string.runtime_module_count, moduleCount),
+        icon = Icons.Default.Extension,
+        onClick = onOpenInstalledModules
+    ) else null
+    val moduleRepositoryAction = RuntimeHomeShortcut(
+        title = stringResource(R.string.nav_modules),
+        subtitle = stringResource(R.string.runtime_shortcut_repositories_desc),
+        icon = Icons.Default.LibraryBooks,
+        onClick = onOpenModuleRepository
+    )
+    val rootAuthAction = if (hasNativeManagerPermission) RuntimeHomeShortcut(
+        title = stringResource(R.string.nav_root_auth),
+        subtitle = stringResource(if (rootGranted) R.string.runtime_shortcut_root_ready else R.string.runtime_shortcut_root_needs_setup),
+        icon = Icons.Default.Security,
+        onClick = onOpenRootAuth
+    ) else null
+    val settingsAction = RuntimeHomeShortcut(
+        title = stringResource(R.string.nav_settings),
+        subtitle = stringResource(R.string.runtime_shortcut_settings_desc),
+        icon = Icons.Default.Settings,
+        onClick = onOpenSettings
+    )
+    val actions = listOfNotNull(installedModulesAction, moduleRepositoryAction, rootAuthAction, settingsAction)
+
+    AppSectionCard(
+        title = stringResource(R.string.runtime_shortcuts_title),
+        icon = Icons.Default.Tune
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.chunked(2).forEach { rowActions ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowActions.forEach { action ->
+                        RuntimeHomeShortcutCard(action, Modifier.weight(1f))
+                    }
+                    if (rowActions.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuntimeHomeShortcutCard(action: RuntimeHomeShortcut, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .heightIn(min = 90.dp)
+            .clickable(onClick = action.onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = colors.primaryContainer) {
+                    Icon(
+                        action.icon,
+                        null,
+                        modifier = Modifier.padding(8.dp).size(18.dp),
+                        tint = colors.onPrimaryContainer
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+            }
+            Text(
+                action.title,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                action.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun RuntimeStatusHeader(
     runtimeStatus: AbkRuntimeStatus?,
     hasNativeManagerPermission: Boolean,
@@ -755,17 +908,9 @@ private fun RuntimeStatusHeader(
     onRefresh: () -> Unit,
     onOpenManagerPatch: (() -> Unit)? = null
 ) {
-    val clickableModifier = if (onOpenManagerPatch != null) {
-        Modifier.clickable(onClick = onOpenManagerPatch)
-    } else {
-        Modifier
-    }
-    ExpressiveHeroCard(
-        title = when {
-            runtimeStatus != null && hasNativeManagerPermission -> stringResource(R.string.runtime_manager_active)
-            runtimeStatus != null -> stringResource(R.string.runtime_manager_inactive_title)
-            else -> stringResource(R.string.runtime_manager_inactive_title)
-        },
+    val active = runtimeStatus != null && hasNativeManagerPermission
+    AppHeroCard(
+        title = stringResource(if (active) R.string.runtime_manager_active else R.string.runtime_manager_inactive_title),
         subtitle = runtimeStatus?.let {
             if (!hasNativeManagerPermission && !error.isNullOrBlank()) {
                 error
@@ -774,27 +919,16 @@ private fun RuntimeStatusHeader(
                 "$managerName · ABK ${it.abkVersion.ifBlank { "unknown" }} · ${stringResource(R.string.runtime_module_count, it.modules.size)}"
             }
         } ?: (error ?: stringResource(R.string.runtime_inactive_desc)),
-        icon = if (runtimeStatus != null && hasNativeManagerPermission) Icons.Default.CheckCircle else Icons.Default.Error,
-        containerColor = if (runtimeStatus != null && hasNativeManagerPermission) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        contentColor = if (runtimeStatus != null && hasNativeManagerPermission) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = clickableModifier,
+        icon = if (active) Icons.Default.CheckCircleOutline else Icons.Default.Error,
         badge = {
             runtimeStatus?.let {
-                ExpressiveStatusChip(
+                AppStatusChip(
                     label = "schema ${it.schema}",
                     icon = Icons.Default.Tune,
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (it.abkCommit.isNotBlank()) {
-                    ExpressiveStatusChip(
+                    AppStatusChip(
                         label = it.abkCommit,
                         icon = Icons.Default.Memory,
                         color = MaterialTheme.colorScheme.secondary
@@ -803,49 +937,82 @@ private fun RuntimeStatusHeader(
             }
         }
     ) {
+        dev.abk.ui.AbkContours(
+            progress = if (loading) 1f else .35f,
+            modifier = Modifier.fillMaxWidth().height(60.dp)
+        )
         if (runtimeStatus == null) {
-            Button(
+            AppButton(
                 onClick = onRefresh,
                 enabled = !loading,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    AppSpinner(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Default.Refresh, null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.runtime_recheck))
                 }
             }
+        } else if (onOpenManagerPatch != null) {
+            AppTextButton(
+                onClick = onOpenManagerPatch,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+            ) {
+                Text(stringResource(R.string.runtime_manager_open))
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.ChevronRight, null, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun RuntimeManagerCard(runtimeStatus: AbkRuntimeStatus) {
+internal fun RuntimeManagerCard(runtimeStatus: AbkRuntimeStatus) {
     val manager = runtimeStatus.manager ?: return
     val backend = runtimeStatus.runtimeBackend
-    ExpressiveSectionCard(
+    val diagnostics = manager.diagnostics.plus(backend?.diagnostics.orEmpty()).distinct()
+    var expanded by rememberSaveable(runtimeStatus.abkCommit, manager.version) {
+        mutableStateOf(diagnostics.isNotEmpty())
+    }
+    val managerName = manager.displayName.ifBlank { manager.variant }
+    val managerSubtitle = listOf(managerName, manager.version.takeIf { it.isNotBlank() })
+        .filterNotNull()
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    val capabilities = manager.capabilities
+        .plus(backend?.capabilities.orEmpty())
+        .map { runtimeCapabilityLabel(it) }
+        .ifEmpty { listOf("Root Shell") }
+        .distinct()
+    AppSectionCard(
         title = stringResource(R.string.runtime_manager_title),
-        subtitle = stringResource(R.string.runtime_manager_desc),
-        icon = Icons.Default.Memory
+        subtitle = managerSubtitle.ifBlank { stringResource(R.string.runtime_manager_desc) },
+        icon = Icons.Default.Memory,
+        trailingContent = {
+            AppTextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text(stringResource(if (expanded) R.string.runtime_details_hide else R.string.runtime_manager_details_button))
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, modifier = Modifier.size(18.dp))
+            }
+        }
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            RuntimeInfoRow(stringResource(R.string.runtime_type), manager.displayName.ifBlank { manager.variant })
-            RuntimeInfoRow(stringResource(R.string.runtime_version), manager.version)
-            RuntimeInfoRow(stringResource(R.string.runtime_source), runtimeBackendLabel(manager.backend))
-            runtimeStatus.workMode.takeIf { it.isNotBlank() }?.let { workMode ->
-                RuntimeInfoRow(stringResource(R.string.runtime_work_mode), runtimeWorkModeLabel(workMode))
-            }
-            if (backend != null && backend != manager) {
-                Spacer(Modifier.height(2.dp))
-                RuntimeInfoRow(stringResource(R.string.runtime_backend), backend.displayName.ifBlank { backend.variant })
-                RuntimeInfoRow(stringResource(R.string.runtime_backend_version), backend.version)
-                RuntimeInfoRow(stringResource(R.string.runtime_compat_layer), runtimeBackendLabel(backend.backend))
-            }
-            val diagnostics = manager.diagnostics
-                .plus(backend?.diagnostics.orEmpty())
-                .distinct()
+        AppStatusChip(
+            label = stringResource(if (manager.active) R.string.runtime_manager_active else R.string.runtime_manager_inactive),
+            icon = if (manager.active) Icons.Default.CheckCircle else Icons.Default.Error,
+            color = if (manager.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        )
+        RuntimeInfoRow(
+            stringResource(R.string.runtime_backend),
+            backend?.displayName?.ifBlank { backend.variant } ?: managerName
+        )
+        runtimeStatus.workMode.takeIf { it.isNotBlank() }?.let { workMode ->
+            RuntimeInfoRow(stringResource(R.string.runtime_work_mode), runtimeWorkModeLabel(workMode))
+        }
+        if (diagnostics.isNotEmpty()) {
             diagnostics.forEach { message ->
                 Text(
                     text = message,
@@ -853,17 +1020,24 @@ private fun RuntimeManagerCard(runtimeStatus: AbkRuntimeStatus) {
                     color = MaterialTheme.colorScheme.error
                 )
             }
-            val chips = manager.capabilities
-                .plus(backend?.capabilities.orEmpty())
-                .map { runtimeCapabilityLabel(it) }
-                .ifEmpty { listOf("Root Shell") }
-                .distinct()
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                chips.forEach { label ->
-                    RuntimeModuleChip(label, secondary = true)
+        }
+        val visibleCapabilities = if (expanded) capabilities else capabilities.take(2)
+        FlowRow(Modifier.animateContentSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            visibleCapabilities.forEach { RuntimeModuleChip(it, secondary = true) }
+            if (!expanded && capabilities.size > visibleCapabilities.size) {
+                RuntimeModuleChip("+${capabilities.size - visibleCapabilities.size}", secondary = true)
+            }
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+                RuntimeInfoRow(stringResource(R.string.runtime_type), manager.displayName.ifBlank { manager.variant })
+                RuntimeInfoRow(stringResource(R.string.runtime_version), manager.version)
+                RuntimeInfoRow(stringResource(R.string.runtime_source), runtimeBackendLabel(manager.backend))
+                if (backend != null && backend != manager) {
+                    RuntimeInfoRow(stringResource(R.string.runtime_backend_version), backend.version)
+                    RuntimeInfoRow(stringResource(R.string.runtime_compat_layer), runtimeBackendLabel(backend.backend))
                 }
             }
         }
@@ -871,13 +1045,33 @@ private fun RuntimeManagerCard(runtimeStatus: AbkRuntimeStatus) {
 }
 
 @Composable
-private fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus) {
+internal fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus, systemKernelVersion: String = "") {
     val build = runtimeStatus.build
-    val systemKernelVersion = remember { RootUtils.getKernelVersion() }
-    ExpressiveSectionCard(
+    var expanded by rememberSaveable(runtimeStatus.abkCommit, build?.version) { mutableStateOf(false) }
+    val targetKernelVersion = build?.let {
+        listOf(it.kernelVersion, it.subLevel).filter { part -> part.isNotBlank() }.joinToString(".")
+    }.orEmpty()
+    val summary = listOf(build?.androidVersion, targetKernelVersion)
+        .filterNotNull()
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    AppSectionCard(
         title = stringResource(R.string.runtime_build_params_title),
-        subtitle = stringResource(R.string.runtime_build_params_desc),
-        icon = Icons.Default.Tune
+        subtitle = summary.ifBlank { stringResource(R.string.runtime_build_params_desc) },
+        icon = Icons.Default.Tune,
+        trailingContent = if (build != null) {
+            {
+                AppTextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Text(stringResource(if (expanded) R.string.runtime_details_hide else R.string.runtime_build_details_button))
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, modifier = Modifier.size(18.dp))
+                }
+            }
+        } else {
+            null
+        }
     ) {
         if (build == null) {
             Text(
@@ -885,27 +1079,32 @@ private fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            return@ExpressiveSectionCard
+            return@AppSectionCard
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             RuntimeInfoRow("Android", build.androidVersion)
-            RuntimeInfoRow(stringResource(R.string.runtime_target_kernel), listOf(build.kernelVersion, build.subLevel).filter { it.isNotBlank() }.joinToString("."))
+            RuntimeInfoRow(stringResource(R.string.runtime_target_kernel), targetKernelVersion)
             RuntimeInfoRow(stringResource(R.string.build_kernel_version), systemKernelVersion)
-            RuntimeInfoRow(stringResource(R.string.runtime_patch_level), build.osPatchLevel)
-            RuntimeInfoRow(stringResource(R.string.runtime_revision), build.revision)
-            RuntimeInfoRow("KSU", listOf(build.kernelsuVariant, build.kernelsuBranch).filter { it.isNotBlank() }.joinToString(" / "))
-            RuntimeInfoRow(stringResource(R.string.runtime_build_time), build.buildTime)
-            RuntimeInfoRow(stringResource(R.string.runtime_virtualization), build.virtualizationSupport)
-            RuntimeInfoRow(stringResource(R.string.runtime_zram_extra_algos), build.zramExtraAlgos)
-            RuntimeInfoRow("ABK", listOf(runtimeStatus.abkVersion, runtimeStatus.abkCommit).filter { it.isNotBlank() }.joinToString(" · "))
-            RuntimeFeatureChips(build)
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+                RuntimeInfoRow(stringResource(R.string.runtime_patch_level), build.osPatchLevel)
+                RuntimeInfoRow(stringResource(R.string.runtime_revision), build.revision)
+                RuntimeInfoRow("KSU", listOf(build.kernelsuVariant, build.kernelsuBranch).filter { it.isNotBlank() }.joinToString(" / "))
+                RuntimeInfoRow(stringResource(R.string.runtime_build_time), build.buildTime)
+                RuntimeInfoRow(stringResource(R.string.runtime_virtualization), build.virtualizationSupport)
+                RuntimeInfoRow(stringResource(R.string.runtime_zram_extra_algos), build.zramExtraAlgos)
+                RuntimeInfoRow("ABK", listOf(runtimeStatus.abkVersion, runtimeStatus.abkCommit).filter { it.isNotBlank() }.joinToString(" · "))
+                RuntimeFeatureChips(build, maxFeatures = null)
+            } else {
+                RuntimeFeatureChips(build, maxFeatures = 3)
+            }
         }
     }
 }
 
 @Composable
-private fun RuntimeFeatureChips(build: AbkRuntimeBuildInfo) {
+private fun RuntimeFeatureChips(build: AbkRuntimeBuildInfo, maxFeatures: Int?) {
     val features = build.features
         .filterValues { it }
         .keys
@@ -915,8 +1114,12 @@ private fun RuntimeFeatureChips(build: AbkRuntimeBuildInfo) {
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        features.forEach { feature ->
+        val visible = maxFeatures?.let(features::take) ?: features
+        visible.forEach { feature ->
             RuntimeModuleChip(feature, secondary = true)
+        }
+        if (maxFeatures != null && features.size > visible.size) {
+            RuntimeModuleChip("+${features.size - visible.size}", secondary = true)
         }
     }
 }
@@ -968,7 +1171,7 @@ private fun RuntimeErrorCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            Button(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
+            AppButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.runtime_recheck))
             }
         }
@@ -977,15 +1180,8 @@ private fun RuntimeErrorCard(
 
 @Composable
 private fun RuntimeModuleSearchField(value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
-        leadingIcon = { Icon(Icons.Default.Search, null) },
-        placeholder = { Text(stringResource(R.string.runtime_search_installed_modules)) },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp)
-    )
+    dev.abk.ui.AbkSearch(value, onValueChange, placeholder = stringResource(R.string.runtime_search_installed_modules),
+        clearLabel = stringResource(R.string.clear))
 }
 
 @Composable
@@ -1049,7 +1245,7 @@ private fun InstalledRuntimeModuleCard(
                     }
                 }
                 if (module.controllable && !module.readonly) {
-                    ExpressiveSwitch(
+                    AppSwitch(
                         checked = module.enabled,
                         enabled = !actionInFlight && !module.update,
                         onCheckedChange = onSetEnabled
@@ -1109,7 +1305,7 @@ private fun InstalledRuntimeModuleCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (updateCandidate != null) {
-                        IconButton(
+                        AppIconButton(
                             onClick = { onRequestUpdate(updateCandidate) },
                             enabled = !actionInFlight && !module.remove
                         ) {
@@ -1120,10 +1316,10 @@ private fun InstalledRuntimeModuleCard(
                         }
                     }
                     if (actionInFlight) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        AppSpinner(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                     if (module.hasWebUi) {
-                        IconButton(
+                        AppIconButton(
                             onClick = onOpenWebUi,
                             enabled = module.enabled && !module.remove && !module.update
                         ) {
@@ -1131,7 +1327,7 @@ private fun InstalledRuntimeModuleCard(
                         }
                     }
                     if (module.actionSupported) {
-                        IconButton(
+                        AppIconButton(
                             onClick = onRunAction,
                             enabled = module.enabled && !actionInFlight
                         ) {
@@ -1139,7 +1335,7 @@ private fun InstalledRuntimeModuleCard(
                         }
                     }
                     if (canUninstall) {
-                        FilledTonalButton(
+                        AppTonalButton(
                             onClick = onRequestUninstall,
                             enabled = !actionInFlight,
                             modifier = Modifier.defaultMinSize(minWidth = 52.dp, minHeight = 32.dp),
@@ -1172,7 +1368,7 @@ private fun RuntimeModuleFileAccessDialog(
     onGrantAccess: () -> Unit,
     onUseSystemPicker: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.FolderOpen, null) },
         title = { Text(stringResource(R.string.runtime_file_access_required)) },
@@ -1187,12 +1383,12 @@ private fun RuntimeModuleFileAccessDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onGrantAccess) {
+            AppButton(onClick = onGrantAccess) {
                 Text(stringResource(R.string.runtime_grant_permission))
             }
         },
         dismissButton = {
-            TextButton(onClick = onUseSystemPicker) {
+            AppTextButton(onClick = onUseSystemPicker) {
                 Text(stringResource(R.string.runtime_system_picker))
             }
         }
@@ -1206,7 +1402,7 @@ private fun RuntimeModuleInstallConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.UploadFile, null) },
         title = { Text(stringResource(R.string.runtime_confirm_flash_module)) },
@@ -1234,14 +1430,14 @@ private fun RuntimeModuleInstallConfirmDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Icon(Icons.Default.UploadFile, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.runtime_confirm_flash))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -1274,7 +1470,7 @@ private fun RuntimeModuleUpdateConfirmDialog(
         }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Download, contentDescription = stringResource(R.string.runtime_update_module)) },
         title = { Text(stringResource(R.string.runtime_update_module)) },
@@ -1305,14 +1501,14 @@ private fun RuntimeModuleUpdateConfirmDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            AppButton(onClick = onConfirm) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.runtime_update_module))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            AppTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
 }
@@ -1560,7 +1756,7 @@ private fun RuntimeModuleUninstallConfirmDialog(
     } else {
         stringResource(R.string.runtime_revoke_uninstall_module_desc)
     }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -1594,7 +1790,7 @@ private fun RuntimeModuleUninstallConfirmDialog(
             }
         },
         confirmButton = {
-            Button(
+            AppButton(
                 onClick = onConfirm,
                 colors = if (pending) {
                     ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1612,7 +1808,7 @@ private fun RuntimeModuleUninstallConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -1640,11 +1836,11 @@ private fun RuntimeModuleInstallDialog(
         terminalScroll.animateScrollTo(terminalScroll.maxValue)
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = { if (!running) onClose() },
         icon = {
             when {
-                running -> LoadingIndicator(modifier = Modifier.size(24.dp))
+                running -> AppSpinner(modifier = Modifier.size(24.dp))
                 success == true -> Icon(Icons.Default.CheckCircle, null, tint = colorScheme.primary)
                 success == false -> Icon(Icons.Default.Error, null, tint = colorScheme.error)
                 else -> Icon(Icons.Default.UploadFile, null)
@@ -1681,12 +1877,12 @@ private fun RuntimeModuleInstallDialog(
         },
         confirmButton = {
             if (running) {
-                TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.runtime_running)) }
+                AppTextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.runtime_running)) }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+                AppTextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
                     if (success == true) {
-                        Button(
+                        AppButton(
                             onClick = onReboot,
                             colors = ButtonDefaults.buttonColors(containerColor = colorScheme.error)
                         ) {

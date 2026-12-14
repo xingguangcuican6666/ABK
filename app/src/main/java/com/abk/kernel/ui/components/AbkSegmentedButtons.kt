@@ -53,9 +53,15 @@ fun <T> AbkSingleChoiceSegmentedButtonRow(
 ) {
     if (options.isEmpty()) return
 
+    val active = options.indexOfFirst { it.value == selectedValue }
+    if (equalWidth && active >= 0 && options.all { it.enabled }) {
+        dev.abk.ui.AbkSegments(options.map { it.label }, active, { onSelect(options[it].value) }, modifier)
+        return
+    }
+
     val colors = MaterialTheme.colorScheme
     val outlineColor = colors.outline.copy(alpha = 0.72f)
-    val containerShape = RoundedCornerShape(24.dp)
+    val containerShape = RoundedCornerShape(12.dp)
 
     Surface(
         modifier = modifier,
@@ -80,7 +86,7 @@ fun <T> AbkSingleChoiceSegmentedButtonRow(
                 }
 
                 val selected = option.value == selectedValue
-                val segmentShape = segmentedItemShape(index = index, count = options.size, radius = 24.dp)
+                val segmentShape = segmentedItemShape(index = index, count = options.size, radius = 12.dp)
                 val containerColor by animateColorAsState(
                     targetValue = if (selected) {
                         colors.secondaryContainer

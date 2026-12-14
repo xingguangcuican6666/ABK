@@ -1,0 +1,11 @@
+id=abk_rekernel
+name=Re-Kernel
+version=1.0
+description=应用 Re-Kernel
+versionCode=100
+priority=50
+abkTargets=gki,custom_source
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_REKERNEL
+abkInput=use_rekernel

@@ -11,6 +11,10 @@ data class GitHubUser(
     @SerializedName("public_repos") val publicRepos: Int = 0
 )
 
+data class GitHubBranch(val name: String)
+
+data class RepositoryPermissions(val push: Boolean = false)
+
 data class GitHubRepo(
     val id: Long,
     val name: String,
@@ -20,8 +24,16 @@ data class GitHubRepo(
     @SerializedName("html_url") val htmlUrl: String,
     @SerializedName("default_branch") val defaultBranch: String = "main",
     val parent: GitHubRepo? = null,
-    val owner: GitHubUser? = null
-)
+    val owner: GitHubUser? = null,
+    val permissions: RepositoryPermissions? = null
+) {
+    val ownerLogin: String get() = fullName.substringBefore('/')
+    fun belongsTo(user: GitHubUser?): Boolean {
+        if (user == null) return false
+        val ownerId = owner?.id ?: 0L
+        return if (ownerId > 0 && user.id > 0) ownerId == user.id else ownerLogin.equals(user.login, true)
+    }
+}
 
 data class ForkRequest(
     @SerializedName("default_branch_only") val defaultBranchOnly: Boolean = false
@@ -61,7 +73,9 @@ data class WorkflowRun(
     @SerializedName("run_number") val runNumber: Int,
     @SerializedName("workflow_id") val workflowId: Long,
     @SerializedName("head_branch") val headBranch: String?,
-    @SerializedName("display_title") val displayTitle: String?
+    @SerializedName("display_title") val displayTitle: String?,
+    val path: String? = null,
+    val declaredKernel: Boolean = false
 )
 
 data class WorkflowRunsResponse(
@@ -219,7 +233,9 @@ data class GitHubReleaseSummary(
     @SerializedName("html_url") val htmlUrl: String,
     @SerializedName("published_at") val publishedAt: String? = null,
     val body: String? = null,
-    @SerializedName("assets_url") val assetsUrl: String? = null
+    @SerializedName("assets_url") val assetsUrl: String? = null,
+    val assets: List<ReleaseAsset>? = null,
+    val draft: Boolean = false
 )
 
 data class ReleaseAsset(
@@ -394,21 +410,6 @@ data class WorkflowsResponse(
     val workflows: List<Workflow>
 )
 
-object CustomExternalModuleStage {
-    const val AFTER_PATCH = "after_patch"
-    const val BEFORE_BUILD = "before_build"
-
-    val options = listOf(AFTER_PATCH, BEFORE_BUILD)
-
-    fun normalize(stage: String): String = when (
-        stage.trim().lowercase().replace('-', '_').replace(' ', '_')
-    ) {
-        AFTER_PATCH -> AFTER_PATCH
-        BEFORE_BUILD, "befor_build" -> BEFORE_BUILD
-        else -> AFTER_PATCH
-    }
-}
-
 object CustomKernelOptionMode {
     const val ENABLED_Y = "enabled_y"
     const val ENABLED_M = "enabled_m"
@@ -433,82 +434,6 @@ data class CustomKernelOption(
     val mode: String = CustomKernelOptionMode.IGNORE,
     val rawValue: String = "",
     val source: String = ""
-)
-
-data class CustomExternalModule(
-    val url: String = "",
-    val stage: String = CustomExternalModuleStage.AFTER_PATCH,
-    val entryKind: String = CustomExternalModuleEntryKind.MODULE,
-    val groupRepoUrl: String = "",
-    val childId: String = "",
-    val childName: String = "",
-    val groupId: String = "",
-    val groupName: String = "",
-    val groupRole: String = "",
-    val groupDescription: String = ""
-)
-
-object CustomExternalModuleEntryKind {
-    const val MODULE = "module"
-    const val MODULE_SET_CHILD = "module_set_child"
-
-    fun normalize(value: String?): String = when (value?.trim()?.lowercase()) {
-        MODULE_SET_CHILD, "set", "module_set", "module-set", "group_child" -> MODULE_SET_CHILD
-        else -> MODULE
-    }
-}
-
-object ModuleCatalogItemKind {
-    const val MODULE = "module"
-    const val MODULE_SET = "module_set"
-
-    fun normalize(value: String?): String = when (value?.trim()?.lowercase()) {
-        MODULE_SET, "set", "module-set", "moduleset" -> MODULE_SET
-        else -> MODULE
-    }
-}
-
-data class ModuleSetChildMetadata(
-    val id: String = "",
-    val name: String = "",
-    val description: String = "",
-    val repoUrl: String = "",
-    val supportedStages: List<String> = CustomExternalModuleStage.options,
-    val defaultStage: String = CustomExternalModuleStage.AFTER_PATCH,
-    val recommendedStages: List<String> = listOf(CustomExternalModuleStage.AFTER_PATCH),
-    val groupRole: String = "",
-    val controllable: Boolean = false,
-    val hasWebUi: Boolean = false,
-    val magiskModuleName: String = "",
-    val magiskModuleDownloadUrl: String = ""
-)
-
-data class ExternalModuleMetadata(
-    val name: String,
-    val version: String = "",
-    val description: String = "",
-    val kind: String = ModuleCatalogItemKind.MODULE,
-    val moduleSetId: String = "",
-    val supportedStages: List<String> = CustomExternalModuleStage.options,
-    val defaultStage: String = CustomExternalModuleStage.AFTER_PATCH,
-    val recommendedStages: List<String> = listOf(CustomExternalModuleStage.AFTER_PATCH),
-    val children: List<ModuleSetChildMetadata> = emptyList(),
-    val magiskModuleName: String = "",
-    val magiskModuleDownloadUrl: String = ""
-)
-
-data class ModuleCatalogItem(
-    val name: String = "",
-    val version: String = "",
-    val description: String = "",
-    val kind: String = ModuleCatalogItemKind.MODULE,
-    val moduleSetId: String = "",
-    val repoUrl: String = "",
-    val defaultStage: String = CustomExternalModuleStage.AFTER_PATCH,
-    val supportedStages: List<String> = listOf(CustomExternalModuleStage.AFTER_PATCH),
-    val recommendedStages: List<String> = listOf(CustomExternalModuleStage.AFTER_PATCH),
-    val author: String = "",
-    val homepage: String = ""
 )
 
 data class RuntimeModuleCatalogItem(
@@ -544,17 +469,6 @@ internal fun RuntimeModuleCatalogItem.downloadFileName(): String =
 internal fun AbkRuntimeModule.downloadFileName(): String =
     runtimeModuleDownloadFileName(id, name.ifBlank { "module" })
 
-data class ModuleCatalogRepository(
-    val id: String = "",
-    val url: String = "",
-    val indexJsonUrl: String = "",
-    val name: String = "",
-    val modules: List<ModuleCatalogItem> = emptyList(),
-    val lastUpdated: Long = 0L,
-    val error: String? = null,
-    val skippedCount: Int = 0
-)
-
 data class RuntimeModuleRepository(
     val id: String = "",
     val url: String = "",
@@ -566,10 +480,50 @@ data class RuntimeModuleRepository(
     val skippedCount: Int = 0
 )
 
-data class ModuleCatalogFetchResult(
+data class BuildModuleCatalogItem(
+    val name: String = "",
+    val version: String = "",
+    val description: String = "",
+    val repoUrl: String = "",
+    val author: String = "",
+    val homepage: String = "",
+    val kind: String = BUILD_MODULE_CATALOG_KIND_MODULE,
+    val moduleSetId: String = "",
+    val children: List<BuildModuleCatalogChild> = emptyList()
+)
+
+data class BuildModuleCatalogChild(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val repoUrl: String = ""
+)
+
+const val BUILD_MODULE_CATALOG_KIND_MODULE = "module"
+const val BUILD_MODULE_CATALOG_KIND_MODULE_SET = "module_set"
+
+fun normalizeBuildModuleCatalogKind(value: String?): String = when (
+    value?.trim()?.lowercase()
+) {
+    BUILD_MODULE_CATALOG_KIND_MODULE_SET, "set", "module-set", "moduleset" -> BUILD_MODULE_CATALOG_KIND_MODULE_SET
+    else -> BUILD_MODULE_CATALOG_KIND_MODULE
+}
+
+data class BuildModuleCatalogRepository(
+    val id: String = "",
+    val url: String = "",
+    val indexJsonUrl: String = "",
+    val name: String = "",
+    val modules: List<BuildModuleCatalogItem> = emptyList(),
+    val lastUpdated: Long = 0L,
+    val error: String? = null,
+    val skippedCount: Int = 0
+)
+
+data class BuildModuleCatalogFetchResult(
     val name: String,
     val indexUrl: String,
-    val modules: List<ModuleCatalogItem>,
+    val modules: List<BuildModuleCatalogItem>,
     val skippedCount: Int
 )
 
@@ -588,6 +542,7 @@ const val KSU_VARIANT_NONE = "None"
 const val KSU_VARIANT_OFFICIAL = "Official"
 const val KSU_VARIANT_SUKISU = "SukiSU"
 const val KSU_VARIANT_BAKASU = "BakaSU"
+const val KSU_VARIANT_NYASU = "NyaSU"
 const val BUILD_TARGET_GKI = "gki"
 const val BUILD_TARGET_CUSTOM_SOURCE = "custom_source"
 const val BUILD_TARGET_ONEPLUS = "oneplus"
@@ -609,17 +564,9 @@ val KSU_BRANCH_STANDARD_OPTIONS = listOf(
 )
 val KSU_BRANCH_BUILD_PLAN_OPTIONS = KSU_BRANCH_STANDARD_OPTIONS
 val KSU_VARIANT_OPTIONS = listOf(
-    KSU_VARIANT_OFFICIAL,
-    KSU_VARIANT_SUKISU,
-    KSU_VARIANT_BAKASU,
-    KSU_VARIANT_NONE
+    KSU_VARIANT_NONE, KSU_VARIANT_NYASU, KSU_VARIANT_OFFICIAL, KSU_VARIANT_BAKASU, KSU_VARIANT_SUKISU
 )
-val ONEPLUS_KSU_VARIANT_OPTIONS = listOf(
-    KSU_VARIANT_OFFICIAL,
-    KSU_VARIANT_SUKISU,
-    KSU_VARIANT_BAKASU,
-    KSU_VARIANT_NONE
-)
+val ONEPLUS_KSU_VARIANT_OPTIONS = KSU_VARIANT_OPTIONS
 
 // App-level build config model (mirrors kernel-custom.yml inputs)
 data class KernelBuildConfig(
@@ -636,7 +583,7 @@ data class KernelBuildConfig(
     val subLevel: String = "66",
     val osPatchLevel: String = "2022-01",
     val revision: String = "r11",
-    val kernelsuVariant: String = KSU_VARIANT_BAKASU,
+    val kernelsuVariant: String = KSU_VARIANT_NONE,
     val kernelsuBranch: String = KSU_BRANCH_STABLE,
     val customRef: String = "",
     val version: String = "",
@@ -655,14 +602,15 @@ data class KernelBuildConfig(
     val kpmPassword: String = "",
     val virtualizationSupport: String = "off",
     val customKernelOptions: List<CustomKernelOption> = emptyList(),
-    val useCustomExternalModules: Boolean = false,
-    val customExternalModules: List<CustomExternalModule> = emptyList(),
+    val nyasuModules: List<String> = emptyList(),
     val onePlusCpu: String = "sm8650",
     val onePlusDeviceManifest: String = "oneplus_12_b",
     val onePlusUseLz4kd: Boolean = false,
     val onePlusUseBbr: Boolean = false,
     val onePlusUseProxyOptimization: Boolean = true,
-    val onePlusUseUnicodeBypass: Boolean = false
+    val onePlusUseUnicodeBypass: Boolean = false,
+    val overlayScope: String? = null,
+    val overlayValues: Map<String, String>? = null
 )
 
 data class AbkRuntimeStatus(
@@ -926,11 +874,13 @@ fun WorkflowRun.isFailedFlashRun(): Boolean =
  * Status "Last build" tile uses this to ignore manager runs.
  */
 fun WorkflowRun.isKernelBuild(): Boolean {
+    if (declaredKernel) return true
     val workflowName = name.orEmpty().lowercase()
     if (workflowName.hasUtilityWorkflowSignal()) return false
     // The workflow name is more reliable than displayTitle, which can contain
     // user/commit text from a different build type.
     if (workflowName.hasManagerBuildSignal()) return false
+    if (listOf("lint", "docs", "documentation", "changelog", "sync ", "同步", "文档").any { it in workflowName }) return false
     if (workflowName.hasKernelBuildSignal()) return true
     // Unknown — be conservative and exclude it from the kernel-only tile.
     return false
@@ -943,6 +893,7 @@ fun WorkflowRun.isKernelBuild(): Boolean {
  * runs that bundle a manager APK are still classified as kernel.
  */
 fun WorkflowRun.isManagerBuild(): Boolean {
+    if (declaredKernel) return false
     val workflowName = name.orEmpty().lowercase()
     if (workflowName.hasUtilityWorkflowSignal()) return false
     // The GitHub run display title can contain kernel parameters from the

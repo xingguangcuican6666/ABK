@@ -76,7 +76,7 @@ import java.util.zip.GZIPOutputStream
 
 // ── UI State ─────────────────────────────────────────────────────────────────
 
-enum class AuthStep { INTRO, LOGIN, FORK_CHECK }
+enum class AuthStep { INTRO, LOGIN, WORKSPACE }
 
 enum class WorkflowStepI18nRefreshReason {
     SYNC_GATE,
@@ -123,7 +123,16 @@ data class MainUiState(
     val isLoggedIn: Boolean = false,
     val user: GitHubUser? = null,
     val forkRepo: GitHubRepo? = null,
+    val buildOverlay: BuildOverlay? = null,
+    val workspaces: List<BuildWorkspace> = emptyList(),
+    val branchOverride: String? = null,
+    val repositoryLoading: Boolean = false,
+    val repositoryError: String? = null,
+    val attemptedRepository: String? = null,
+    val attemptedBranch: String? = null,
     val behindBy: Int = 0,
+    val workspaceOrigin: WorkspaceOrigin = WorkspaceOrigin.UNVERIFIED,
+    val originCheckedAt: Long = 0L,
     val showSyncPrompt: Boolean = false,
     val showOobe: Boolean = false,
     val showPreferencesResetNotice: Boolean = false,
@@ -165,11 +174,9 @@ data class MainUiState(
     val buildQueueProcessing: Boolean = false,
     val cancellingWorkflowRunIds: Set<Long> = emptySet(),
     val runtimeModuleRepositories: List<RuntimeModuleRepository> = emptyList(),
-    val buildModuleRepositories: List<ModuleCatalogRepository> = emptyList(),
     val refreshingRuntimeModuleRepositoryIds: Set<String> = emptySet(),
+    val buildModuleRepositories: List<BuildModuleCatalogRepository> = emptyList(),
     val refreshingBuildModuleRepositoryIds: Set<String> = emptySet(),
-    val validatingCustomExternalModule: Boolean = false,
-    val customExternalModuleError: String? = null,
     val recommendedBuildConfig: KernelBuildConfig? = null,
     val workflowEnablementPrompt: WorkflowEnablementPrompt? = null,
     val buildParameterSummaries: Map<Long, BuildParameterSummary> = emptyMap(),
@@ -279,6 +286,20 @@ data class MainUiState(
     val rootGrantRecoveryNotice: RootGrantRecoveryNotice? = null,
     val rootGrantSavingPackage: String? = null
 ) {
+    val buildOwner: String? get() = forkRepo?.ownerLogin
+    val ownsBuildRepository: Boolean get() = forkRepo?.belongsTo(user) == true
+    val canSubmitBuild: Boolean get() = ownsBuildRepository || forkRepo?.permissions?.push == true
+    fun workspaceRun(run: WorkflowRun): WorkflowRun {
+        val file = run.path?.substringBefore('@')?.substringAfterLast('/')
+        return if (file != null && file in buildOverlay?.workflows?.values.orEmpty()) run.copy(declaredKernel = true) else run
+    }
+
+    val workspaceRules get() = buildOverlay?.form?.workspace ?: WorkspaceRules()
+    val releaseSource get() = workspaceRules.releaseRepo ?: forkRepo?.fullName
+        ?: "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
+    val buildBranch: String? get() = branchOverride ?: forkRepo?.defaultBranch
+    val buildRepositoryLabel: String? get() = forkRepo?.let { "${it.fullName}@$buildBranch" }
+
     val isDownloading: Boolean
         get() = activeDownloadTasks.isNotEmpty() || downloadProgress.isNotEmpty()
 
@@ -386,7 +407,11 @@ class MainViewModel @JvmOverloads constructor(
             val status = intent?.getStringExtra(BuildMonitorService.EXTRA_STATUS) ?: return
             val runJson = intent.getStringExtra(BuildMonitorService.EXTRA_RUN) ?: return
             try {
-                val run = com.google.gson.Gson().fromJson(runJson, WorkflowRun::class.java)
+                val current = _uiState.value
+                val run = current.workspaceRun(com.google.gson.Gson().fromJson(runJson, WorkflowRun::class.java))
+                val repo = current.forkRepo ?: return
+                if (run.headBranch != null && run.headBranch != current.buildBranch) return
+                if (!run.htmlUrl.contains("/${repo.fullName}/", ignoreCase = true)) return
                 val progress = intent.getStringExtra(BuildMonitorService.EXTRA_PROGRESS)?.let {
                     runCatching { gson.fromJson(it, BuildProgress::class.java) }.getOrNull()
                 } ?: _uiState.value.buildProgress
@@ -405,7 +430,7 @@ class MainViewModel @JvmOverloads constructor(
                     if (cancelling && status != "completed") {
                         it.copy(recentRuns = it.recentRuns.replaceRun(run))
                     } else {
-                        it.withBuildRunDisplay(
+                        it.copy(recentRuns = it.recentRuns.replaceRun(run)).withBuildRunDisplay(
                             run = run,
                             status = bs,
                             progress = progress,
@@ -441,23 +466,17 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     init {
+        viewModelScope.launch {
+            prefs.workspaces.collect { saved -> _uiState.update { it.copy(workspaces = saved) } }
+        }
         workflowBurstController = WorkflowStatusBurstController(
             scope = viewModelScope,
             github = github,
-            onRunPolled = { run ->
+            onRunPolled = { raw ->
+                val run = _uiState.value.workspaceRun(raw)
                 updateWithGhostPersist { state ->
-                    var next = state.copy(recentRuns = state.recentRuns.replaceRun(run))
-                    val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
-                        (run.isFailedFlashRun() && run.id !in state.dismissedFailedRunIds)
-                    if (trackDisplay) {
-                        next = next.withBuildRunDisplay(
-                            run = run,
-                            status = run.toBuildStatus(),
-                            progress = state.buildProgressByRunId[run.id]
-                                ?: BuildProgressUtils.defaultFor(run),
-                        )
-                    }
-                    next
+                    state.copy(recentRuns = state.recentRuns.replaceRun(run))
+                        .withRefreshedRun(run, trackFailure = true)
                 }
                 syncBuildQueueWithRun(run, run.toBuildStatus())
             },
@@ -473,7 +492,7 @@ class MainViewModel @JvmOverloads constructor(
             toBuildArtifact = { artifact, runId, title -> artifact.toBuildArtifact(runId, title) },
             burstMaybeStart = { runId, run ->
                 val state = _uiState.value
-                val owner = state.user?.login ?: return@WorkflowArtifactCoordinator
+                val owner = state.buildOwner ?: return@WorkflowArtifactCoordinator
                 val repoName = state.forkRepo?.name ?: return@WorkflowArtifactCoordinator
                 workflowBurstController.maybeStart(
                     runId,
@@ -494,7 +513,6 @@ class MainViewModel @JvmOverloads constructor(
             readState = { _uiState.value },
             updateState = { transform -> _uiState.update(transform) },
             fetchUser = { reportError -> fetchAuthenticatedUserAndStore(reportError) },
-            requestForkCheck = { close -> checkFork(showSyncPrompt = true, closeOobeWhenReady = close) },
             onGitHubSessionRefreshed = { hasRefreshedGitHubSessionThisLaunch = true },
             text = { resId, args -> text(resId, *args) },
         )
@@ -582,7 +600,7 @@ class MainViewModel @JvmOverloads constructor(
                     if (!_uiState.value.isPollingToken && !hasRefreshedGitHubSessionThisLaunch) {
                         hasRefreshedGitHubSessionThisLaunch = true
                         viewModelScope.launch {
-                            refreshGitHubSessionOnLaunch(name.isNullOrBlank())
+                            refreshGitHubSessionOnLaunch()
                         }
                     }
                 } else {
@@ -593,7 +611,10 @@ class MainViewModel @JvmOverloads constructor(
                         it.copy(
                             isLoggedIn = false,
                             user = null,
-                            forkRepo = null,
+                            prebuiltGkiReleases = emptyList(), isLoadingPrebuiltGkiReleases = false,
+                            prebuiltGkiAssetsByReleaseId = emptyMap(), loadingPrebuiltGkiAssetReleaseIds = emptySet(),
+                            recentRuns = emptyList(), sessionGhostFailedRuns = emptyMap(), dismissedFailedRunIds = emptySet(),
+                            forkRepo = null, branchOverride = null, buildOverlay = null, repositoryLoading = false, repositoryError = null, buildQueue = emptyList(),
                             behindBy = 0,
                             showSyncPrompt = false,
                             autoDownload = autoDl,
@@ -604,18 +625,17 @@ class MainViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            prefs.termsAcceptedVersion.collect { version ->
+            // Wait for both preferences before routing an existing installation.
+            combine(prefs.termsAcceptedVersion, prefs.oobeCompleted) { version, completed ->
+                version to completed
+            }.collect { (version, completed) ->
                 _uiState.update {
                     it.copy(
                         termsLoaded = true,
-                        termsAccepted = version >= PreferencesRepository.CURRENT_TERMS_VERSION
+                        termsAccepted = version >= PreferencesRepository.CURRENT_TERMS_VERSION,
+                        oobeCompleted = completed
                     )
                 }
-            }
-        }
-        viewModelScope.launch {
-            prefs.oobeCompleted.collect { completed ->
-                _uiState.update { state -> state.copy(oobeCompleted = completed) }
             }
         }
         viewModelScope.launch {
@@ -795,12 +815,6 @@ class MainViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            prefs.buildQueueJson.collect { json ->
-                _uiState.update { it.copy(buildQueue = parseBuildQueue(json)) }
-                processBuildQueue()
-            }
-        }
-        viewModelScope.launch {
             prefs.runtimeModuleRepositoriesJson.collect { json ->
                 runtime.onRuntimeRepositoriesJsonChanged(json)
             }
@@ -958,6 +972,82 @@ class MainViewModel @JvmOverloads constructor(
 
     fun refreshAllRuntimeModuleRepositories() = runtime.refreshAllRuntimeModuleRepositories()
 
+    fun addBuildModuleRepository(url: String) {
+        val cleanUrl = normalizeModuleCatalogUrl(url)
+        if (cleanUrl.isBlank()) return
+        val current = _uiState.value.buildModuleRepositories
+        val existing = current.firstOrNull { it.url.equals(cleanUrl, ignoreCase = true) }
+        if (existing != null) {
+            refreshBuildModuleRepository(existing.id)
+            return
+        }
+        val repository = BuildModuleCatalogRepository(
+            id = UUID.randomUUID().toString(),
+            url = cleanUrl,
+            name = cleanUrl.moduleCatalogFallbackName(localizedBuildModuleRepoTitle())
+        )
+        saveBuildModuleRepositories(current + repository)
+        refreshBuildModuleRepository(repository.id)
+    }
+
+    fun deleteBuildModuleRepository(id: String) {
+        saveBuildModuleRepositories(_uiState.value.buildModuleRepositories.filterNot { it.id == id })
+    }
+
+    fun refreshBuildModuleRepository(id: String) {
+        val repository = _uiState.value.buildModuleRepositories.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds + id)
+            }
+            when (val result = github.fetchBuildModuleCatalog(repository.url)) {
+                is Result.Success -> {
+                    val data = result.data
+                    val updated = repository.copy(
+                        indexJsonUrl = data.indexUrl,
+                        name = data.name,
+                        modules = data.modules,
+                        lastUpdated = System.currentTimeMillis(),
+                        error = null,
+                        skippedCount = data.skippedCount
+                    )
+                    saveBuildModuleRepositories(
+                        _uiState.value.buildModuleRepositories.map { current ->
+                            if (current.id == id) updated else current
+                        }
+                    )
+                }
+                is Result.Error -> {
+                    saveBuildModuleRepositories(
+                        _uiState.value.buildModuleRepositories.map { current ->
+                            if (current.id == id) current.copy(error = result.message) else current
+                        }
+                    )
+                }
+                Result.Loading -> Unit
+            }
+            _uiState.update {
+                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds - id)
+            }
+        }
+    }
+
+    fun refreshAllBuildModuleRepositories() {
+        _uiState.value.buildModuleRepositories.forEach { repository ->
+            refreshBuildModuleRepository(repository.id)
+        }
+    }
+
+    suspend fun fetchBuildModuleSetChildren(url: String): Result<List<BuildModuleCatalogChild>> =
+        github.fetchBuildModuleSetChildren(url)
+
+    private fun refreshStaleBuildModuleRepositories(repositories: List<BuildModuleCatalogRepository>) {
+        repositories.filter { it.lastUpdated <= 0L && it.error == null }
+            .forEach { repository -> refreshBuildModuleRepository(repository.id) }
+    }
+
+    private fun localizedBuildModuleRepoTitle(): String = text(R.string.vm_official_build_module_repo)
+
     private suspend fun applyInitialBuildConfigIfNeeded(recommended: KernelBuildConfig?): KernelBuildConfig? {
         if (recommended == null || hasSavedBuildConfig) return null
         val savedJson = prefs.buildConfigJson.first()
@@ -1002,14 +1092,20 @@ class MainViewModel @JvmOverloads constructor(
         return null
     }
 
-    private suspend fun refreshGitHubSessionOnLaunch(fetchUser: Boolean) {
-        val user = if (fetchUser || _uiState.value.user == null) {
-            fetchAuthenticatedUserAndStore(reportError = false)
-        } else {
-            _uiState.value.user
-        } ?: return
-        _uiState.update { it.copy(isLoggedIn = true, user = user) }
-        checkFork(showSyncPrompt = true, closeOobeWhenReady = false)
+    private suspend fun refreshGitHubSessionOnLaunch() {
+        // The cached login may refer to a pre-rename GitHub handle.
+        val token = prefs.accessToken.first() ?: return
+        val user = (github.getAuthenticatedUser() as? Result.Success)?.data
+        if (prefs.accessToken.first() != token || _uiState.value.repositoryLoading) return
+        if (user != null) {
+            prefs.saveUsername(user.login)
+            prefs.saveAvatarUrl(user.avatarUrl)
+            _uiState.update { it.copy(user = user, isLoggedIn = true) }
+        }
+        if (_uiState.value.user != null && !_uiState.value.repositoryLoading &&
+            !prefs.forkRepoName.first().isNullOrBlank()) {
+            checkFork(showSyncPrompt = true, closeOobeWhenReady = false)
+        }
     }
 
     fun logout() {
@@ -1046,8 +1142,7 @@ class MainViewModel @JvmOverloads constructor(
                     predictiveBackEnabled = it.predictiveBackEnabled,
                     runtimeNavigationEnabled = it.runtimeNavigationEnabled,
                     webViewDebugEnabled = it.webViewDebugEnabled,
-                    runtimeModuleRepositories = it.runtimeModuleRepositories,
-                    buildModuleRepositories = it.buildModuleRepositories
+                    runtimeModuleRepositories = it.runtimeModuleRepositories
                 )
             }
         }
@@ -1060,10 +1155,10 @@ class MainViewModel @JvmOverloads constructor(
         val owner = state.user?.login ?: return null
         val fork = state.forkRepo ?: return null
         // Never write repository variables to upstream or a previous account's fork.
-        if (!fork.fork || !fork.fullName.equals("$owner/${fork.name}", ignoreCase = true) ||
+        if (!state.ownsBuildRepository || state.buildOverlay == null || !fork.fullName.equals("$owner/${fork.name}", ignoreCase = true) ||
             fork.fullName.equals("${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}", ignoreCase = true)
         ) return null
-        return KernelRunnerSettingsContext(owner, fork.name, fork.defaultBranch, fork.id)
+        return KernelRunnerSettingsContext(owner, fork.name, state.buildBranch ?: return null, fork.id)
     }
 
     fun refreshKernelRunnerSettings() = kernelRunnerSettingsCoordinator.refresh()
@@ -1107,9 +1202,9 @@ class MainViewModel @JvmOverloads constructor(
         val state = _uiState.value
         val fork = state.forkRepo
         return WorkflowStepI18n.FetchContext(
-            forkOwner = state.user?.login,
+            forkOwner = state.buildOwner,
             forkName = fork?.name,
-            forkDefaultBranch = fork?.defaultBranch,
+            forkDefaultBranch = state.buildBranch,
             upstreamDefaultBranch = fork?.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH,
         )
     }
@@ -1168,92 +1263,208 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun checkFork(showSyncPrompt: Boolean = true, closeOobeWhenReady: Boolean = false) {
-        val username = _uiState.value.user?.login ?: return
+        resolveBuildRepository(null, showSyncPrompt, closeOobeWhenReady)
+    }
+
+    suspend fun buildBranches(input: String): Result<List<String>> {
+        val owner = readStateUserLogin() ?: return Result.Error(text(R.string.vm_build_login_required))
+        val result = github.buildBranches(owner, input)
+        return if (result is Result.Error && result.code == 404) {
+            Result.Error(text(R.string.repository_unavailable, input), 404)
+        } else result
+    }
+
+    fun forgetWorkspace(workspace: BuildWorkspace) {
+        viewModelScope.launch { prefs.forgetWorkspace(workspace) }
+    }
+
+    fun saveWorkspace(input: String, branch: String, name: String) {
+        resolveBuildRepository(input, false, _uiState.value.showOobe, branch.trim().ifEmpty { null }, name.trim())
+    }
+
+    fun selectBuildRepository(input: String, branch: String) {
+        resolveBuildRepository(input, false, _uiState.value.showOobe, branch.trim().ifEmpty { null })
+    }
+
+    private fun GitHubRepo.isSourceFork() = fork &&
+        parent?.fullName.equals("${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}", true)
+
+    private val sourceFullName get() = "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
+
+    private suspend fun compareWorkspace(repo: GitHubRepo, branch: String): CompareResult? {
+        if (!repo.isSourceFork() || repo.fullName.equals(sourceFullName, true)) return null
+        val base = repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH
+        suspend fun compare(ref: String) = github.checkBehind(
+            BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, ref, repo.ownerLogin, branch
+        )
+        // Prefer the corresponding upstream branch. A fork-only branch may have no counterpart.
+        val result = compare(branch)
+        val resolved = if (result is Result.Error && result.code == 404 && branch != base) compare(base) else result
+        return (resolved as? Result.Success)?.data
+    }
+
+    suspend fun refreshWorkspaceOrigin() {
+        val snapshot = _uiState.value
+        val repo = snapshot.forkRepo ?: return
+        val branch = snapshot.buildBranch ?: return
+        if (!repo.isSourceFork() || snapshot.repositoryLoading ||
+            SystemClock.elapsedRealtime() - snapshot.originCheckedAt < 30_000L) return
+        val origin = repo.workspaceOrigin(sourceFullName, compareWorkspace(repo, branch))
+        _uiState.update {
+            if (it.forkRepo?.id != repo.id || it.buildBranch != branch || it.repositoryLoading ||
+                it.originCheckedAt != snapshot.originCheckedAt) it
+            else it.copy(workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime())
+        }
+    }
+
+    private fun resolveBuildRepository(input: String?, prompt: Boolean, close: Boolean, requestedBranch: String? = null, workspaceName: String? = null) {
+        val state = _uiState.value
+        val owner = state.user?.login
+        if (owner.isNullOrBlank()) {
+            _uiState.update { it.copy(repositoryError = text(R.string.vm_build_login_required)) }
+            return
+        }
+        if (state.repositoryLoading) return
+        if (state.buildQueueProcessing || state.customSourceSecretOperationInFlight ||
+            state.artifactSigningOperationInFlight || state.isDownloading ||
+            state.activeBuildRuns.any { it.id in monitoredRunIds && it.isActive() }) {
+            _uiState.update { it.copy(repositoryError = text(R.string.repository_busy)) }
+            return
+        }
+        _uiState.update {
+            it.copy(repositoryLoading = true, repositoryError = null, isLoading = true, error = null,
+                attemptedRepository = input, attemptedBranch = requestedBranch,
+                authStep = if (it.showOobe && close) AuthStep.WORKSPACE else it.authStep)
+        }
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    error = null,
-                    authStep = if (it.showOobe) AuthStep.FORK_CHECK else it.authStep
-                )
-            }
-            val forkResult = github.getUserFork(
-                BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, username
-            )
-            when (forkResult) {
-                is Result.Success -> {
-                    if (forkResult.data == null) {
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                forkRepo = null,
-                                behindBy = 0,
-                                showSyncPrompt = false
-                            )
-                        }
-                    } else {
-                        val fork = forkResult.data
-                        val upstreamBranch = fork.parent?.defaultBranch ?: fork.defaultBranch
-                        prefs.saveForkRepoName(fork.name)
-                        val compareResult = github.checkBehind(
-                            BuildConfig.SOURCE_REPO_OWNER,
-                            BuildConfig.SOURCE_REPO_NAME,
-                            upstreamBranch,
-                            username,
-                            fork.defaultBranch
-                        )
-                        val behind = if (compareResult is Result.Success) compareResult.data.behindBy else 0
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                forkRepo = fork,
-                                behindBy = behind,
-                                showSyncPrompt = showSyncPrompt && behind > 0
-                            )
-                        }
-                        ensureForkArtifactSigningReady(username, fork)
-                        onForkContextReady()
-                        authOobe.completeIfRequested(closeOobeWhenReady)
-                        if (behind <= 0) {
-                            maybeOpenForkI18nGate()
-                        }
-                    }
+            fun fail(message: String, invalidate: Boolean = input == null) {
+                if (readStateUserLogin() != owner) return
+                _uiState.update {
+                    it.copy(repositoryError = message, error = message,
+                        buildOverlay = if (invalidate) null else it.buildOverlay)
                 }
-                is Result.Error -> _uiState.update { it.copy(isLoading = false, error = forkResult.message) }
-                else -> {}
+            }
+            try {
+                val saved = prefs.forkRepoName.first()
+                val selection = input ?: saved?.takeIf { '/' in it }
+                val requested = if (input == null && selection != null) prefs.buildBranch.first() else requestedBranch
+                if (readStateUserLogin() != owner) return@launch
+                _uiState.update { it.copy(attemptedRepository = selection, attemptedBranch = requested) }
+                val result = if (selection != null) github.resolveBuildRepository(owner, selection)
+                    else github.getUserFork(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, owner)
+                val repo = when (result) {
+                    is Result.Success -> result.data ?: return@launch
+                    is Result.Error -> return@launch fail(if (result.code == 404) {
+                        text(R.string.repository_unavailable, selection.orEmpty())
+                    } else result.message)
+                    Result.Loading -> return@launch
+                }
+                if (readStateUserLogin() != owner) return@launch
+                val selectedBranch = requested ?: repo.defaultBranch.takeIf { workspaceName != null }
+                val branch = selectedBranch ?: repo.defaultBranch
+                _uiState.update { it.copy(attemptedRepository = repo.fullName, attemptedBranch = selectedBranch) }
+                val overlay = when (val loaded = github.buildOverlay(repo, branch)) {
+                    is Result.Success -> loaded.data
+                    is Result.Error -> {
+                        val message = when {
+                            loaded.code != 404 -> loaded.message
+                            "/overlay.yaml" in loaded.message -> text(R.string.repository_missing_overlay, "${repo.fullName}@$branch")
+                            else -> text(R.string.repository_missing_branch, "${repo.fullName}@$branch")
+                        }
+                        return@launch fail(message, input == null ||
+                            (repo.id == state.forkRepo?.id && branch == state.buildBranch))
+                    }
+                    Result.Loading -> return@launch
+                }
+                val official = repo.belongsTo(state.user) && repo.isSourceFork()
+                val comparison = compareWorkspace(repo, branch)
+                val origin = repo.workspaceOrigin(sourceFullName, comparison)
+                val behind = if (official && branch == repo.defaultBranch) {
+                    if (branch == repo.parent?.defaultBranch) comparison?.behindBy ?: 0
+                    else (github.checkBehind(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME,
+                        repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH,
+                        repo.ownerLogin, branch) as? Result.Success)?.data?.behindBy ?: 0
+                } else 0
+                if (readStateUserLogin() != owner) return@launch
+                recentRunsRefreshJob?.cancel()
+                workflowArtifacts.cancelWorkspaceLoads()
+                workflowBurstController.cancelWorkspaceLoads()
+                val queue = prefs.selectBuildRepository(repo.fullName, repo.id, official, selectedBranch, repo.defaultBranch, workspaceName)
+                val restoredConfig = prefs.buildConfigJson.first()?.let { raw ->
+                    runCatching { gson.fromJson(raw, KernelBuildConfig::class.java) }.getOrNull()
+                }
+                hasSavedBuildConfig = restoredConfig != null
+                if (readStateUserLogin() != owner) return@launch
+                hasCheckedWorkflowEnablementThisLaunch = false
+                preparedMirrorArtifacts.clear()
+                _uiState.update {
+                    it.copy(forkRepo = repo, branchOverride = selectedBranch, buildOverlay = overlay, repositoryError = null,
+                        attemptedRepository = null, attemptedBranch = null,
+                        behindBy = behind, showSyncPrompt = prompt && behind > 0,
+                        workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime(),
+                        buildQueue = parseBuildQueue(queue), customSourceSecretConfigured = false,
+                        buildConfig = restoredConfig ?: it.recommendedBuildConfig ?: KernelBuildConfig(),
+                        prebuiltGkiReleases = emptyList(), isLoadingPrebuiltGkiReleases = false,
+                        prebuiltGkiAssetsByReleaseId = emptyMap(), loadingPrebuiltGkiAssetReleaseIds = emptySet(),
+                        loadingBuildParameterRunIds = emptySet(), buildParameterErrors = emptyMap(),
+                        dismissedFailedRunIds = if (state.buildRepositoryLabel == "${repo.fullName}@$branch")
+                            it.dismissedFailedRunIds else emptySet(),
+                        buildStatus = BuildStatus.IDLE, currentRun = null, recentRuns = emptyList(),
+                        activeBuildRuns = emptyList(), buildProgress = BuildProgress(),
+                        kernelBuildStatus = BuildStatus.IDLE, kernelCurrentRun = null,
+                        kernelActiveBuildRuns = emptyList(), kernelBuildProgress = BuildProgress(),
+                        managerBuildStatus = BuildStatus.IDLE, managerCurrentRun = null,
+                        managerActiveBuildRuns = emptyList(), managerBuildProgress = BuildProgress(),
+                        buildProgressByRunId = emptyMap(), workflowJobsByRunId = emptyMap(),
+                        workflowEnablementPrompt = null, sessionGhostFailedRuns = emptyMap())
+                }
+                kernelRunnerSettingsCoordinator.contextChanged(force = true)
+                // Selecting an independent repository must not create releases or secrets there.
+                if (official) ensureForkArtifactSigningReady(repo.ownerLogin, repo)
+                if (readStateUserLogin() != owner) return@launch
+                authOobe.completeIfRequested(close)
+                if (behind <= 0) maybeOpenForkI18nGate()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e.message ?: "overlay.yaml")
+            } finally {
+                if (readStateUserLogin() == owner) {
+                    _uiState.update { it.copy(repositoryLoading = false, isLoading = false) }
+                    if (_uiState.value.buildOverlay != null && _uiState.value.repositoryError == null) onForkContextReady()
+                }
             }
         }
     }
 
     fun forkRepo() {
+        val owner = readStateUserLogin() ?: return
+        if (_uiState.value.repositoryLoading) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
-            when (val r = github.forkRepo(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)) {
-                is Result.Success -> {
-                    prefs.saveForkRepoName(r.data.name)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            forkRepo = r.data,
-                            behindBy = 0,
-                            showSyncPrompt = false
-                        )
-                    }
-                    ensureForkArtifactSigningReady(readStateUserLogin() ?: return@launch, r.data)
-                    onForkContextReady()
-                    authOobe.completeIfRequested(closeOobeWhenReady = true)
-                    maybeOpenForkI18nGate()
-                }
-                is Result.Error -> _uiState.update { it.copy(isLoading = false, error = r.message) }
-                else -> {}
+            _uiState.update { it.copy(isLoading = true, error = null, repositoryLoading = true) }
+            val existing = github.getUserFork(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, owner)
+            if (readStateUserLogin() != owner) return@launch
+            val result: Result<GitHubRepo> = when (existing) {
+                is Result.Success -> existing.data?.let { Result.Success(it) }
+                    ?: github.forkRepo(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)
+                is Result.Error -> existing
+                Result.Loading -> Result.Loading
+            }
+            if (readStateUserLogin() != owner) return@launch
+            _uiState.update { it.copy(isLoading = false, repositoryLoading = false) }
+            when (result) {
+                is Result.Success -> resolveBuildRepository(result.data.fullName, false, true, result.data.defaultBranch, "ABK")
+                is Result.Error -> _uiState.update { it.copy(error = result.message) }
+                Result.Loading -> Unit
             }
         }
     }
 
     fun syncFork() {
         val state = _uiState.value
-        val username = state.user?.login ?: return
+        val username = state.buildOwner ?: return
         val fork = state.forkRepo ?: return
+        if (!state.ownsBuildRepository || !fork.isSourceFork() || state.buildBranch != fork.defaultBranch || state.repositoryLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, showSyncPrompt = false) }
             when (val r = github.syncFork(username, fork.name, fork.defaultBranch)) {
@@ -1261,7 +1472,7 @@ class MainViewModel @JvmOverloads constructor(
                     _uiState.update { it.copy(isLoading = false, behindBy = 0) }
                     forkSyncGeneration++
                     forkI18nGateOpenedAtMs = SystemClock.elapsedRealtime()
-                    onForkContextReady()
+                    checkFork(showSyncPrompt = false)
                     scheduleWorkflowStepI18nRefresh(WorkflowStepI18nRefreshReason.SYNC_GATE)
                 }
                 is Result.Error -> _uiState.update { it.copy(isLoading = false, error = r.message) }
@@ -1276,7 +1487,7 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun onForkContextReady() {
         loadRecentRuns()
-        ensureBuildWorkflowEnabled()
+        if (_uiState.value.ownsBuildRepository && _uiState.value.forkRepo?.isSourceFork() == true) ensureBuildWorkflowEnabled()
         processBuildQueue()
     }
 
@@ -1288,7 +1499,7 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun requireForkSigningContext(): Pair<String, GitHubRepo>? {
         val state = _uiState.value
-        val owner = state.user?.login
+        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository }
         val fork = state.forkRepo
         return if (owner != null && fork != null) {
             owner to fork
@@ -1781,11 +1992,12 @@ class MainViewModel @JvmOverloads constructor(
     private fun ensureBuildWorkflowEnabled() {
         if (hasCheckedWorkflowEnablementThisLaunch) return
         val state = _uiState.value
-        val owner = state.user?.login ?: return
+        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository } ?: return
         val repo = state.forkRepo ?: return
+        val workflow = state.buildOverlay?.workflows?.get(BUILD_TARGET_GKI) ?: return
         hasCheckedWorkflowEnablementThisLaunch = true
         viewModelScope.launch {
-            ensureBuildWorkflowEnabled(owner, repo.name, KERNEL_WORKFLOW_FILE, reportError = false)
+            ensureBuildWorkflowEnabled(owner, repo.name, workflow, reportError = false)
         }
     }
 
@@ -1874,7 +2086,29 @@ class MainViewModel @JvmOverloads constructor(
             _uiState.update { it.copy(error = text(R.string.vm_build_login_required)) }
             return
         }
-        val normalized = KernelSupport.normalize(config)
+        if (!state.canSubmitBuild) {
+            _uiState.update { it.copy(error = text(R.string.repository_read_only)) }
+            return
+        }
+        val form = state.buildOverlay?.form
+        val repo = state.buildRepositoryLabel.orEmpty()
+        val onlyTarget = state.buildOverlay?.workflows?.keys?.singleOrNull()
+        val selected = if (form != null && onlyTarget != null) config.copy(buildTarget = onlyTarget) else config
+        val scope = form?.scope(repo)
+        val normalized = KernelSupport.normalize(selected).copy(
+            overlayScope = scope,
+            overlayValues = selected.overlayValues.takeIf { scope != null && scope == selected.overlayScope }
+        )
+        val invalid = form?.evaluate(normalized, repo, state.buildBranch.orEmpty(), normalized.toInputMap())
+            ?.errors?.values?.firstOrNull()
+        if (invalid != null) {
+            _uiState.update { it.copy(error = invalid) }
+            return
+        }
+        if (state.repositoryLoading || state.buildOverlay?.workflow(normalized.buildTarget) == null) {
+            _uiState.update { it.copy(error = it.repositoryError ?: text(R.string.repository_overlay_required)) }
+            return
+        }
         KernelSupport.validateCustomSource(normalized)?.let { validationError ->
             _uiState.update { it.copy(error = validationError) }
             return
@@ -1886,8 +2120,12 @@ class MainViewModel @JvmOverloads constructor(
             return
         }
 
+        if (!state.ownsBuildRepository) {
+            _uiState.update { it.copy(error = text(R.string.repository_private_owner)) }
+            return
+        }
         viewModelScope.launch {
-            val owner = state.user.login
+            val owner = state.forkRepo.ownerLogin
             val fork = state.forkRepo
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true, error = null) }
             try {
@@ -1923,7 +2161,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun refreshCustomSourceSecretStatus() {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
+        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository } ?: return
         val repo = state.forkRepo?.name ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true) }
@@ -1950,7 +2188,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun deleteCustomSourceSecret() {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
+        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository } ?: return
         val repo = state.forkRepo?.name ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true, error = null) }
@@ -1968,7 +2206,7 @@ class MainViewModel @JvmOverloads constructor(
 
     fun updateCustomSourceSecret(secretValue: String = "", useDeviceFlowToken: Boolean = false) {
         val state = _uiState.value
-        val owner = state.user?.login ?: return
+        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository } ?: return
         val repo = state.forkRepo?.name ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(customSourceSecretOperationInFlight = true, error = null) }
@@ -2056,14 +2294,38 @@ class MainViewModel @JvmOverloads constructor(
         if (!snapshot.isLoggedIn || snapshot.user == null || snapshot.forkRepo == null) return
         if (snapshot.buildQueueProcessing || buildQueueJob?.isActive == true) return
         val next = snapshot.buildQueue.firstOrNull { it.status == BuildQueueItemStatus.PENDING } ?: return
-        val username = snapshot.user?.login ?: return
-        val repoName = snapshot.forkRepo?.name ?: BuildConfig.SOURCE_REPO_NAME
-        val ref = snapshot.forkRepo?.defaultBranch ?: "main"
-        val workflowFile = workflowFileFor(next.config)
+        val username = snapshot.forkRepo.ownerLogin
+        val overlay = snapshot.buildOverlay ?: return
+        if (snapshot.repositoryLoading || !snapshot.canSubmitBuild) return
+        val repoName = snapshot.forkRepo.name
+        val ref = snapshot.buildBranch ?: return
 
         buildQueueJob = viewModelScope.launch {
             try {
                 _uiState.update { it.copy(buildQueueProcessing = true, isLoading = true, error = null) }
+                val current = github.buildOverlay(snapshot.forkRepo, ref)
+                if (current !is Result.Success || current.data != overlay) {
+                    val reason = (current as? Result.Error)?.message ?: text(R.string.repository_overlay_changed)
+                    _uiState.update { it.copy(buildOverlay = null, repositoryError = reason, error = reason) }
+                    markBuildQueueItemFailed(next.id, reason)
+                    return@launch
+                }
+                if (next.config.overlayScope != overlay.form?.scope(snapshot.buildRepositoryLabel.orEmpty())) {
+                    markBuildQueueItemFailed(next.id, text(R.string.repository_overlay_changed))
+                    return@launch
+                }
+                val baseInputs = next.config.toInputMap()
+                val form = overlay.form?.evaluate(next.config, snapshot.buildRepositoryLabel.orEmpty(), ref, baseInputs)
+                val invalid = form?.errors?.values?.firstOrNull()
+                if (invalid != null) {
+                    markBuildQueueItemFailed(next.id, invalid)
+                    return@launch
+                }
+                val workflowFile = overlay.workflow(next.config.buildTarget)
+                if (workflowFile == null) {
+                    markBuildQueueItemFailed(next.id, text(R.string.repository_overlay_required))
+                    return@launch
+                }
                 val wfId = ensureBuildWorkflowEnabled(username, repoName, workflowFile, reportError = true)
                 if (wfId == null) {
                     markBuildQueueItemFailed(next.id, text(R.string.build_workflow_required))
@@ -2088,11 +2350,11 @@ class MainViewModel @JvmOverloads constructor(
                         )
                     )
                 }
-                val previousRunId = when (val prior = github.listRecentRuns(username, repoName, 1, wfId)) {
+                val previousRunId = when (val prior = github.listRecentRuns(username, repoName, 1, wfId, ref)) {
                     is Result.Success -> prior.data.firstOrNull()?.id
                     else -> null
                 }
-                when (val r = github.dispatchWorkflow(username, repoName, wfId, next.config.toInputMap(), ref)) {
+                when (val r = github.dispatchWorkflow(username, repoName, wfId, form?.inputs ?: baseInputs, ref)) {
                     is Result.Success -> {
                         _uiState.update {
                             it.copy(
@@ -2106,7 +2368,7 @@ class MainViewModel @JvmOverloads constructor(
                             )
                         }
                         delay(5000)
-                        findAndMonitorLatestRun(username, repoName, wfId, previousRunId, next.id)
+                        findAndMonitorLatestRun(username, repoName, wfId, previousRunId, ref, next.id)
                     }
                     is Result.Error -> {
                         markBuildQueueItemFailed(next.id, r.message)
@@ -2150,10 +2412,11 @@ class MainViewModel @JvmOverloads constructor(
         repo: String,
         workflowId: Long,
         previousRunId: Long?,
+        branch: String,
         queueItemId: String? = null
     ) {
         repeat(6) { attempt ->
-            when (val r = github.listRecentRuns(owner, repo, 5, workflowId)) {
+            when (val r = github.listRecentRuns(owner, repo, 5, workflowId, branch)) {
                 is Result.Success -> {
                     val run = r.data.firstOrNull {
                         previousRunId == null || it.id > previousRunId
@@ -2214,7 +2477,7 @@ class MainViewModel @JvmOverloads constructor(
         includeCompletedArtifacts: Boolean = false,
     ) {
         val state = _uiState.value
-        val username = state.user?.login ?: return
+        val username = state.buildOwner ?: return
         val repoName = state.forkRepo?.name ?: return
         val userInitiatedFull = showRefreshIndicator && !lightweight
         val shouldIncludeCompleted = shouldIncludeCompletedArtifacts(
@@ -2232,34 +2495,23 @@ class MainViewModel @JvmOverloads constructor(
         recentRunsRefreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingRecentRuns = true) }
             try {
-                when (val r = github.listRecentRuns(username, repoName, perPage = RECENT_WORKFLOW_RUNS_PAGE_SIZE)) {
+                when (val r = github.listRecentRuns(username, repoName, perPage = RECENT_WORKFLOW_RUNS_PAGE_SIZE, branch = state.buildBranch)) {
                     is Result.Success -> {
-                        _uiState.update { it.copy(recentRuns = r.data) }
-                        r.data.forEach { run ->
+                        if (generation != recentRunsRefreshGeneration || state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
+                        val runs = r.data.map(state::workspaceRun)
+                        _uiState.update { it.copy(recentRuns = runs) }
+                        runs.forEach { run ->
                             syncBuildQueueWithRun(run, run.toBuildStatus())
-                            val state = _uiState.value
-                            val trackDisplay = state.activeBuildRuns.any { it.id == run.id } ||
-                                (run.isFailedFlashRun() && run.id !in state.dismissedFailedRunIds &&
-                                    (run.id in state.sessionGhostFailedRuns ||
-                                        state.buildQueue.any { it.runId == run.id }))
-                            if (trackDisplay) {
-                                updateWithGhostPersist {
-                                    it.withBuildRunDisplay(
-                                        run = run,
-                                        status = run.toBuildStatus(),
-                                        progress = it.buildProgressByRunId[run.id] ?: BuildProgressUtils.defaultFor(run)
-                                    )
-                                }
-                            }
+                            updateWithGhostPersist { it.withRefreshedRun(run) }
                         }
-                        if (!lightweight) {
-                            autoMonitorRunningCustomBuild(username, repoName, r.data)
+                        if (!lightweight && state.canSubmitBuild) {
+                            autoMonitorRunningCustomBuild(username, repoName, runs)
                         }
-                        syncActivePureManagerRunsFromRecent(username, repoName, r.data)
+                        if (state.canSubmitBuild) syncActivePureManagerRunsFromRecent(username, repoName, runs)
                         refreshArtifactsForRuns(
                             username,
                             repoName,
-                            r.data,
+                            runs,
                             includeCompleted = shouldIncludeCompleted,
                             includeCompletedPureManagers = lightweight,
                         )
@@ -2341,13 +2593,13 @@ class MainViewModel @JvmOverloads constructor(
         repoName: String,
         recentRuns: List<WorkflowRun>
     ) {
-        buildWorkflowFiles.forEach { workflowFile ->
+        _uiState.value.buildOverlay?.workflows?.values?.distinct()?.forEach { workflowFile ->
             val workflowId = when (val wf = github.getWorkflowId(owner, repoName, workflowFile)) {
                 is Result.Success -> wf.data
                 else -> return@forEach
             }
             val workflowRuns = recentRuns.filter { it.workflowId == workflowId }.ifEmpty {
-                when (val customRuns = github.listRecentRuns(owner, repoName, perPage = 10, workflowId = workflowId)) {
+                when (val customRuns = github.listRecentRuns(owner, repoName, perPage = 10, workflowId = workflowId, branch = _uiState.value.buildBranch)) {
                     is Result.Success -> customRuns.data
                     else -> emptyList()
                 }
@@ -2448,7 +2700,7 @@ class MainViewModel @JvmOverloads constructor(
     fun cancelWorkflowRun(runId: Long) {
         if (runId <= 0L || runId in _uiState.value.cancellingWorkflowRunIds) return
         val state = _uiState.value
-        val owner = state.user?.login ?: return
+        val owner = state.buildOwner ?: return
         val repoName = state.forkRepo?.name ?: return
         viewModelScope.launch {
             _uiState.update {
@@ -2589,14 +2841,14 @@ class MainViewModel @JvmOverloads constructor(
             if (runId !in _uiState.value.cancellingWorkflowRunIds) return
             when (val r = github.getWorkflowRun(owner, repoName, runId)) {
                 is Result.Success -> {
-                    val run = r.data
+                    val run = _uiState.value.workspaceRun(r.data)
                     if (run.status == "completed") {
                         monitoredRunIds.remove(runId)
-                        _uiState.update { state ->
+                        updateWithGhostPersist { state ->
                             state.copy(
                                 cancellingWorkflowRunIds = state.cancellingWorkflowRunIds - runId,
                                 recentRuns = state.recentRuns.replaceRun(run)
-                            )
+                            ).withRefreshedRun(run)
                         }
                         processBuildQueue()
                         return
@@ -2691,11 +2943,14 @@ class MainViewModel @JvmOverloads constructor(
 
     fun loadPrebuiltGkiReleases(force: Boolean = false) {
         val state = _uiState.value
-        if (!state.prebuiltGkiEnabled) return
+        if (!state.prebuiltGkiEnabled || !state.workspaceRules.prebuilt || (state.isLoggedIn && state.forkRepo == null)) return
+        val owner = state.releaseSource.substringBefore('/')
+        val repo = state.releaseSource.substringAfter('/')
         if (state.isLoadingPrebuiltGkiReleases || (!force && state.prebuiltGkiReleases.isNotEmpty())) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingPrebuiltGkiReleases = true, error = null) }
-            val result = github.listReleases(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME)
+            val result = github.listReleases(owner, repo)
+            if (state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel || state.buildOverlay != _uiState.value.buildOverlay) return@launch
             if (!_uiState.value.prebuiltGkiEnabled) {
                 _uiState.update { it.copy(isLoadingPrebuiltGkiReleases = false) }
                 return@launch
@@ -2703,7 +2958,12 @@ class MainViewModel @JvmOverloads constructor(
             when (result) {
                 is Result.Success -> {
                     val releases = result.data
-                        .filter(::isPrebuiltGkiReleaseCandidate)
+                        .filter { release ->
+                            val prefix = state.workspaceRules.tagPrefix
+                            !release.draft && (if (prefix != null) release.tagName.startsWith(prefix)
+                                else isPrebuiltGkiReleaseCandidate(release) ||
+                                    release.assets.orEmpty().any { state.workspaceRules.kernelArtifact(it.name) })
+                        }
                         .map(::prebuiltGkiReleaseFromGitHub)
                         .distinctBy { it.id }
                         .sortedWith(prebuiltGkiReleaseComparator())
@@ -2730,8 +2990,10 @@ class MainViewModel @JvmOverloads constructor(
 
     fun loadPrebuiltGkiAssets(release: PrebuiltGkiRelease, force: Boolean = false) {
         val state = _uiState.value
-        if (!state.prebuiltGkiEnabled) return
-        if (release.id in state.loadingPrebuiltGkiAssetReleaseIds) return
+        if (!state.prebuiltGkiEnabled || !state.workspaceRules.prebuilt || (state.isLoggedIn && state.forkRepo == null)) return
+        val owner = state.releaseSource.substringBefore('/')
+        val repo = state.releaseSource.substringAfter('/')
+        if (release !in state.prebuiltGkiReleases || release.id in state.loadingPrebuiltGkiAssetReleaseIds) return
         if (!force && state.prebuiltGkiAssetsByReleaseId.containsKey(release.id)) return
         viewModelScope.launch {
             _uiState.update {
@@ -2741,17 +3003,17 @@ class MainViewModel @JvmOverloads constructor(
                 )
             }
             val result = if (release.apiId > 0L) {
-                github.listReleaseAssets(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, release.apiId)
+                github.listReleaseAssets(owner, repo, release.apiId)
             } else {
                 when (val fallback = github.getReleaseByTag(
-                    BuildConfig.SOURCE_REPO_OWNER,
-                    BuildConfig.SOURCE_REPO_NAME,
+                    owner,
+                    repo,
                     release.tagName
                 )) {
                     is Result.Success -> {
                         val fetched = fallback.data
                         if (fetched != null && fetched.id > 0L) {
-                            github.listReleaseAssets(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, fetched.id)
+                            github.listReleaseAssets(owner, repo, fetched.id)
                         } else {
                             Result.Success(fetched?.assets.orEmpty())
                         }
@@ -2760,6 +3022,7 @@ class MainViewModel @JvmOverloads constructor(
                     Result.Loading -> Result.Loading
                 }
             }
+            if (state.buildRepositoryLabel != _uiState.value.buildRepositoryLabel || state.buildOverlay != _uiState.value.buildOverlay) return@launch
             if (!_uiState.value.prebuiltGkiEnabled) {
                 _uiState.update {
                     it.copy(loadingPrebuiltGkiAssetReleaseIds = it.loadingPrebuiltGkiAssetReleaseIds - release.id)
@@ -2769,7 +3032,7 @@ class MainViewModel @JvmOverloads constructor(
             when (result) {
                 is Result.Success -> {
                     val assets = prebuiltGkiAssetsFromReleaseAssets(release, result.data)
-                        .filter(::isPrebuiltGkiCandidate)
+                        .filter { isPrebuiltGkiCandidate(it) || state.workspaceRules.kernelArtifact(it.name) }
                         .distinctBy { it.id }
                         .sortedWith(prebuiltGkiComparator(_uiState.value.recommendedBuildConfig))
                     _uiState.update {
@@ -2793,6 +3056,7 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     fun downloadPrebuiltGki(asset: PrebuiltGkiAsset) {
+        if (_uiState.value.prebuiltGkiAssetsByReleaseId.values.none { asset in it }) return
         val key = DownloadUtils.prebuiltProgressKey(asset.id)
         if (key in artifactDownloadJobs) return
         artifactDownloadJobs[key] = viewModelScope.launch {
@@ -2862,7 +3126,7 @@ class MainViewModel @JvmOverloads constructor(
                     persistGhostState()
                 }
                 if (shouldDeleteRemoteRun) {
-                    val owner = _uiState.value.user?.login
+                    val owner = _uiState.value.buildOwner
                     val repoName = _uiState.value.forkRepo?.name
                     if (owner.isNullOrBlank() || repoName.isNullOrBlank()) {
                         _uiState.update { it.copy(error = text(R.string.vm_remote_workflow_delete_missing_repo)) }
@@ -2918,6 +3182,24 @@ class MainViewModel @JvmOverloads constructor(
                     if (it.deletingWorkflowRunId == runId) it.copy(deletingWorkflowRunId = null) else it
                 }
             }
+        }
+    }
+
+    // A historical failure can update the flash placeholder without replacing a live build.
+    private fun MainUiState.withRefreshedRun(run: WorkflowRun, trackFailure: Boolean = false): MainUiState {
+        if (activeBuildRuns.any { it.id == run.id }) {
+            return withBuildRunDisplay(
+                run, run.toBuildStatus(), buildProgressByRunId[run.id] ?: BuildProgressUtils.defaultFor(run)
+            )
+        }
+        val saved = run.id in sessionGhostFailedRuns
+        return when {
+            saved && !run.isFailedFlashRun() ->
+                copy(sessionGhostFailedRuns = sessionGhostFailedRuns - run.id)
+            run.isFailedFlashRun() && run.id !in dismissedFailedRunIds &&
+                (trackFailure || saved || buildQueue.any { it.runId == run.id }) ->
+                copy(sessionGhostFailedRuns = sessionGhostFailedRuns + (run.id to run))
+            else -> this
         }
     }
 
@@ -2988,7 +3270,7 @@ class MainViewModel @JvmOverloads constructor(
         val current = _uiState.value
         if (!force && current.workflowJobsByRunId.containsKey(runId)) return
         if (runId in current.workflowJobsLoading) return
-        val username = current.user?.login ?: return
+        val username = current.buildOwner ?: return
         val repoName = current.forkRepo?.name ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
@@ -3019,7 +3301,7 @@ class MainViewModel @JvmOverloads constructor(
         val current = _uiState.value
         if (!force && current.failedRunLogExcerpts.containsKey(runId)) return
         if (runId in current.failedRunLogLoading) return
-        val username = current.user?.login ?: return
+        val username = current.buildOwner ?: return
         val repoName = current.forkRepo?.name ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(failedRunLogLoading = it.failedRunLogLoading + runId) }
@@ -3170,10 +3452,7 @@ class MainViewModel @JvmOverloads constructor(
                     val state = _uiState.value
                     val fork = state.forkRepo
                         ?: error("Fork signing context is unavailable")
-                    val owner = fork.owner?.login
-                        ?: state.user?.login
-                        ?: fork.fullName.substringBefore('/').takeIf { it.isNotBlank() }
-                        ?: error("Fork signing context is unavailable")
+                    val owner = fork.ownerLogin
                     when (val refreshed = refreshForkArtifactSigningPublicKeyForDownload(owner, fork)) {
                         is Result.Success -> refreshed.data
                         is Result.Error -> error(refreshed.message)
@@ -3303,9 +3582,9 @@ class MainViewModel @JvmOverloads constructor(
     ): String? {
         ensureArtifactDownloadActive(artifact.id)
         val state = _uiState.value
-        val username = state.user?.login ?: return null
+        val username = state.buildOwner ?: return null
         val repoName = state.forkRepo?.name ?: return null
-        val ref = state.forkRepo?.defaultBranch ?: "main"
+        val ref = state.buildBranch ?: return null
         val cached = preparedMirrorArtifacts[artifact.runId]?.contains(artifact.name) == true
         if (cached) {
             markMirrorProgress(artifact.id, 50)
@@ -3333,7 +3612,7 @@ class MainViewModel @JvmOverloads constructor(
             else -> return null
         }
         github.enableWorkflow(username, repoName, workflowId)
-        val previousRunId = when (val prior = github.listRecentRuns(username, repoName, 1, workflowId)) {
+        val previousRunId = when (val prior = github.listRecentRuns(username, repoName, 1, workflowId, ref)) {
             is Result.Success -> prior.data.firstOrNull()?.id
             else -> null
         }
@@ -3350,7 +3629,7 @@ class MainViewModel @JvmOverloads constructor(
         }
         ensureArtifactDownloadActive(artifact.id)
         delay(5_000)
-        val run = findMirrorWorkflowRun(username, repoName, workflowId, previousRunId, artifact.id) ?: run {
+        val run = findMirrorWorkflowRun(username, repoName, workflowId, previousRunId, artifact.id, ref) ?: run {
             _uiState.update { it.copy(error = text(R.string.vm_mirror_run_not_found)) }
             return null
         }
@@ -3381,10 +3660,11 @@ class MainViewModel @JvmOverloads constructor(
         workflowId: Long,
         previousRunId: Long?,
         artifactId: Long,
+        branch: String,
     ): WorkflowRun? {
         repeat(6) { attempt ->
             ensureArtifactDownloadActive(artifactId)
-            when (val runs = github.listRecentRuns(owner, repoName, 5, workflowId)) {
+            when (val runs = github.listRecentRuns(owner, repoName, 5, workflowId, branch)) {
                 is Result.Success -> {
                     val run = runs.data.firstOrNull { previousRunId == null || it.id > previousRunId }
                     if (run != null) return run
@@ -4408,9 +4688,9 @@ class MainViewModel @JvmOverloads constructor(
                         title = "SukiSU",
                         items = buildSukiSuSettings()
                     )
-                    manager.isOfficialKernelSu() -> ManagerSettingsLoad(
+                    manager.runtimeKsuFamily() == KSU_VARIANT_NYASU || manager.isOfficialKernelSu() -> ManagerSettingsLoad(
                         backend = "kernelsu",
-                        title = "KernelSU",
+                        title = "KernelSU/NyaSU",
                         items = buildOfficialKernelSuSettings()
                     )
                     else -> ManagerSettingsLoad(
@@ -4582,7 +4862,7 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun buildOfficialKernelSuSettings(): List<ManagerSettingItem> =
         buildKernelSuFamilySettings(
-            backendTitle = "KernelSU",
+            backendTitle = "KernelSU/NyaSU",
             includeTools = false,
             includeKpm = true,
             includeSelinuxHide = true,
@@ -5008,302 +5288,6 @@ class MainViewModel @JvmOverloads constructor(
         } ?: error(text(R.string.build_kernel_option_import_read_failed))
     }
 
-    fun addBuildModuleRepository(url: String) {
-        val cleanUrl = normalizeModuleCatalogUrl(url)
-        if (cleanUrl.isBlank()) {
-            _uiState.update { it.copy(error = text(R.string.vm_module_repo_url_empty)) }
-            return
-        }
-
-        val current = _uiState.value.buildModuleRepositories
-        val existing = current.firstOrNull { it.url.equals(cleanUrl, ignoreCase = true) }
-        if (existing != null) {
-            refreshBuildModuleRepository(existing.id)
-            return
-        }
-
-        val repository = ModuleCatalogRepository(
-            id = UUID.randomUUID().toString(),
-            url = cleanUrl,
-            name = cleanUrl.moduleCatalogFallbackName(localizedBuildModuleRepoTitle())
-        )
-        saveBuildModuleRepositories(current + repository)
-        refreshBuildModuleRepository(repository.id)
-    }
-
-    fun deleteBuildModuleRepository(id: String) {
-        saveBuildModuleRepositories(_uiState.value.buildModuleRepositories.filterNot { it.id == id })
-    }
-
-    fun refreshBuildModuleRepository(id: String) {
-        val repository = _uiState.value.buildModuleRepositories.firstOrNull { it.id == id } ?: return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds + id)
-            }
-            when (val result = github.fetchBuildModuleCatalog(repository.url)) {
-                is Result.Success -> {
-                    val data = result.data
-                    val updated = repository.copy(
-                        indexJsonUrl = data.indexUrl,
-                        name = data.name,
-                        modules = data.modules,
-                        lastUpdated = System.currentTimeMillis(),
-                        error = null,
-                        skippedCount = data.skippedCount
-                    )
-                    saveBuildModuleRepositories(
-                        _uiState.value.buildModuleRepositories.map {
-                            if (it.id == id) updated else it
-                        }
-                    )
-                }
-                is Result.Error -> {
-                    val updated = repository.copy(error = result.message)
-                    saveBuildModuleRepositories(
-                        _uiState.value.buildModuleRepositories.map {
-                            if (it.id == id) updated else it
-                        }
-                    )
-                }
-                Result.Loading -> Unit
-            }
-            _uiState.update {
-                it.copy(refreshingBuildModuleRepositoryIds = it.refreshingBuildModuleRepositoryIds - id)
-            }
-        }
-    }
-
-    fun refreshAllBuildModuleRepositories() {
-        _uiState.value.buildModuleRepositories.forEach { repository ->
-            refreshBuildModuleRepository(repository.id)
-        }
-    }
-
-    fun addModuleFromCatalog(module: ModuleCatalogItem, stage: String = module.defaultStage) {
-        val cleanUrl = module.repoUrl.trim()
-        if (cleanUrl.isBlank()) return
-        val normalizedStage = CustomExternalModuleStage.normalize(stage)
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        val exists = currentConfig.customExternalModules.any {
-            it.url.equals(cleanUrl, ignoreCase = true) &&
-                CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE &&
-                CustomExternalModuleStage.normalize(it.stage) == normalizedStage
-        }
-        val modules = if (exists) {
-            currentConfig.customExternalModules
-        } else {
-            currentConfig.customExternalModules + CustomExternalModule(
-                url = cleanUrl,
-                stage = normalizedStage,
-                entryKind = CustomExternalModuleEntryKind.MODULE
-            )
-        }
-        updateBuildConfig(
-            currentConfig.copy(
-                useCustomExternalModules = true,
-                customExternalModules = modules
-            )
-        )
-    }
-
-    fun removeCustomExternalModule(url: String, stage: String) {
-        val cleanUrl = url.trim()
-        if (cleanUrl.isBlank()) return
-        val normalizedStage = CustomExternalModuleStage.normalize(stage)
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        updateBuildConfig(
-            currentConfig.copy(
-                customExternalModules = currentConfig.customExternalModules.filterNot {
-                    it.url.equals(cleanUrl, ignoreCase = true) &&
-                        CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE &&
-                        CustomExternalModuleStage.normalize(it.stage) == normalizedStage
-                }
-            )
-        )
-    }
-
-    fun setCustomExternalModuleStages(url: String, stages: List<String>) {
-        val cleanUrl = url.trim()
-        if (cleanUrl.isBlank()) return
-        val normalizedStages = stages
-            .map { CustomExternalModuleStage.normalize(it) }
-            .filter { it in CustomExternalModuleStage.options }
-            .distinct()
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        val remainingModules = currentConfig.customExternalModules.filterNot {
-            it.url.equals(cleanUrl, ignoreCase = true) &&
-                CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE
-        }
-        val updatedModules = remainingModules + normalizedStages.map { stage ->
-            CustomExternalModule(
-                url = cleanUrl,
-                stage = stage,
-                entryKind = CustomExternalModuleEntryKind.MODULE
-            )
-        }
-        updateBuildConfig(
-            currentConfig.copy(
-                customExternalModules = updatedModules
-            )
-        )
-    }
-
-    suspend fun checkCustomExternalModuleMetadata(url: String): ExternalModuleMetadata? {
-        val cleanUrl = url.trim()
-        if (cleanUrl.isBlank()) {
-            _uiState.update { it.copy(customExternalModuleError = text(R.string.vm_module_repo_url_empty)) }
-            return null
-        }
-        _uiState.update { it.copy(validatingCustomExternalModule = true, customExternalModuleError = null) }
-        return try {
-            when (val result = github.fetchExternalModuleMetadata(cleanUrl)) {
-                is Result.Success -> result.data
-                is Result.Error -> {
-                    _uiState.update { it.copy(customExternalModuleError = result.message) }
-                    null
-                }
-                Result.Loading -> null
-            }
-        } finally {
-            _uiState.update { it.copy(validatingCustomExternalModule = false) }
-        }
-    }
-
-    fun addCustomExternalModulesFromUrl(url: String, stages: List<String>): Boolean {
-        val cleanUrl = url.trim()
-        if (cleanUrl.isBlank()) {
-            _uiState.update { it.copy(customExternalModuleError = text(R.string.vm_module_repo_url_empty)) }
-            return false
-        }
-        val normalizedStages = stages
-            .map { CustomExternalModuleStage.normalize(it) }
-            .distinct()
-            .ifEmpty { listOf(CustomExternalModuleStage.AFTER_PATCH) }
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        val existing = currentConfig.customExternalModules.map {
-            Triple(
-                it.url.trim().lowercase(),
-                CustomExternalModuleEntryKind.normalize(it.entryKind),
-                CustomExternalModuleStage.normalize(it.stage)
-            )
-        }.toSet()
-        val modules = currentConfig.customExternalModules + normalizedStages
-            .filterNot { stage ->
-                Triple(cleanUrl.lowercase(), CustomExternalModuleEntryKind.MODULE, stage) in existing
-            }
-            .map { stage ->
-                CustomExternalModule(
-                    url = cleanUrl,
-                    stage = stage,
-                    entryKind = CustomExternalModuleEntryKind.MODULE
-                )
-            }
-        updateBuildConfig(
-            currentConfig.copy(
-                useCustomExternalModules = true,
-                customExternalModules = modules
-            )
-        )
-        _uiState.update { it.copy(customExternalModuleError = null) }
-        return true
-    }
-
-    private fun refreshStaleBuildModuleRepositories(repositories: List<ModuleCatalogRepository>) {
-        repositories
-            .filter { it.lastUpdated <= 0L && it.error == null }
-            .forEach { repository -> refreshBuildModuleRepository(repository.id) }
-    }
-
-    suspend fun addCustomExternalModuleFromUrl(url: String, stage: String): Boolean {
-        val metadata = checkCustomExternalModuleMetadata(url) ?: return false
-        val normalizedStage = CustomExternalModuleStage.normalize(stage)
-        return if (normalizedStage in metadata.supportedStages) {
-            addCustomExternalModulesFromUrl(url, listOf(normalizedStage))
-        } else {
-            _uiState.update { it.copy(customExternalModuleError = text(R.string.vm_module_stage_unsupported, normalizedStage)) }
-            false
-        }
-    }
-
-    fun replaceModuleSetSelection(
-        groupRepoUrl: String,
-        metadata: ExternalModuleMetadata,
-        selections: List<Pair<ModuleSetChildMetadata, List<String>>>
-    ): Boolean {
-        val cleanGroupRepo = groupRepoUrl.trim()
-        if (cleanGroupRepo.isBlank() || metadata.kind != ModuleCatalogItemKind.MODULE_SET) return false
-        val normalizedSelections = selections.flatMap { (child, stages) ->
-            val childRepo = child.repoUrl.trim()
-            val childId = child.id.trim()
-            if (childRepo.isBlank() || childId.isBlank()) {
-                emptyList()
-            } else {
-                stages
-                    .map { CustomExternalModuleStage.normalize(it) }
-                    .distinct()
-                    .filter { stage -> stage in child.supportedStages }
-                    .map { normalizedStage ->
-                    CustomExternalModule(
-                        url = childRepo,
-                        stage = normalizedStage,
-                        entryKind = CustomExternalModuleEntryKind.MODULE_SET_CHILD,
-                        groupRepoUrl = cleanGroupRepo,
-                        childId = childId,
-                        childName = child.name.trim(),
-                        groupId = metadata.moduleSetId.trim().ifBlank { cleanGroupRepo.moduleCatalogFallbackName("module-set") },
-                        groupName = metadata.name.trim(),
-                        groupRole = child.groupRole.trim(),
-                        groupDescription = metadata.description.trim()
-                    )
-                }
-            }
-        }.distinctBy {
-            listOf(
-                it.url.lowercase(),
-                it.childId.lowercase(),
-                CustomExternalModuleStage.normalize(it.stage),
-                it.groupRepoUrl.lowercase()
-            )
-        }
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        val remainingModules = currentConfig.customExternalModules.filterNot {
-            CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
-                (
-                    it.groupRepoUrl.equals(cleanGroupRepo, ignoreCase = true) ||
-                        (it.groupRepoUrl.isBlank() && it.url.equals(cleanGroupRepo, ignoreCase = true))
-                    )
-        }
-        updateBuildConfig(
-            currentConfig.copy(
-                useCustomExternalModules = remainingModules.isNotEmpty() || normalizedSelections.isNotEmpty(),
-                customExternalModules = remainingModules + normalizedSelections
-            )
-        )
-        _uiState.update { it.copy(customExternalModuleError = null) }
-        return true
-    }
-
-    fun removeModuleSetSelection(groupRepoUrl: String) {
-        val cleanGroupRepo = groupRepoUrl.trim()
-        if (cleanGroupRepo.isBlank()) return
-        val currentConfig = KernelSupport.normalize(_uiState.value.buildConfig)
-        val remainingModules = currentConfig.customExternalModules.filterNot {
-            CustomExternalModuleEntryKind.normalize(it.entryKind) == CustomExternalModuleEntryKind.MODULE_SET_CHILD &&
-                (
-                    it.groupRepoUrl.equals(cleanGroupRepo, ignoreCase = true) ||
-                        (it.groupRepoUrl.isBlank() && it.url.equals(cleanGroupRepo, ignoreCase = true))
-                    )
-        }
-        updateBuildConfig(
-            currentConfig.copy(
-                useCustomExternalModules = remainingModules.isNotEmpty(),
-                customExternalModules = remainingModules
-            )
-        )
-        _uiState.update { it.copy(customExternalModuleError = null) }
-    }
-
     private fun saveBuildPlans(plans: List<BuildPlan>) {
         val sanitized = plans
             .mapNotNull(::sanitizeBuildPlan)
@@ -5313,12 +5297,20 @@ class MainViewModel @JvmOverloads constructor(
         viewModelScope.launch { prefs.saveBuildPlansJson(gson.toJson(sanitized)) }
     }
 
+    private fun saveBuildModuleRepositories(repositories: List<BuildModuleCatalogRepository>) {
+        val sanitized = sanitizeBuildModuleRepositories(repositories)
+        _uiState.update { it.copy(buildModuleRepositories = sanitized) }
+        viewModelScope.launch { prefs.saveBuildModuleRepositoriesJson(gson.toJson(sanitized)) }
+    }
+
     private fun saveBuildQueue(items: List<BuildQueueItem>) {
         val sanitized = items
             .map(::sanitizeBuildQueueItem)
             .distinctBy { it.id }
         _uiState.update { it.copy(buildQueue = sanitized) }
-        viewModelScope.launch { prefs.saveBuildQueueJson(gson.toJson(sanitized)) }
+        val repoId = _uiState.value.forkRepo?.id ?: return
+        val branch = _uiState.value.buildBranch ?: return
+        viewModelScope.launch { prefs.saveBuildQueueJson(repoId, gson.toJson(sanitized), branch) }
     }
 
     private fun updateBuildQueueItem(
@@ -5391,18 +5383,12 @@ class MainViewModel @JvmOverloads constructor(
         )
     }
 
-    private fun saveBuildModuleRepositories(repositories: List<ModuleCatalogRepository>) {
-        val sanitized = sanitizeBuildModuleRepositories(repositories)
-        _uiState.update { it.copy(buildModuleRepositories = sanitized) }
-        viewModelScope.launch { prefs.saveBuildModuleRepositoriesJson(gson.toJson(sanitized)) }
-    }
-
     fun loadBuildParameterSummary(runId: Long, force: Boolean = false) {
         if (runId <= 0L) return
         val current = _uiState.value
         if (!force && current.buildParameterSummaries.containsKey(runId)) return
         if (runId in current.loadingBuildParameterRunIds) return
-        val username = current.user?.login ?: return
+        val username = current.buildOwner ?: return
         val repoName = current.forkRepo?.name ?: return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update {
@@ -5426,9 +5412,11 @@ class MainViewModel @JvmOverloads constructor(
                 Result.Loading -> null
             }
 
+            if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
             if (summaryJob != null) {
                 when (val logsResult = github.downloadJobLogs(username, repoName, summaryJob.id)) {
                     is Result.Success -> {
+                        if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
                         val summary = parseBuildParameterSummaryLocalized(logsResult.data, runId, run)
                         if (summary != null) {
                         saveBuildParameterSummary(runId, summary)
@@ -5441,7 +5429,9 @@ class MainViewModel @JvmOverloads constructor(
                 }
             }
 
-            when (val runLogsResult = github.downloadRunLogs(username, repoName, runId)) {
+            val runLogsResult = github.downloadRunLogs(username, repoName, runId)
+            if (current.buildRepositoryLabel != _uiState.value.buildRepositoryLabel) return@launch
+            when (runLogsResult) {
                 is Result.Success -> {
                     val summary = parseBuildParameterSummaryLocalized(runLogsResult.data, runId, run)
                     if (summary != null) {
@@ -5538,6 +5528,67 @@ class MainViewModel @JvmOverloads constructor(
         }.getOrDefault(emptyList())
     }
 
+    private fun parseBuildModuleRepositories(json: String?): List<BuildModuleCatalogRepository> {
+        if (json.isNullOrBlank()) return defaultBuildModuleRepositories()
+        return runCatching<List<BuildModuleCatalogRepository>> {
+            val type = object : TypeToken<List<BuildModuleCatalogRepository>>() {}.type
+            sanitizeBuildModuleRepositories(gson.fromJson<List<BuildModuleCatalogRepository>>(json, type).orEmpty())
+        }.getOrDefault(defaultBuildModuleRepositories())
+    }
+
+    private fun sanitizeBuildModuleRepositories(
+        repositories: List<BuildModuleCatalogRepository>
+    ): List<BuildModuleCatalogRepository> = repositories
+        .mapNotNull { repository ->
+            val url = normalizeModuleCatalogUrl(repository.url)
+            if (url.isBlank()) return@mapNotNull null
+            repository.copy(
+                id = repository.id.ifBlank { UUID.randomUUID().toString() },
+                url = url,
+                indexJsonUrl = repository.indexJsonUrl.trim(),
+                name = repository.name.trim().ifBlank { url.moduleCatalogFallbackName() },
+                modules = repository.modules.mapNotNull { item ->
+                    val repoUrl = item.repoUrl.trim()
+                    if (repoUrl.isBlank()) return@mapNotNull null
+                    item.copy(
+                        name = item.name.trim().ifBlank { repoUrl.moduleCatalogFallbackName() },
+                        version = item.version.trim(),
+                        description = item.description.trim(),
+                        repoUrl = repoUrl,
+                        author = item.author.trim(),
+                        homepage = item.homepage.trim(),
+                        kind = normalizeBuildModuleCatalogKind(item.kind),
+                        moduleSetId = item.moduleSetId.trim(),
+                        children = item.children.mapNotNull { child ->
+                            val childUrl = child.repoUrl.trim()
+                            if (child.id.isBlank() || child.name.isBlank() || childUrl.isBlank()) return@mapNotNull null
+                            child.copy(
+                                id = child.id.trim(),
+                                name = child.name.trim(),
+                                description = child.description.trim(),
+                                repoUrl = childUrl
+                            )
+                        }.distinctBy { it.id.lowercase() }
+                    )
+                }.distinctBy { it.repoUrl.lowercase() }.sortedBy { it.name.lowercase() },
+                lastUpdated = repository.lastUpdated.takeIf { it > 0L } ?: 0L,
+                error = repository.error?.takeIf { it.isNotBlank() },
+                skippedCount = repository.skippedCount.coerceAtLeast(0)
+            )
+        }
+        .distinctBy { it.url.lowercase() }
+        .sortedWith(compareByDescending<BuildModuleCatalogRepository> {
+            it.url.equals(OFFICIAL_BUILD_MODULE_CATALOG_URL, ignoreCase = true)
+        }.thenBy { it.name.lowercase() })
+
+    private fun defaultBuildModuleRepositories(): List<BuildModuleCatalogRepository> = listOf(
+        BuildModuleCatalogRepository(
+            id = OFFICIAL_BUILD_MODULE_CATALOG_ID,
+            url = OFFICIAL_BUILD_MODULE_CATALOG_URL,
+            name = text(R.string.vm_official_build_module_repo)
+        )
+    )
+
     private fun sanitizeBuildQueueItem(item: BuildQueueItem): BuildQueueItem {
         val normalized = KernelSupport.normalize(item.config)
         val createdAt = item.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -5561,86 +5612,6 @@ class MainViewModel @JvmOverloads constructor(
             error = item.error?.takeIf { it.isNotBlank() }
         )
     }
-
-    private fun parseBuildModuleRepositories(json: String?): List<ModuleCatalogRepository> {
-        if (json.isNullOrBlank()) return defaultBuildModuleRepositories()
-        return runCatching<List<ModuleCatalogRepository>> {
-            val type = object : TypeToken<List<ModuleCatalogRepository>>() {}.type
-            sanitizeBuildModuleRepositories(
-                gson.fromJson<List<ModuleCatalogRepository>>(json, type).orEmpty()
-            )
-        }.getOrDefault(defaultBuildModuleRepositories())
-    }
-
-    private fun sanitizeBuildModuleRepositories(
-        repositories: List<ModuleCatalogRepository>
-    ): List<ModuleCatalogRepository> {
-        return repositories
-            .mapNotNull { repository ->
-                val url = normalizeModuleCatalogUrl(repository.url)
-                if (url.isBlank()) return@mapNotNull null
-                val modules = repository.modules
-                    .mapNotNull(::sanitizeBuildModuleCatalogItem)
-                    .distinctBy { it.repoUrl.trim().lowercase() }
-                    .sortedBy { it.name.lowercase() }
-                repository.copy(
-                    id = repository.id.ifBlank { UUID.randomUUID().toString() },
-                    url = url,
-                    indexJsonUrl = repository.indexJsonUrl.trim(),
-                    name = repository.name.trim().ifBlank { url.moduleCatalogFallbackName(localizedBuildModuleRepoTitle()) },
-                    modules = modules,
-                    lastUpdated = repository.lastUpdated.takeIf { it > 0L } ?: 0L,
-                    error = repository.error?.takeIf { it.isNotBlank() },
-                    skippedCount = repository.skippedCount.coerceAtLeast(0)
-                )
-            }
-            .distinctBy { it.url.lowercase() }
-            .sortedWith(compareByDescending<ModuleCatalogRepository> {
-                if (it.url == OFFICIAL_BUILD_MODULE_CATALOG_URL) 1 else 0
-            }
-                .thenBy { it.name.lowercase() })
-    }
-
-    private fun sanitizeBuildModuleCatalogItem(item: ModuleCatalogItem): ModuleCatalogItem? {
-        val repoUrl = item.repoUrl.trim()
-        if (repoUrl.isBlank()) return null
-        val kind = ModuleCatalogItemKind.normalize(item.kind)
-        val supportedStages = item.supportedStages
-            .map { CustomExternalModuleStage.normalize(it) }
-            .distinct()
-            .ifEmpty { listOf(CustomExternalModuleStage.AFTER_PATCH) }
-        val defaultStage = CustomExternalModuleStage.normalize(item.defaultStage)
-            .takeIf { it in supportedStages }
-            ?: supportedStages.first()
-        val recommendedStages = item.recommendedStages
-            .map { CustomExternalModuleStage.normalize(it) }
-            .distinct()
-            .filter { it in supportedStages }
-            .ifEmpty { listOf(defaultStage) }
-        return item.copy(
-            name = item.name.trim().ifBlank { repoUrl.moduleCatalogFallbackName(localizedBuildModuleRepoTitle()) },
-            version = item.version.trim(),
-            description = item.description.trim(),
-            kind = kind,
-            moduleSetId = item.moduleSetId.trim().ifBlank {
-                if (kind == ModuleCatalogItemKind.MODULE_SET) repoUrl.moduleCatalogFallbackName(localizedBuildModuleRepoTitle()) else ""
-            },
-            repoUrl = repoUrl,
-            defaultStage = defaultStage,
-            supportedStages = supportedStages,
-            recommendedStages = recommendedStages,
-            author = item.author.trim(),
-            homepage = item.homepage.trim()
-        )
-    }
-
-    private fun defaultBuildModuleRepositories(): List<ModuleCatalogRepository> = listOf(
-        ModuleCatalogRepository(
-            id = OFFICIAL_BUILD_MODULE_CATALOG_ID,
-            url = OFFICIAL_BUILD_MODULE_CATALOG_URL,
-            name = text(R.string.vm_official_module_repo)
-        )
-    )
 
     private fun parseBuildArtifacts(json: String?): List<BuildArtifact> {
         if (json.isNullOrBlank()) return emptyList()
@@ -5733,8 +5704,6 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    fun clearCustomExternalModuleError() = _uiState.update { it.copy(customExternalModuleError = null) }
-
     private fun buildPlanCodecMessages(): BuildPlanCodecMessages = BuildPlanCodecMessages(
         unsupportedVersion = text(R.string.vm_plan_bad_version),
         tooManyModules = text(R.string.vm_plan_too_many_modules),
@@ -5795,13 +5764,6 @@ internal fun String.moduleCatalogFallbackName(fallback: String = "Module reposit
     .removeSuffix(".git")
     .removeSuffix(".json")
     .ifBlank { fallback }
-
-private fun MainViewModel.localizedBuildModuleRepoTitle(): String =
-    when (LocaleHelper.getLanguage(getApplication())) {
-        LocaleHelper.LANG_ZH -> "ABK 模块仓库"
-        LocaleHelper.LANG_RU -> "Репозиторий модулей ABK"
-        else -> "ABK Module Repo"
-    }
 
 private fun padBase64Url(value: String): String =
     value + "=".repeat((4 - value.length % 4) % 4)
@@ -5892,44 +5854,16 @@ internal fun encodeBuildPlanPayload(
         writer.writeByte(BUILD_PLAN_KERNEL_OPTION_MODES.indexOrZero(option.mode))
         writer.writeString(option.rawValue)
     }
-    val modules = if (config.useCustomExternalModules) {
-        config.customExternalModules
-            .mapNotNull { module ->
-                val url = module.url.trim()
-                if (url.isBlank()) {
-                    null
-                } else {
-                    CustomExternalModule(
-                        url = url,
-                        stage = CustomExternalModuleStage.normalize(module.stage),
-                        entryKind = CustomExternalModuleEntryKind.normalize(module.entryKind),
-                        groupRepoUrl = module.groupRepoUrl.trim(),
-                        childId = module.childId.trim(),
-                        childName = module.childName.trim(),
-                        groupId = module.groupId.trim(),
-                        groupName = module.groupName.trim(),
-                        groupRole = module.groupRole.trim(),
-                        groupDescription = module.groupDescription.trim()
-                    )
-                }
-            }
-            .take(BUILD_PLAN_MAX_MODULES)
-    } else {
-        emptyList()
-    }
-    writer.writeVarInt(modules.size)
-    modules.forEach { module ->
-        writer.writeString(module.url)
-        writer.writeByte(BUILD_PLAN_MODULE_STAGES.indexOrZero(CustomExternalModuleStage.normalize(module.stage)))
-        writer.writeString(CustomExternalModuleEntryKind.normalize(module.entryKind))
-        writer.writeString(module.groupRepoUrl.trim())
-        writer.writeString(module.childId.trim())
-        writer.writeString(module.childName.trim())
-        writer.writeString(module.groupId.trim())
-        writer.writeString(module.groupName.trim())
-        writer.writeString(module.groupRole.trim())
-        writer.writeString(module.groupDescription.trim())
-    }
+    // Keep the legacy module section in place so older indexes stay readable. Legacy module
+    // selections are intentionally not carried into the new NyaSU repository list.
+    writer.writeVarInt(0)
+    val nyasuModules = config.nyasuModules
+        .map(String::trim)
+        .filter(String::isNotBlank)
+        .distinct()
+        .take(BUILD_PLAN_MAX_MODULES)
+    writer.writeVarInt(nyasuModules.size)
+    nyasuModules.forEach(writer::writeString)
     return writer.toByteArray()
 }
 
@@ -6032,34 +5966,24 @@ internal fun decodeBuildPlanPayload(
     } else {
         emptyList()
     }
-    val moduleCount = reader.readVarInt()
-    require(moduleCount in 0..BUILD_PLAN_MAX_MODULES) { messages.tooManyModules }
-    val modules = List(moduleCount) {
-        val url = reader.readString().trim()
-        val stage = BUILD_PLAN_MODULE_STAGES.valueOrDefault(
-            reader.readByte(),
-            CustomExternalModuleStage.AFTER_PATCH
-        )
+    val legacyModuleCount = reader.readVarInt()
+    require(legacyModuleCount in 0..BUILD_PLAN_MAX_MODULES) { messages.tooManyModules }
+    repeat(legacyModuleCount) {
+        reader.readString() // old repository URL
+        reader.readByte() // old injection stage
         if (version >= BUILD_PLAN_MODULE_METADATA_VERSION) {
-            CustomExternalModule(
-                url = url,
-                stage = stage,
-                entryKind = CustomExternalModuleEntryKind.normalize(reader.readString()),
-                groupRepoUrl = reader.readString().trim(),
-                childId = reader.readString().trim(),
-                childName = reader.readString().trim(),
-                groupId = reader.readString().trim(),
-                groupName = reader.readString().trim(),
-                groupRole = reader.readString().trim(),
-                groupDescription = reader.readString().trim()
-            )
-        } else {
-            CustomExternalModule(
-                url = url,
-                stage = stage
-            )
+            repeat(BUILD_PLAN_LEGACY_MODULE_METADATA_FIELD_COUNT) { reader.readString() }
         }
-    }.filter { it.url.isNotBlank() }
+    }
+    val nyasuModules = if (version >= BUILD_PLAN_NYASU_MODULES_VERSION) {
+        val count = reader.readVarInt()
+        require(count in 0..BUILD_PLAN_MAX_MODULES) { messages.tooManyModules }
+        List(count) { reader.readString().trim() }
+            .filter(String::isNotBlank)
+            .distinct()
+    } else {
+        emptyList()
+    }
     reader.requireFullyRead()
     val merged = versionBase.copy(
         kernelsuVariant = ksuVariant,
@@ -6081,8 +6005,7 @@ internal fun decodeBuildPlanPayload(
         customRef = customRef,
         virtualizationSupport = virtualizationSupport,
         customKernelOptions = kernelOptions,
-        useCustomExternalModules = featureMask.hasBuildPlanFlag(10),
-        customExternalModules = modules,
+        nyasuModules = nyasuModules,
         onePlusUseLz4kd = featureMask.hasBuildPlanFlag(11),
         onePlusUseBbr = featureMask.hasBuildPlanFlag(12),
         onePlusUseProxyOptimization = featureMask.hasBuildPlanFlag(13),
@@ -6182,7 +6105,7 @@ private fun KernelBuildConfig.toBuildPlanFeatureMask(): Int {
     set(7, cancelSusfs)
     set(8, suppOp)
     set(9, zramFullAlgo)
-    set(10, useCustomExternalModules)
+    // Bit 10 belonged to the retired legacy external-module feature and stays reserved.
     set(11, onePlusUseLz4kd)
     set(12, onePlusUseBbr)
     set(13, onePlusUseProxyOptimization)
@@ -6379,7 +6302,7 @@ private const val LATE_FAILED_ARTIFACT_POLL_INTERVAL_MS = 5_000L
 
 private const val BUILD_PLAN_CODE_PREFIX = "ABKP2:"
 private const val BUILD_PLAN_LEGACY_CODE_PREFIX = "ABKP1:"
-private const val BUILD_PLAN_CODE_VERSION = 8
+private const val BUILD_PLAN_CODE_VERSION = 9
 private const val BUILD_PLAN_MIN_SUPPORTED_VERSION = 2
 private const val BUILD_PLAN_CUSTOM_REF_VERSION = 3
 private const val BUILD_PLAN_ONEPLUS_FIELDS_VERSION = 4
@@ -6387,21 +6310,17 @@ private const val BUILD_PLAN_KSU_BRANCH_V5_VERSION = 5
 private const val BUILD_PLAN_MODULE_METADATA_VERSION = 6
 private const val BUILD_PLAN_KERNEL_OPTIONS_VERSION = 7
 private const val BUILD_PLAN_CUSTOM_SOURCE_FIELDS_VERSION = 8
+private const val BUILD_PLAN_NYASU_MODULES_VERSION = 9
 private const val BUILD_PLAN_NAME_LIMIT = 80
 private const val BUILD_PLAN_MAX_STRING_BYTES = 4096
 private const val BUILD_PLAN_MAX_MODULES = 32
 private const val BUILD_PLAN_MAX_KERNEL_OPTIONS = 256
 private const val BUILD_PLAN_MAX_DEFCONFIGS = 128
-private const val OFFICIAL_BUILD_MODULE_CATALOG_ID = "official-abk-module-catalog"
-private const val OFFICIAL_BUILD_MODULE_CATALOG_URL = "https://github.com/xingguangcuican6666/ABK_repo"
+private const val BUILD_PLAN_LEGACY_MODULE_METADATA_FIELD_COUNT = 8
 
-private val BUILD_PLAN_KSU_VARIANTS = listOf("Official", "SukiSU", "BakaSU", "None")
+private val BUILD_PLAN_KSU_VARIANTS = listOf("Official", "SukiSU", "BakaSU", "None", KSU_VARIANT_NYASU)
 private val BUILD_PLAN_KSU_BRANCHES = KSU_BRANCH_BUILD_PLAN_OPTIONS
 private val BUILD_PLAN_VIRTUALIZATION_OPTIONS = listOf("off", "on", "678", "123", "345")
-private val BUILD_PLAN_MODULE_STAGES = listOf(
-    CustomExternalModuleStage.AFTER_PATCH,
-    CustomExternalModuleStage.BEFORE_BUILD
-)
 private val BUILD_PLAN_KERNEL_OPTION_MODES = CustomKernelOptionMode.options
 
 private const val BUILD_SUMMARY_STEP_NAME = "\u6784\u5efa\u4fe1\u606f\u6458\u8981"
@@ -6429,12 +6348,6 @@ private const val SUMMARY_LABEL_CUSTOM_INJECTION = "\u81ea\u5b9a\u4e49\u6ce8\u51
 private const val SUMMARY_VALUE_DEFAULT_ZH = "\u9ed8\u8ba4"
 private const val SUMMARY_VALUE_NONE_ZH = "\u65e0"
 private const val SUMMARY_VALUE_SET_ZH = "\u5df2\u8bbe\u7f6e"
-private const val PREBUILT_TERM_ZH = "\u9884\u7f16\u8bd1"
-private const val KERNEL_IMAGE_TERM_ZH = "\u5185\u6838\u955c\u50cf"
-private const val FLASH_PACKAGE_TERM_ZH = "\u5237\u5199\u5305"
-private const val APP_TERM_ZH = "\u5e94\u7528"
-private const val CLIENT_TERM_ZH = "\u5ba2\u6237\u7aef"
-
 internal fun parseBuildParameterSummary(
     logs: String,
     runId: Long,
@@ -6610,37 +6523,11 @@ internal fun prebuiltGkiReleaseComparator(): Comparator<PrebuiltGkiRelease> =
     compareByDescending<PrebuiltGkiRelease> { it.publishedAt }
         .thenBy { it.name }
 
-internal fun isPrebuiltGkiReleaseCandidate(release: GitHubReleaseSummary): Boolean {
-    val haystack = listOf(release.tagName, release.name.orEmpty(), release.body.orEmpty())
-        .joinToString(" ")
-        .lowercase()
-        .replace('_', '-')
-    val strongPrebuiltTerms = listOf(
-        "gki",
-        "prebuilt",
-        "pre-built",
-        PREBUILT_TERM_ZH,
-        "boot.img",
-        "anykernel",
-        "ak3",
-        "kernel image",
-        KERNEL_IMAGE_TERM_ZH,
-        FLASH_PACKAGE_TERM_ZH
-    )
-    if (strongPrebuiltTerms.any { haystack.contains(it) }) return true
+// Matches release-existing-full-feature-run.yml. App changelogs can also mention GKI.
+private val fullMatrixReleaseTag = Regex("full-feature-[1-9][0-9]*-a[1-9][0-9]*")
 
-    val appReleaseTerms = listOf(
-        ".apk",
-        "apk",
-        "app",
-        "android application",
-        APP_TERM_ZH,
-        CLIENT_TERM_ZH,
-        "abk"
-    )
-    return appReleaseTerms.none { haystack.contains(it) } &&
-        listOf("boot-", "boot_", "image", "img").any { haystack.contains(it) }
-}
+internal fun isPrebuiltGkiReleaseCandidate(release: GitHubReleaseSummary): Boolean =
+    fullMatrixReleaseTag.matches(release.tagName)
 
 internal fun isPrebuiltGkiCandidate(asset: PrebuiltGkiAsset): Boolean {
     val lower = asset.name.lowercase()
@@ -6717,7 +6604,7 @@ internal fun KernelBuildConfig.toInputMap(): Map<String, String> {
             "zram_full_algo" to config.zramFullAlgo.toString(),
             "zram_extra_algos" to config.zramExtraAlgos,
             "kpm_password" to config.kpmPassword,
-            "custom_external_modules" to if (config.useCustomExternalModules) config.customExternalModules.toWorkflowInput() else "",
+            "nyasu_modules" to config.nyasuModules.joinToString("\n"),
             "custom_kernel_options" to config.customKernelOptions.mapNotNull { it.toWorkflowLine() }.joinToString("\n"),
         )
     }
@@ -6735,7 +6622,8 @@ internal fun KernelBuildConfig.toInputMap(): Map<String, String> {
             "use_bbg" to config.useBbg.toString(),
             "use_bbr" to config.onePlusUseBbr.toString(),
             "use_proxy_optimization" to config.onePlusUseProxyOptimization.toString(),
-            "use_unicode_bypass" to config.onePlusUseUnicodeBypass.toString()
+            "use_unicode_bypass" to config.onePlusUseUnicodeBypass.toString(),
+            "nyasu_modules" to config.nyasuModules.joinToString("\n")
         )
     }
     return mapOf(
@@ -6769,36 +6657,9 @@ internal fun KernelBuildConfig.toInputMap(): Map<String, String> {
         } else {
             ""
         },
-        "custom_external_modules" to if (config.useCustomExternalModules) {
-            config.customExternalModules.toWorkflowInput()
-        } else {
-            ""
-        }
+        "nyasu_modules" to config.nyasuModules.joinToString("\n")
     )
 }
-
-private fun List<CustomExternalModule>?.toWorkflowInput(): String = this.orEmpty()
-    .mapNotNull { module ->
-        val url = module.url.trim()
-        if (url.isBlank()) {
-            null
-        } else {
-            val stage = CustomExternalModuleStage.normalize(module.stage)
-            when (CustomExternalModuleEntryKind.normalize(module.entryKind)) {
-                CustomExternalModuleEntryKind.MODULE_SET_CHILD -> {
-                    val groupRepo = module.groupRepoUrl.trim()
-                    val childId = module.childId.trim()
-                    if (groupRepo.isBlank() || childId.isBlank()) {
-                        "module:$url;$stage"
-                    } else {
-                        "set:${groupRepo}#${childId};$stage"
-                    }
-                }
-                else -> "module:$url;$stage"
-            }
-        }
-    }
-    .joinToString("|")
 
 // kernel-source.yml 的 workflow_dispatch inputs 有 25 个上限；把 os_patch_level 与
 // kernel_version_override 两个"版本元数据覆盖"合并成一个 JSON input 以腾出槽位。
@@ -6811,14 +6672,10 @@ private fun buildVersionOverridesJson(osPatchLevel: String, kernelVersionOverrid
         )
     )
 
-private const val KERNEL_WORKFLOW_FILE = "kernel-custom.yml"
-private const val CUSTOM_SOURCE_WORKFLOW_FILE = "kernel-source.yml"
 private const val FORK_ARTIFACT_SIGNING_SECRET_NAME = "ABK_ARTIFACT_SIGNING_KEY_BASE64"
 private const val FORK_CUSTOM_SOURCE_SECRET_NAME = "ABK_CUSTOM_SOURCE_GITHUB_TOKEN"
 private const val FORK_ARTIFACT_SIGNING_RELEASE_TAG = "abk-artifact-key"
 private const val FORK_ARTIFACT_SIGNING_PUBLIC_KEY_ASSET_NAME = "abk-artifact-signing-public.pem"
-private const val ONEPLUS_WORKFLOW_FILE = "oneplus-custom.yml"
-private val buildWorkflowFiles = listOf(KERNEL_WORKFLOW_FILE, CUSTOM_SOURCE_WORKFLOW_FILE, ONEPLUS_WORKFLOW_FILE)
 private const val MIRROR_WORKFLOW_FILE = "mirror-custom-artifacts.yml"
 private val ACTIVE_BUILD_STATUSES = setOf(BuildStatus.QUEUED, BuildStatus.IN_PROGRESS)
 private const val MANAGER_SETTING_APP_PROFILE_TEMPLATES = "app_profile_templates"
@@ -6846,13 +6703,6 @@ private data class ManagerSettingsLoad(
 )
 
 private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
-
-private fun workflowFileFor(config: KernelBuildConfig): String =
-    when (KernelSupport.normalizeBuildTarget(config.buildTarget)) {
-        BUILD_TARGET_ONEPLUS -> ONEPLUS_WORKFLOW_FILE
-        BUILD_TARGET_CUSTOM_SOURCE -> CUSTOM_SOURCE_WORKFLOW_FILE
-        else -> KERNEL_WORKFLOW_FILE
-    }
 
 /**
  * Picks the queue slot that owns [run]. Never reuses another item's RUNNING
@@ -6885,7 +6735,7 @@ private val BUILD_QUEUE_ATTACH_STATUSES = setOf(
     BuildQueueItemStatus.RUNNING
 )
 
-private fun workflowActionsUrl(owner: String, repoName: String, workflowFile: String = KERNEL_WORKFLOW_FILE): String =
+private fun workflowActionsUrl(owner: String, repoName: String, workflowFile: String): String =
     "https://github.com/$owner/$repoName/actions/workflows/$workflowFile"
 private const val MIRROR_WORKFLOW_MAX_POLLS = 40
 private const val MIRROR_RELEASE_ASSET_MAX_POLLS = 6
@@ -7000,6 +6850,9 @@ private data class BackgroundPreferences(
     val enabled: Boolean,
     val alpha: Float
 )
+
+private const val OFFICIAL_BUILD_MODULE_CATALOG_ID = "official-abk-module-catalog"
+private const val OFFICIAL_BUILD_MODULE_CATALOG_URL = "https://github.com/xingguangcuican6666/ABK_repo"
 
 private operator fun <A, B, C, D> Quadruple<A, B, C, D>.component1() = a
 private operator fun <A, B, C, D> Quadruple<A, B, C, D>.component2() = b

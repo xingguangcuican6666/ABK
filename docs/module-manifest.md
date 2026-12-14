@@ -1,0 +1,91 @@
+# ABK 模块清单 v1
+
+沿用 SDK 的 module.prop，声明式修改仍在 patchpack.json 中。一个仓库可在根目录放置一个模块，也可在多个直接子目录分别放置模块。外部仓库从 main 读取。选择一个仓库会发现其中所有适用的模块，任何一个已选模块的显式兼容性检查失败都会停止构建。
+
+## 开发功能或修复模块
+
+从 [NTSync 示例](../build-modules/ntsync) 了解目录结构。外部模块无需声明内建工作流开关。以下是一个修复模块的清单示例，开发者还需要提供实际补丁。
+
+```properties
+abkSchema=1
+abkType=fix
+id=example_fix
+name=Example fix
+version=1.0
+versionCode=100
+priority=50
+abkTargets=gki,custom_source
+abkKernels=6.1,6.6
+abkRoots=None,NyaSU
+depends=example_base
+abkMinVersions=example_base:120
+conflicts=example_legacy
+```
+
+使用 v1 时声明 id、name、version、versionCode。版本比较使用整数 versionCode。列表以逗号分隔。下表中的约束均可省略。
+
+| 字段 | 含义 |
+| --- | --- |
+| abkTargets | 构建目标，支持 gki、custom_source、oneplus |
+| abkKernels | 内核版本线，精确匹配。补丁级别、日期范围由 patchpack 继续检查 |
+| abkRoots | 允许的工作流 Root 值，KernelSU 使用 Official |
+| abkExcludeCpuPrefix | 禁用的 CPU 前缀 |
+| depends | 递归加载的补丁模块 ID，多个 ID 用逗号分隔 |
+| abkMinVersions | 每项写作 ID:整数。要求相应模块存在，若有顺序依赖还需填写 depends |
+| conflicts | 不允许同时存在的 ID，任意一方声明即生效 |
+
+## 模块类型和执行边界
+
+| 类型 | 位置与行为 |
+| --- | --- |
+| kernel | build-catalog 选出与目标匹配的唯一内核来源 |
+| root | build-catalog 记录 NyaSU，root-providers 记录三个替代实现。None 不选择 Root 模块 |
+| feature | build-modules 或外部仓库的功能补丁 |
+| fix | 外部修复补丁，与 feature 使用相同的 SDK 计划和隔离流程 |
+| packager | build-catalog 选出 Bundle 或 AnyKernel3 打包适配器 |
+
+内核和打包清单描述现有工作流阶段，具体下载、编译和打包命令仍在工作流内。新增此类适配器还需要实现相应工作流。外部补丁仓库不能注册阶段处理器。仅受信任的内建功能目录读取 abkFlag 和 abkValues，默认启用值为 true。abkInput 标注 Overlay 对应字段，always 表示随目标启用。应用测试检查目标与字段的一致性。外部仓库按用户选择接入，不读取这些开关。
+
+未声明 abkSchema 的旧版 SDK 模块默认归为 feature，只有 patches 目录的旧式仓库按 fix 处理。声明式模块仍需通过 SDK 操作校验。重复 ID、重复键、未知协议、目标不匹配和冲突都会报错。构建不会根据缺失的 ID 猜测远端仓库地址或切换 Root 实现。
+
+## 自动加载依赖
+
+构建从当前目标、打包器、Root 实现、已开启功能和用户选定的外部仓库开始。解析器先复用已选择的模块，再按 ID 从 build-modules 和 control-modules 查找缺失项。仅 feature 和 fix 可作为补丁依赖。内建模块可以省略 abkFlag 和 abkInput，仅由其他模块引用。
+
+例如在 module.prop 中写入以下内容，即使用户没有手动打开网络增强，也会将它加入构建。
+
+```properties
+depends=abk_networking
+abkMinVersions=abk_networking:100
+```
+
+共享依赖只加载一次。解析器会报告缺失路径或循环链，再对完整集合检查版本、冲突、构建目标和 Root 约束。SDK 负责执行分组和补丁排序。abkMinVersions 单独使用不会触发加载。外部依赖若不在内建目录内，需由用户选择相应仓库。构建日志中的“自动依赖”列出实际补入的路径。
+
+修改清单后，在仓库根目录运行以下命令并一并提交更新的 Overlay。测试会检查生成区与清单是否同步。
+
+```sh
+python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index
+```
+
+## 公共 ABK Control 模块
+
+[控制模块清单](../control-modules/abk_control/module.prop) 固定 Control 核心和接口的源码提交。公共补丁负责链接控制核心、构建清单和注册接口。构建脚本从 SDK 检出目录读取固定提交中的文件，生成清单后再集成所选 Root。清单记录实际 Root 值及其源码提交，过滤 Root 实现和 Control 自身，避免将它们显示为可管理的功能模块。
+
+| Root | 接入方式 |
+| --- | --- |
+| None | 不加载 Control，仍可使用 Linux 侧补丁 |
+| NyaSU | 使用原生内置实现，不重复应用公共模块 |
+| KernelSU、SukiSU | 使用公共模块，identity 适配器核对独立的 ABK 管理器身份 |
+| BakaSU | 使用公共模块，signature 适配器核对管理器注册记录中的 ABK 正式签名槽位 |
+
+替代实现的 module.prop 用 `depends=abk_control` 和 `abkControlAdapter` 声明依赖和身份校验方式。公共模块属于仓库内建依赖，外部仓库不能用同名 ID 替换它。原版管理器可继续使用自身管理接口，Control 只接受已验证的 ABK 或已有 root。修改上游版本时应复核管理器身份接口、权限检查、Kbuild 和分发表，重新验证清单与对应管理器。
+
+已有内核需要重新编译并刷入才能获得新增接口。只更新 App 不会改变内核的 Control 支持。
+
+## 全矩阵与模块兼容性
+
+跨平台全矩阵使用与实际构建相同的 Root 注册表。默认包含 None、NyaSU 以及 `root-providers/*/module.prop` 中注册的 `abkVariant`。KernelSU 的标识是 `Official`。可以在 `root_variants` 填入 `Official,BakaSU` 缩小范围。未知或重复标识会在派发前报错。单独派发的工作流使用静态下拉菜单，新增实现时还需更新相应的 `kernelsu_variant.options`。
+
+规划器读取指定外部仓库 main 分支的清单，解析传递依赖，按 `abkTargets` 和 `abkRoots` 分别生成 GKI 与 OnePlus 的方案列表。子矩阵按 `abkKernels`、`patchpack.json` 的 `kernels` 和 `targets`、机型 CPU 前缀限制过滤。GKI 在同一子版本选最新月份之前匹配目标。OnePlus 在规划阶段只能匹配 Android 和内核主次版本，具体子版本由 SDK 取得源码后复核。外部仓库在构建时会重新拉取，期间 main 变更可能使校验失败。
+
+FIDO 支持 NyaSU、Official、BakaSU 和 SukiSU，排除 None。替代实现只接收与 control-modules/abk_control/policies 下同名文件完全匹配的声明式替换步骤。模块以 abkProviderPolicy 指定自身 ID，更新策略时需要同步审核。F2FS 不要求 Root，支持范围以补丁包的目标表为准。Oplus LZ4KD 依赖 Oplus ZRAM。没有明确依赖的独立模块无需填写 `depends`。

@@ -1,0 +1,155 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.h",
+      "old": "#include <linux/types.h>\n\nbool is_manager_apk(char *path);\nint get_pkg_from_apk_dir_path(char *pkg, const char *path);\n\n#endif\n",
+      "new": "#include <linux/types.h>\n\nbool is_manager_apk(char *path);\nbool abk_release_apk(char *path);\nint get_pkg_from_apk_dir_path(char *pkg, const char *path);\n\n#endif\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "{\n    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH);\n}\n",
+      "new": "{\n    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH);\n}\n\nbool abk_release_apk(char *path)\n{\n    return check_v2_signature(path, 1407, \"34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16\");\n}\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "        if (id == 0x7109871au) {\n            v2_signing_blocks++;\n            v2_signing_valid = check_block(fp, &pos, pair_end, expected_size, expected_sha256);\n        } else if (id != 0x42726577u) { // APK verity padding\n            // https://cs.android.com/android/platform/superproject/+/android-latest-release:tools/apksig/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java;l=102;drc=ebe4dfd4fd6550c949a6c7c2427484bf5e96500b\n#ifdef CONFIG_KSU_DEBUG\n",
+      "new": "        if (id == 0x7109871au) {\n            v2_signing_blocks++;\n            v2_signing_valid = check_block(fp, &pos, pair_end, expected_size, expected_sha256);\n        } else if (id == 0x504b4453u && expected_size == 1407) {\n            if (abk_metadata)\n                goto invalid;\n            abk_metadata = true;\n        } else if (id != 0x42726577u) { // APK verity padding\n            // https://cs.android.com/android/platform/superproject/+/android-latest-release:tools/apksig/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java;l=102;drc=ebe4dfd4fd6550c949a6c7c2427484bf5e96500b\n#ifdef CONFIG_KSU_DEBUG\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "\n    bool v2_signing_valid = false;\n    int v2_signing_blocks = 0;\n\n    int i;\n    struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);\n",
+      "new": "\n    bool v2_signing_valid = false;\n    int v2_signing_blocks = 0;\n    bool abk_metadata = false;\n\n    int i;\n    struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "    if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))\n        return false;\n\n#define CERT_MAX_LENGTH 1024\n    if (certificate_size != expected_size)\n        return false;\n\n    if (certificate_size > CERT_MAX_LENGTH) {\n        pr_info(\"cert length overlimit\\n\");\n        return false;\n    }\n\n    char cert[CERT_MAX_LENGTH];\n    if (!read_exact(fp, cert, certificate_size, pos, certificates_end))\n        return false;\n\n    unsigned char digest[SHA256_DIGEST_SIZE];\n    if (ksu_sha256(cert, certificate_size, digest)) {\n        pr_info(\"sha256 error\\n\");\n        return false;\n    }\n\n    char hash_str[SHA256_DIGEST_SIZE * 2 + 1];\n    hash_str[SHA256_DIGEST_SIZE * 2] = '\\0';\n",
+      "new": "    if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))\n        return false;\n\n    unsigned char digest[SHA256_DIGEST_SIZE];\n    unsigned char *cert;\n    bool valid;\n\n    if (certificate_size != expected_size || certificate_size > 1407)\n        return false;\n    cert = kmalloc(certificate_size, GFP_KERNEL);\n    if (!cert)\n        return false;\n    valid = read_exact(fp, cert, certificate_size, pos, certificates_end) &&\n            !ksu_sha256(cert, certificate_size, digest);\n    kfree(cert);\n    if (!valid)\n        return false;\n\n    char hash_str[SHA256_DIGEST_SIZE * 2 + 1];\n    hash_str[SHA256_DIGEST_SIZE * 2] = '\\0';\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/manager_identity.h",
+      "old": "\nstatic inline bool is_manager()\n{\n    return unlikely(READ_ONCE(ksu_manager_appid) == current_uid().val % KSU_PER_USER_RANGE);\n}\n\nstatic inline bool is_uid_manager(uid_t uid)\n{\n    return unlikely(READ_ONCE(ksu_manager_appid) == uid % KSU_PER_USER_RANGE);\n}\n\nstatic inline uid_t ksu_get_manager_appid()\n",
+      "new": "\nstatic inline bool is_manager()\n{\n    return abk_manager_uid(current_uid().val) || unlikely(READ_ONCE(ksu_manager_appid) == current_uid().val % KSU_PER_USER_RANGE);\n}\n\nstatic inline bool is_uid_manager(uid_t uid)\n{\n    return abk_manager_uid(uid) || unlikely(READ_ONCE(ksu_manager_appid) == uid % KSU_PER_USER_RANGE);\n}\n\nstatic inline uid_t ksu_get_manager_appid()\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/manager_identity.h",
+      "old": "{\n}\n#else\nextern uid_t ksu_manager_appid; // DO NOT DIRECT USE\n\nstatic inline bool ksu_is_manager_appid_valid()\n",
+      "new": "{\n}\n#else\nextern uid_t abk_manager_appid;\n\nstatic inline bool abk_manager_uid(uid_t uid)\n{\n    return READ_ONCE(abk_manager_appid) == uid % KSU_PER_USER_RANGE;\n}\n\nextern uid_t ksu_manager_appid; // DO NOT DIRECT USE\n\nstatic inline bool ksu_is_manager_appid_valid()\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "            }\n        }\n        pr_info(\"Searching manager \" KSU_PACKAGE_NAME \"...\\n\");\n        search_manager(\"/data/app\", 2, &uid_list);\n        pr_info(\"Search manager finished\\n\");\n    }\n\n",
+      "new": "            }\n        }\n        pr_info(\"Searching manager \" KSU_PACKAGE_NAME \"...\\n\");\n        search_manager(\"/data/app\", 2, &uid_list, false);\n        pr_info(\"Search manager finished\\n\");\n    }\n\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "\n    if (prune_only)\n        goto prune;\n\n    // first, check if manager_uid exist!\n    uid_t manager_package_uid = KSU_INVALID_APPID;\n",
+      "new": "\n    if (prune_only)\n        goto prune;\n\n    abk_refresh_identity(&uid_list);\n\n    // first, check if manager_uid exist!\n    uid_t manager_package_uid = KSU_INVALID_APPID;\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "        struct uid_data *data = kzalloc(sizeof(struct uid_data), GFP_KERNEL);\n        if (!data) {\n            filp_close(fp, 0);\n            goto out;\n        }\n\n",
+      "new": "        struct uid_data *data = kzalloc(sizeof(struct uid_data), GFP_KERNEL);\n        if (!data) {\n            filp_close(fp, 0);\n            abk_refresh_identity(NULL);\n            goto out;\n        }\n\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "    struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);\n    if (IS_ERR(fp)) {\n        pr_err(\"%s: open \" SYSTEM_PACKAGES_LIST_PATH \" failed: %ld\\n\", __func__, PTR_ERR(fp));\n        goto out_revert_cred;\n    }\n\n",
+      "new": "    struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);\n    if (IS_ERR(fp)) {\n        pr_err(\"%s: open \" SYSTEM_PACKAGES_LIST_PATH \" failed: %ld\\n\", __func__, PTR_ERR(fp));\n        abk_refresh_identity(NULL);\n        goto out_revert_cred;\n    }\n\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "    return exist;\n}\n\nvoid track_throne(bool prune_only)\n{\n    mutex_lock(&throne_tracker_mutex);\n",
+      "new": "    return exist;\n}\n\nstatic void abk_refresh_identity(struct list_head *packages)\n{\n    struct uid_data *entry;\n    uid_t next = KSU_INVALID_APPID;\n    bool changed;\n\n    if (packages) {\n        list_for_each_entry (entry, packages, list) {\n            if (strcmp(entry->package, \"com.abk.kernel\"))\n                continue;\n            if (entry->uid >= 10000 && entry->uid < 20000 &&\n                search_manager(\"/data/app\", 2, packages, true))\n                next = entry->uid;\n            break;\n        }\n    }\n    mutex_lock(&ksu_uid_policy_mutex);\n    changed = READ_ONCE(abk_manager_appid) != next;\n    if (changed) {\n        WRITE_ONCE(abk_manager_appid, next);\n        ksu_uid_policy_changed();\n    }\n    mutex_unlock(&ksu_uid_policy_mutex);\n    if (changed)\n        ksu_uid_policy_notify();\n}\n\nvoid track_throne(bool prune_only)\n{\n    mutex_lock(&throne_tracker_mutex);\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "                kfree(pos);\n        }\n    }\n}\n\nstatic bool is_uid_exist(uid_t uid, char *package, void *data)\n",
+      "new": "                kfree(pos);\n        }\n    }\n    return verified;\n}\n\nstatic bool is_uid_exist(uid_t uid, char *package, void *data)\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "            // As soon as we get the manager apk path, we can stop\n            stop = 1;\n\n            bool is_manager = is_manager_apk(candidate_path);\n            pr_info(\"Found manager base.apk at path: %s, is_manager: %d\\n\", candidate_path, is_manager);\n\n            // Only crown if signature verification pass\n            if (unlikely(!is_manager))\n                goto skip_iterate;\n\n            crown_manager(candidate_path, uid_data);\n\n        skip_iterate:\n            list_del(&pos->list);\n",
+      "new": "            // As soon as we get the manager apk path, we can stop\n            stop = 1;\n\n            bool is_manager = abk ? abk_release_apk(candidate_path) : is_manager_apk(candidate_path);\n            pr_info(\"Found manager base.apk at path: %s, is_manager: %d\\n\", candidate_path, is_manager);\n\n            // Only crown if signature verification pass\n            if (unlikely(!is_manager))\n                goto skip_iterate;\n\n            verified = true;\n            if (!abk)\n                crown_manager(candidate_path, uid_data);\n\n        skip_iterate:\n            list_del(&pos->list);\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "                                          .data_path_list = &data_path_list,\n                                          .parent_dir = pos->dirpath,\n                                          .private_data = candidate_path,\n                                          .depth = pos->depth };\n            struct file *file = ksu_filp_open_nonotify(pos->dirpath, O_RDONLY | O_NOFOLLOW | O_NOATIME | O_DIRECTORY);\n            if (IS_ERR(file)) {\n",
+      "new": "                                          .data_path_list = &data_path_list,\n                                          .parent_dir = pos->dirpath,\n                                          .private_data = candidate_path,\n                                          .abk = abk,\n                                          .depth = pos->depth };\n            struct file *file = ksu_filp_open_nonotify(pos->dirpath, O_RDONLY | O_NOFOLLOW | O_NOATIME | O_DIRECTORY);\n            if (IS_ERR(file)) {\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "    return FILLDIR_ACTOR_CONTINUE;\n}\n\nstatic void search_manager(const char *path, int depth, struct list_head *uid_data)\n{\n    int i, stop = 0;\n    struct list_head data_path_list;\n    INIT_LIST_HEAD(&data_path_list);\n",
+      "new": "    return FILLDIR_ACTOR_CONTINUE;\n}\n\nstatic bool search_manager(const char *path, int depth, struct list_head *uid_data, bool abk)\n{\n    bool verified = false;\n    int i, stop = 0;\n    struct list_head data_path_list;\n    INIT_LIST_HEAD(&data_path_list);\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "\n    // now put this on candidate_path\n    if (d_type == DT_REG && namelen == 8 && !memcmp(name, \"base.apk\", 8)) {\n        if (maybe_manager_apk_dir(my_ctx->parent_dir)) {\n            snprintf(candidate_path, DATA_PATH_LEN, \"%s/%.*s\", my_ctx->parent_dir, namelen, name);\n            strcpy(cached_manager_apk_path, candidate_path);\n        }\n        // As soon as we met the base.apk, we can stop\n        return FILLDIR_ACTOR_STOP;\n",
+      "new": "\n    // now put this on candidate_path\n    if (d_type == DT_REG && namelen == 8 && !memcmp(name, \"base.apk\", 8)) {\n        if (maybe_manager_apk_dir(my_ctx->parent_dir, my_ctx->abk)) {\n            snprintf(candidate_path, DATA_PATH_LEN, \"%s/%.*s\", my_ctx->parent_dir, namelen, name);\n            if (!my_ctx->abk)\n                strcpy(cached_manager_apk_path, candidate_path);\n        }\n        // As soon as we met the base.apk, we can stop\n        return FILLDIR_ACTOR_STOP;\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "    }\n\n    // pkg is `<real package>`\n    return strncmp(pkg, KSU_PACKAGE_NAME, sizeof(KSU_PACKAGE_NAME)) == 0;\n}\n\nstatic FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name, int namelen, loff_t off, u64 ino,\n",
+      "new": "    }\n\n    // pkg is `<real package>`\n    return !strcmp(pkg, abk ? \"com.abk.kernel\" : KSU_PACKAGE_NAME);\n}\n\nstatic FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name, int namelen, loff_t off, u64 ino,\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "#define FILLDIR_ACTOR_STOP -EINVAL\n#endif\n\nstatic bool maybe_manager_apk_dir(const char *path)\n{\n    _Static_assert(sizeof(KSU_PACKAGE_NAME) < KSU_MAX_PACKAGE_NAME, \"KSU_PACKAGE_NAME too long!\");\n    char pkg[KSU_MAX_PACKAGE_NAME];\n",
+      "new": "#define FILLDIR_ACTOR_STOP -EINVAL\n#endif\n\nstatic bool maybe_manager_apk_dir(const char *path, bool abk)\n{\n    _Static_assert(sizeof(KSU_PACKAGE_NAME) < KSU_MAX_PACKAGE_NAME, \"KSU_PACKAGE_NAME too long!\");\n    char pkg[KSU_MAX_PACKAGE_NAME];\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "    struct list_head *data_path_list;\n    char *parent_dir;\n    void *private_data;\n    int depth;\n};\n// https://docs.kernel.org/filesystems/porting.html\n",
+      "new": "    struct list_head *data_path_list;\n    char *parent_dir;\n    void *private_data;\n    bool abk;\n    int depth;\n};\n// https://docs.kernel.org/filesystems/porting.html\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/throne_tracker.c",
+      "old": "\nstatic DEFINE_MUTEX(throne_tracker_mutex);\n\nuid_t ksu_manager_appid = KSU_INVALID_APPID;\n\nvoid ksu_set_manager_appid(uid_t appid)\n",
+      "new": "\nstatic DEFINE_MUTEX(throne_tracker_mutex);\n\nuid_t abk_manager_appid = KSU_INVALID_APPID;\nuid_t ksu_manager_appid = KSU_INVALID_APPID;\n\nvoid ksu_set_manager_appid(uid_t appid)\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/policy/allowlist.c",
+      "old": "    }\n    cmd->generation = ksu_uid_policy_generation();\n    cmd->count = count;\n    cmd->manager_appid = ksu_get_manager_appid();\n    cmd->default_umount_modules = default_uid_policy_umount();\n    mutex_unlock(&ksu_uid_policy_mutex);\n\n",
+      "new": "    }\n    cmd->generation = ksu_uid_policy_generation();\n    cmd->count = count;\n    cmd->manager_appid = is_manager() ? current_uid().val % KSU_PER_USER_RANGE : ksu_get_manager_appid();\n    cmd->default_umount_modules = default_uid_policy_umount();\n    mutex_unlock(&ksu_uid_policy_mutex);\n\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/policy/allowlist.c",
+      "old": "\nbool ksu_uid_should_umount(uid_t uid)\n{\n    if (likely(ksu_is_manager_appid_valid()) && unlikely(ksu_get_manager_appid() == uid % PER_USER_RANGE)) {\n        // we should not umount on manager!\n        return false;\n    }\n",
+      "new": "\nbool ksu_uid_should_umount(uid_t uid)\n{\n    if (unlikely(is_uid_manager(uid))) {\n        // we should not umount on manager!\n        return false;\n    }\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/policy/allowlist.c",
+      "old": "\nstatic bool uid_policy_should_umount(uid_t uid, const struct app_profile *profile)\n{\n    if (likely(ksu_is_manager_appid_valid()) && unlikely(ksu_get_manager_appid() == uid % PER_USER_RANGE)) {\n        // we should not umount on manager!\n        return false;\n    }\n",
+      "new": "\nstatic bool uid_policy_should_umount(uid_t uid, const struct app_profile *profile)\n{\n    if (unlikely(is_uid_manager(uid))) {\n        // we should not umount on manager!\n        return false;\n    }\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/supercall/dispatch.c",
+      "old": "{\n    struct ksu_get_manager_appid_cmd cmd;\n\n    cmd.appid = ksu_get_manager_appid();\n\n    if (copy_to_user(arg, &cmd, sizeof(cmd))) {\n        pr_err(\"get_manager_appid: copy_to_user failed\\n\");\n",
+      "new": "{\n    struct ksu_get_manager_appid_cmd cmd;\n\n    cmd.appid = is_manager() ? current_uid().val % KSU_PER_USER_RANGE : ksu_get_manager_appid();\n\n    if (copy_to_user(arg, &cmd, sizeof(cmd))) {\n        pr_err(\"get_manager_appid: copy_to_user failed\\n\");\n"
+    }
+  ]
+}

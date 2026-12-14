@@ -62,6 +62,7 @@ fun AbkSnackbarHost(
             Snackbar(
                 snackbarData = data,
                 modifier = Modifier.padding(vertical = 4.dp),
+                shape = MaterialTheme.shapes.medium,
                 containerColor = colors.surfaceContainerHigh,
                 contentColor = colors.onSurface,
                 actionContentColor = colors.primary,

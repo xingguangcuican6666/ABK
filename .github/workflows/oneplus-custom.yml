@@ -94,11 +94,17 @@ on:
         required: true
         type: choice
         options:
-          - Official
-          - SukiSU
-          - BakaSU
           - None
-        default: SukiSU
+          - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
+        default: None
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
+        required: false
+        type: string
+        default: ""
       enable_susfs:
         description: "启用 SUSFS（android14/6.1、android15/6.6、android16/6.12）"
         required: false
@@ -136,14 +142,6 @@ on:
         default: false
 
 jobs:
-  get-manager:
-    name: 上传管理器和 SUSFS 模块
-    if: ${{ inputs.ksu_variant != 'None' }}
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.ksu_variant }}
-
   build-oneplus-kernel:
     name: "${{ inputs.device_manifest }}-${{ inputs.kernel_version }}-${{ inputs.ksu_variant }}"
     uses: ./.github/workflows/oneplus-build.yml
@@ -154,8 +152,9 @@ jobs:
       android_version: ${{ inputs.android_version }}
       kernel_version: ${{ inputs.kernel_version }}
       ksu_variant: ${{ inputs.ksu_variant }}
-      enable_susfs: ${{ inputs.enable_susfs }}
-      use_kpm: ${{ inputs.use_kpm }}
+      nyasu_modules: ${{ inputs.nyasu_modules }}
+      enable_susfs: false
+      use_kpm: false
       use_lz4kd: ${{ inputs.use_lz4kd }}
       use_bbg: ${{ inputs.use_bbg }}
       use_bbr: ${{ inputs.use_bbr }}

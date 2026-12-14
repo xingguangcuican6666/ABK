@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "\nbool is_manager_apk(char *path, u8 *signature_index)\n{\n#ifdef KSU_MANAGER_PACKAGE\n    char pkg[KSU_MAX_PACKAGE_NAME];\n    if (get_pkg_from_apk_path(pkg, path) < 0) {\n        pr_err(\"Failed to get package name from apk path: %s\\n\", path);\n        return false;\n    }\n\n    // pkg is `<real package>`\n    if (strncmp(pkg, KSU_MANAGER_PACKAGE, sizeof(KSU_MANAGER_PACKAGE))) {\n        return false;\n    }\n#endif\n    return check_v2_signature(path, signature_index);\n}\n",
+      "new": "\nbool is_manager_apk(char *path, u8 *signature_index)\n{\n    char pkg[KSU_MAX_PACKAGE_NAME];\n    if (get_pkg_from_apk_path(pkg, path) < 0)\n        return false;\n    if (!strcmp(pkg, \"com.abk.kernel\"))\n        return check_v2_signature(path, signature_index, true);\n    if (strcmp(pkg, \"com.resukisu.resukisu\"))\n        return false;\n    return check_v2_signature(path, signature_index, false);\n}\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "\n        if (id == 0x7109871au) {\n            v2_signing_blocks++;\n            v2_signing_valid = check_block(fp, &pos, pair_end, &matched_index);\n        } else if (id != 0x42726577u) { // APK verity padding\n            // https://cs.android.com/android/platform/superproject/+/android-latest-release:tools/apksig/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java;l=102;drc=ebe4dfd4fd6550c949a6c7c2427484bf5e96500b\n#ifdef CONFIG_KSU_DEBUG\n",
+      "new": "\n        if (id == 0x7109871au) {\n            v2_signing_blocks++;\n            v2_signing_valid = check_block(fp, &pos, pair_end, &matched_index, abk);\n        } else if (id == 0x504b4453u && abk) {\n            if (abk_metadata)\n                goto invalid;\n            abk_metadata = true;\n        } else if (id != 0x42726577u) { // APK verity padding\n            // https://cs.android.com/android/platform/superproject/+/android-latest-release:tools/apksig/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java;l=102;drc=ebe4dfd4fd6550c949a6c7c2427484bf5e96500b\n#ifdef CONFIG_KSU_DEBUG\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "\n    bool v2_signing_valid = false;\n    int v2_signing_blocks = 0;\n    u8 matched_index = -1;\n    int i;\n    struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);\n",
+      "new": "\n    bool v2_signing_valid = false;\n    int v2_signing_blocks = 0;\n    bool abk_metadata = false;\n    u8 matched_index = -1;\n    int i;\n    struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "    return false;\n}\n\nstatic __always_inline bool check_v2_signature(char *path, u8 *signature_index)\n{\n    unsigned char buffer[0x10] = { 0 };\n    u32 cd_offset;\n",
+      "new": "    return false;\n}\n\nstatic __always_inline bool check_v2_signature(char *path, u8 *signature_index, bool abk)\n{\n    unsigned char buffer[0x10] = { 0 };\n    u32 cd_offset;\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "    bin2hex(hash_str, digest, SHA256_DIGEST_SIZE);\n    pr_info(\"sha256: %s\\n\", hash_str);\n\n    // keep 255, 254, 253 here\n    // 255 reserved for dynamic manager\n    // 254 reserved for ksu debug\n    // 253 reserved for ksu toolkit\n    BUILD_BUG_ON(ARRAY_SIZE(apk_sign_keys) >= 253);\n    for (i = 0; i < ARRAY_SIZE(apk_sign_keys); i++) {\n        sign_key = apk_sign_keys[i];\n        if (certificate_size == sign_key.size && strcmp(sign_key.sha256, hash_str) == 0) {\n            if (matched_index)\n                *matched_index = i;\n            signature_valid = true;\n            break;\n        }\n    }\n\n    if (!signature_valid && ksu_is_dynamic_manager_enabled()) {\n        sign_key = ksu_get_dynamic_manager_sign();\n        if (certificate_size == sign_key.size && strcmp(sign_key.sha256, hash_str) == 0) {\n            if (matched_index)\n                *matched_index = KSU_SIGNATURE_INDEX_DYNAMIC_MANAGER;\n            signature_valid = true;\n        }\n    }\n    return signature_valid;\n}\n\nstruct zip_entry_header {\n",
+      "new": "    bin2hex(hash_str, digest, SHA256_DIGEST_SIZE);\n    pr_info(\"sha256: %s\\n\", hash_str);\n\n    if (strcmp(hash_str, abk ? \"34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16\" : apk_sign_keys[0].sha256))\n        return false;\n    *matched_index = abk ? 1 : 0;\n    return true;\n}\n\nstruct zip_entry_header {\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "    if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))\n        return false;\n\n#define CERT_MAX_LENGTH 1024\n    if (certificate_size > CERT_MAX_LENGTH) {\n        pr_info(\"cert length overlimit\\n\");\n        return false;\n    }\n\n    char cert[CERT_MAX_LENGTH];\n    if (!read_exact(fp, cert, certificate_size, pos, certificates_end))\n        return false;\n\n    unsigned char digest[SHA256_DIGEST_SIZE];\n    if (ksu_sha256(cert, certificate_size, digest)) {\n        pr_info(\"sha256 error\\n\");\n        return false;\n    }\n\n    char hash_str[SHA256_DIGEST_SIZE * 2 + 1];\n    hash_str[SHA256_DIGEST_SIZE * 2] = '\\0';\n",
+      "new": "    if (certificate_size > INT_MAX || certificate_size > (u64)(certificates_end - *pos))\n        return false;\n\n    unsigned char digest[SHA256_DIGEST_SIZE];\n    unsigned char *cert;\n    bool valid;\n\n    if (certificate_size != (abk ? 1407 : EXPECTED_SIZE_BAKASU) || certificate_size > 1407)\n        return false;\n    cert = kmalloc(certificate_size, GFP_KERNEL);\n    if (!cert)\n        return false;\n    valid = read_exact(fp, cert, certificate_size, pos, certificates_end) &&\n            !ksu_sha256(cert, certificate_size, digest);\n    kfree(cert);\n    if (!valid)\n        return false;\n\n    char hash_str[SHA256_DIGEST_SIZE * 2 + 1];\n    hash_str[SHA256_DIGEST_SIZE * 2] = '\\0';\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/apk_sign.c",
+      "old": "    return true;\n}\n\nstatic bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matched_index)\n{\n    u8 i;\n    apk_sign_key_t sign_key;\n    loff_t signers_end, signer_end, signed_data_end, digests_end, certificates_end;\n    bool signature_valid = false;\n    u32 certificate_size;\n\n    // v2 block: signers sequence -> first signer -> signed data -> digests\n",
+      "new": "    return true;\n}\n\nstatic bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matched_index, bool abk)\n{\n\n    loff_t signers_end, signer_end, signed_data_end, digests_end, certificates_end;\n\n    u32 certificate_size;\n\n    // v2 block: signers sequence -> first signer -> signed data -> digests\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/Kconfig",
+      "old": "default \"%TAG_NAME%-%COMMIT_SHA%\"",
+      "new": "default \"%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-ABK\""
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/manager.c",
+      "old": "            rcu_read_unlock();\n            return pos->signature_index;",
+      "new": "            int index = pos->signature_index;\n            rcu_read_unlock();\n            return index;"
+    }
+  ]
+}

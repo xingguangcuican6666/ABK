@@ -146,8 +146,9 @@ on:
         type: string
         default: ""
 
-      # ==================== 自定义外部模块 ====================
-      custom_external_modules:
+      # ==================== 构建模块仓库 ====================
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
         type: string
         default: ""
@@ -174,6 +175,7 @@ on:
 
 jobs:
   build-kernel:
+    # Install one SDK provider. Unknown values fail during preparation.
     name: "${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.android_version }}-${{ inputs.os_patch_level }}-${{ inputs.ksu_variant }}"
     runs-on: ${{ vars.KERNEL_SELF_HOSTED == 'false' && 'ubuntu-latest' || (startsWith(vars.KERNEL_RUNNER, '[') && fromJSON(vars.KERNEL_RUNNER) || vars.KERNEL_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 60
@@ -185,13 +187,15 @@ jobs:
 
     steps:
       - name: 构建信息摘要
+        env:
+          ZRAM_INPUT_ALGOS: ${{ inputs.zram_extra_algos }}
         shell: bash
         run: |
           set -euo pipefail
 
           effective_use_zram="${{ inputs.use_zram }}"
           effective_zram_full_algo="${{ inputs.zram_full_algo }}"
-          effective_zram_extra_algos="${{ inputs.zram_extra_algos || '' }}"
+          effective_zram_extra_algos="$ZRAM_INPUT_ALGOS"
           effective_zram_legacy_lz4k="true"
           effective_modern_gki="false"
 
@@ -203,7 +207,7 @@ jobs:
           esac
 
           if [ "${{ inputs.android_version }}" = "android17" ] && [ "${{ inputs.kernel_version }}" = "6.18" ] \
-            && [ "${{ inputs.enable_susfs }}" = "true" ]; then
+            && [ "${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}" = "true" ]; then
             echo "::error::android17/6.18 暂不支持 SUSFS：susfs4ksu 尚未提供 gki-android17-6.18 分支，请关闭 SUSFS 后重试。"
             exit 1
           fi
@@ -261,7 +265,7 @@ jobs:
           echo "KSU 分支      : $effective_ksu_branch"
           echo "管理器包名    : ${{ inputs.manager_package || 'app/signing/abk-manager-cert.env' }}"
           echo "构建时间      : ${{ inputs.build_time }}"
-          echo "SUSFS 状态    : ${{ inputs.enable_susfs }}"
+          echo "SUSFS 状态    : ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}"
           echo "ZRAM 增强     : $effective_use_zram"
           echo "ZRAM 完整算法 : $effective_zram_full_algo"
           echo "ZRAM 额外算法 : $zram_extra_label"
@@ -269,11 +273,11 @@ jobs:
           echo "DDK LSM       : ${{ inputs.use_ddk }}"
           echo "NTsync 补丁   : ${{ inputs.use_ntsync }}"
           echo "Networing 增强: ${{ inputs.use_networking }}"
-          echo "KPM 功能      : ${{ inputs.use_kpm }}"
+          echo "KPM 功能      : ${{ inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU') }}"
           echo "KPM 密码      : ${{ inputs.kpm_password && '已自定义' || '默认' }}"
           echo "Re-Kernel     : ${{ inputs.use_rekernel }}"
           echo "虚拟化支持   : ${{ inputs.virtualization_support }}"
-          echo "自定义注入    : ${{ inputs.custom_external_modules != '' }}"
+          echo "构建模块仓库  : ${{ inputs.nyasu_modules != '' }}"
           echo "内核选项覆盖  : ${{ inputs.custom_kernel_options != '' }}"
           echo "Stock Config  : 自动检测 config/stock_defconfig"
           echo "========================================"
@@ -464,8 +468,32 @@ jobs:
           fi
           exit 1
 
-      - name: 清理磁盘空间
+      - name: 按需释放构建空间
         if: runner.environment == 'github-hosted'
+        id: disk
+        shell: bash
+        env:
+          CLEANUP_MODE: ${{ vars.KERNEL_DISK_CLEANUP }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          free_mib() { df -Pm "$GITHUB_WORKSPACE" | awk 'END {print $4}'; }
+          before=$(free_mib)
+          full=true
+          if [[ "$CLEANUP_MODE" != full ]]; then
+            # Keep the Python tool cache and installed packages whenever possible.
+            for path in /usr/share/swift /opt/ghc /usr/local/.ghcup /usr/share/dotnet \
+                        /usr/local/share/powershell /usr/local/lib/android; do
+              (( $(free_mib) < 38912 )) || break
+              sudo rm -rf -- "$path" || echo "::warning::Could not fully remove $path"
+            done
+            if (( $(free_mib) >= 38912 )); then full=false; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Disk: $before → $(free_mib) MiB free in ${SECONDS}s, full cleanup: $full" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 清理磁盘空间
+        if: runner.environment == 'github-hosted' && steps.disk.outputs.full == 'true'
         uses: endersonmenezes/free-disk-space@v3
         with:
           remove_android: true
@@ -519,17 +547,6 @@ jobs:
           printf '%s\n' "$SOURCE_DEFCONFIGS" | grep -qx 'gki_defconfig' || {
             echo "::error::defconfig 列表必须包含 gki_defconfig"; exit 1;
           }
-
-      - name: 确定 KernelSU 分支
-        if: inputs.ksu_variant != 'None'
-        id: ksu-branch
-        env:
-          KSU_VARIANT: ${{ inputs.ksu_variant }}
-          KSU_BRANCH: ${{ inputs.ksu_branch }}
-          CUSTOM_REF: ${{ inputs.custom_ref }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: bash .github/scripts/resolve-ksu-ref.sh
 
       - name: 准备 ABK 管理器证书元数据
         shell: bash
@@ -609,7 +626,6 @@ jobs:
           KERNEL_PATCHES=$GITHUB_WORKSPACE/kernel_patches
           SUKISU_PATCHES=$GITHUB_WORKSPACE/SukiSU_patch
           ZZH_PATCHES=$GITHUB_WORKSPACE
-          CUSTOM_EXTERNAL_MODULES_MANIFEST=$GITHUB_WORKSPACE/custom_external_modules.tsv
           ANYKERNEL3=$GITHUB_WORKSPACE/AnyKernel3
           ACTION_BUILD=$GITHUB_WORKSPACE/Action-Build
           AVBTOOL=$GITHUB_WORKSPACE/kernel-build-tools/linux-x86/bin/avbtool
@@ -672,23 +688,6 @@ jobs:
           KERNEL_LOCAL_CACHE_DIR: ${{ vars.KERNEL_LOCAL_CACHE_DIR }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" configure
 
-      - name: 配置 ccache
-        run: |
-          mkdir -p ~/.cache/bazel
-          ccache --version
-          ccache --max-size=2G
-          ccache --set-config=compression=true
-          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
-
-      - name: 恢复 ccache 缓存
-        if: env.ABK_LOCAL_CACHE_ENABLED != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ~/.ccache
-          key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-${{ github.sha }}
-          restore-keys: |
-            ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-
-
       - name: 缓存工具链
         if: env.ABK_LOCAL_CACHE_ENABLED != 'true'
         id: cache-toolchain
@@ -722,8 +721,14 @@ jobs:
             return 1
           }
 
-          retry_toolchain_clone "$AOSP_MIRROR/kernel/prebuilts/build-tools" kernel-build-tools
-          retry_toolchain_clone "$AOSP_MIRROR/platform/system/tools/mkbootimg" mkbootimg
+          retry_toolchain_clone "$AOSP_MIRROR/kernel/prebuilts/build-tools" kernel-build-tools &
+          tools_pid=$!
+          retry_toolchain_clone "$AOSP_MIRROR/platform/system/tools/mkbootimg" mkbootimg &
+          boot_pid=$!
+          failed=0
+          wait "$tools_pid" || failed=1
+          wait "$boot_pid" || failed=1
+          exit "$failed"
 
       - name: 生成签名密钥
         run: |
@@ -764,7 +769,7 @@ jobs:
             https://github.com/WildKernels/AnyKernel3.git AnyKernel3 --ref "$ANYKERNEL_BRANCH"
           rm -rf AnyKernel3/.git
 
-          if [ "${{ inputs.enable_susfs }}" == "true" ]; then
+          if [ "${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}" == "true" ]; then
             echo "克隆 SUSFS (分支: $SUSFS_BRANCH)..."
             SUSFS_DEPTH=1
             CONFIG_FILE="config/config"
@@ -808,321 +813,28 @@ jobs:
           fi
 
           echo "准备补丁资源..."
+          downloads=()
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/WildKernels/kernel_patches.git kernel_patches
+            https://github.com/WildKernels/kernel_patches.git kernel_patches &
+          downloads+=("$!")
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/ShirkNeko/SukiSU_patch.git SukiSU_patch
+            https://github.com/ShirkNeko/SukiSU_patch.git SukiSU_patch &
+          downloads+=("$!")
           echo "使用当前仓库补丁目录: $ZZH_PATCHES"
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/Numbersf/Action-Build.git Action-Build --depth 1
-
-      - name: 克隆自定义外部模块
-        if: inputs.custom_external_modules != ''
-        env:
-          CUSTOM_EXTERNAL_MODULES: ${{ inputs.custom_external_modules }}
-        run: |
-          set -euo pipefail
-
-          trim() {
-            sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
-          }
-
-          normalize_stage() {
-            local raw="$1"
-            local stage
-            stage=$(printf '%s' "$raw" | tr '[:upper:] -' '[:lower:]__')
-            case "$stage" in
-              after_patch)
-                printf '%s\n' "after_patch"
-                ;;
-              before_build|befor_build)
-                printf '%s\n' "before_build"
-                ;;
-              *)
-                return 1
-                ;;
-            esac
-          }
-
-          modules_input="$(printf '%s' "$CUSTOM_EXTERNAL_MODULES" | tr -d '\r')"
-          manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-          : > "$manifest"
-
-          if [ -z "$(printf '%s' "$modules_input" | trim)" ]; then
-            echo "已启用自定义外部模块，但未配置模块字符串，跳过克隆。"
-            exit 0
-          fi
-
-          IFS='|' read -r -a module_blocks <<< "$modules_input"
-          index=0
-          for block in "${module_blocks[@]}"; do
-            block="$(printf '%s' "$block" | trim)"
-            [ -n "$block" ] || continue
-
-            if [[ "$block" != *";"* ]]; then
-              echo "::error::自定义外部模块格式错误，缺少分号: $block"
-              exit 1
-            fi
-
-            lhs="$(printf '%s' "${block%%;*}" | trim)"
-            stage_raw="$(printf '%s' "${block#*;}" | trim)"
-            entry_kind="module"
-            group_repo_url=""
-            child_id=""
-
-            case "$lhs" in
-              module:*)
-                repo_url="$(printf '%s' "${lhs#module:}" | trim)"
-                ;;
-              set:*)
-                descriptor="$(printf '%s' "${lhs#set:}" | trim)"
-                if [[ "$descriptor" != *"#"* ]]; then
-                  echo "::error::模块集格式错误，缺少子模块 id: $block"
-                  exit 1
-                fi
-                group_repo_url="$(printf '%s' "${descriptor%%#*}" | trim)"
-                child_id="$(printf '%s' "${descriptor#*#}" | trim)"
-                repo_url="$group_repo_url"
-                entry_kind="module_set_child"
-                ;;
-              *)
-                repo_url="$lhs"
-                ;;
-            esac
-
-            if [ -z "$repo_url" ] || [ -z "$stage_raw" ]; then
-              echo "::error::自定义外部模块格式错误，链接或阶段为空: $block"
-              exit 1
-            fi
-
-            if [ "$entry_kind" = "module_set_child" ] && [ -z "$child_id" ]; then
-              echo "::error::模块集子模块 id 不能为空: $block"
-              exit 1
-            fi
-
-            case "$repo_url" in
-              http://*|https://*|git://*|ssh://*|git@*) ;;
-              *)
-                echo "::error::自定义外部模块链接不支持: $repo_url"
-                exit 1
-                ;;
-            esac
-
-            if ! stage="$(normalize_stage "$stage_raw")"; then
-              echo "::error::自定义外部模块阶段不支持: $stage_raw（仅支持 after_patch / before_build）"
-              exit 1
-            fi
-
-            index=$((index + 1))
-            repo_name="${repo_url##*/}"
-            repo_name="${repo_name%.git}"
-            repo_name="$(printf '%s' "$repo_name" | sed 's/[^A-Za-z0-9._-]/_/g')"
-            [ -n "$repo_name" ] || repo_name="module"
-            module_dir="$GITHUB_WORKSPACE/custom_external_module_$(printf '%02d' "$index")-$repo_name"
-
-            echo "克隆自定义外部模块 #$index ($stage/$entry_kind): $repo_url"
-            git clone --depth 1 "$repo_url" "$module_dir"
-            echo "external module checkout #$index:"
-            echo "  repo_url: $repo_url"
-            echo "  module_dir: $module_dir"
-            echo "  head_sha: $(git -C "$module_dir" rev-parse HEAD)"
-            echo "  branch: $(git -C "$module_dir" branch --show-current || true)"
-            echo "  origin: $(git -C "$module_dir" remote get-url origin)"
-            echo "  head_log: $(git -C "$module_dir" log -1 --oneline)"
-            printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-              "$stage" \
-              "$module_dir" \
-              "$repo_url" \
-              "$entry_kind" \
-              "$group_repo_url" \
-              "$child_id" >> "$manifest"
+            https://github.com/Numbersf/Action-Build.git Action-Build --depth 1 &
+          downloads+=("$!")
+          failed=0
+          for pid in "${downloads[@]}"; do
+            wait "$pid" || failed=1
           done
-
-          if [ ! -s "$manifest" ]; then
-            echo "未解析到有效自定义外部模块。"
-          else
-            echo "自定义外部模块清单:"
-            cut -f1,3 "$manifest"
-          fi
-
-      - name: 生成刷写外层 Magisk 依赖清单
-        if: inputs.custom_external_modules != ''
-        env:
-          ABK_FLASH_DEPENDENCY_MANIFEST: ${{ github.workspace }}/ABK_FLASH_DEPENDENCIES.json
-        run: |
-          set -euo pipefail
-
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          manifest_path = Path(os.environ["CUSTOM_EXTERNAL_MODULES_MANIFEST"])
-          output_path = Path(os.environ["ABK_FLASH_DEPENDENCY_MANIFEST"])
-
-          def parse_shell_like_conf(text: str) -> dict[str, str]:
-              result: dict[str, str] = {}
-              lines = text.splitlines()
-              index = 0
-              while index < len(lines):
-                  clean = lines[index].split("#", 1)[0].strip()
-                  if not clean or "=" not in clean:
-                      index += 1
-                      continue
-                  key, value = clean.split("=", 1)
-                  key = key.strip()
-                  value = value.strip()
-                  if not key:
-                      index += 1
-                      continue
-                  if value in {"'", '"'}:
-                      quote = value
-                      index += 1
-                      collected: list[str] = []
-                      while index < len(lines):
-                          raw = lines[index]
-                          if raw.strip() == quote:
-                              break
-                          collected.append(raw)
-                          index += 1
-                      result[key] = "\n".join(collected)
-                  else:
-                      if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-                          value = value[1:-1]
-                      result[key] = value
-                  index += 1
-              return result
-
-          def parse_module_set_items(raw: str) -> list[dict[str, str]]:
-              items: list[dict[str, str]] = []
-              for line in raw.splitlines():
-                  clean = line.strip()
-                  if not clean or clean.startswith("#"):
-                      continue
-                  parts = [part.strip() for part in clean.split("|")]
-                  if len(parts) < 4:
-                      continue
-                  item = {
-                      "id": parts[0],
-                      "name": parts[1] if len(parts) > 1 else "",
-                      "description": parts[2] if len(parts) > 2 else "",
-                      "repo_url": parts[3] if len(parts) > 3 else "",
-                      "magisk_module_name": parts[10] if len(parts) > 10 else "",
-                      "magisk_module_download_url": parts[11] if len(parts) > 11 else "",
-                  }
-                  items.append(item)
-              return items
-
-          dependencies: list[dict[str, str]] = []
-          companion_apps: list[dict[str, str]] = []
-          seen_urls: set[str] = set()
-          seen_companion_urls: set[str] = set()
-
-          if manifest_path.exists() and manifest_path.stat().st_size > 0:
-              for line in manifest_path.read_text(encoding="utf-8").splitlines():
-                  if not line.strip():
-                      continue
-                  parts = line.split("\t")
-                  if len(parts) < 3:
-                      continue
-                  entry_kind = parts[3].strip() if len(parts) > 3 and parts[3].strip() else "module"
-                  group_repo_url = parts[4].strip() if len(parts) > 4 else ""
-                  child_id = parts[5].strip() if len(parts) > 5 else ""
-                  module_dir = Path(parts[1].strip())
-                  repo_url = parts[2].strip()
-                  conf_path = module_dir / "module.conf"
-                  if not conf_path.is_file():
-                      continue
-                  conf = parse_shell_like_conf(conf_path.read_text(encoding="utf-8"))
-
-                  dep_name = ""
-                  dep_url = ""
-                  source_name = conf.get("ABK_MODULE_NAME", "").strip()
-                  source_id = conf.get("ABK_MODULE_ID", "").strip()
-                  if entry_kind == "module_set_child":
-                      child = next(
-                          (item for item in parse_module_set_items(conf.get("ABK_MODULE_SET_ITEMS", "")) if item.get("id", "") == child_id),
-                          None
-                      )
-                      if child is None:
-                          continue
-                      dep_name = child.get("magisk_module_name", "").strip()
-                      dep_url = child.get("magisk_module_download_url", "").strip()
-                      source_name = child.get("name", "").strip() or source_name
-                      source_id = child_id or source_id
-                  else:
-                      dep_name = conf.get("ABK_MAGISK_MODULE_NAME", "").strip()
-                      dep_url = conf.get("ABK_MAGISK_MODULE_DOWNLOAD_URL", "").strip()
-
-                  extension_id = conf.get("ABK_EXTENSION_ID", "").strip()
-                  companion_package = conf.get("ABK_EXTENSION_COMPANION_PACKAGE", "").strip()
-                  companion_name = conf.get("ABK_EXTENSION_COMPANION_DISPLAY_NAME", "").strip() or source_name
-                  companion_asset = conf.get("ABK_EXTENSION_COMPANION_ASSET_NAME", "").strip()
-                  companion_url = conf.get("ABK_EXTENSION_COMPANION_DOWNLOAD_URL", "").strip()
-                  requires_companion = conf.get("ABK_EXTENSION_REQUIRES_COMPANION_APP", "").strip().lower() in {
-                      "1", "y", "yes", "true", "on"
-                  }
-                  if requires_companion and companion_url:
-                      companion_key = companion_url.lower()
-                      if companion_key not in seen_companion_urls:
-                          seen_companion_urls.add(companion_key)
-                          companion_apps.append(
-                              {
-                                  "extensionId": extension_id,
-                                  "packageName": companion_package,
-                                  "displayName": companion_name,
-                                  "assetName": companion_asset,
-                                  "downloadUrl": companion_url,
-                                  "moduleId": source_id,
-                                  "moduleName": source_name,
-                                  "moduleRepoUrl": repo_url,
-                              }
-                          )
-
-                  if not dep_url:
-                      continue
-                  key = dep_url.lower()
-                  if key in seen_urls:
-                      continue
-                  seen_urls.add(key)
-                  dependencies.append(
-                      {
-                          "id": source_id,
-                          "name": dep_name or source_name or "magisk-module",
-                          "downloadUrl": dep_url,
-                          "moduleRepoUrl": repo_url,
-                          "groupRepoUrl": group_repo_url,
-                          "childId": child_id,
-                          "sourceName": source_name,
-                      }
-                  )
-
-          if dependencies or companion_apps:
-              output_path.write_text(
-                  json.dumps(
-                      {
-                          "schema": 2,
-                          "magiskModules": dependencies,
-                          "companionApps": companion_apps,
-                      },
-                      ensure_ascii=False,
-                      indent=2,
-                  ),
-                  encoding="utf-8",
-              )
-              print(
-                  f"Wrote {output_path} with "
-                  f"{len(dependencies)} Magisk dependencies and "
-                  f"{len(companion_apps)} companion apps"
-              )
-          elif output_path.exists():
-              output_path.unlink()
-          PY
+          exit "$failed"
 
       - name: 初始化并同步内核源码
         working-directory: ${{ env.KERNEL_ROOT }}
         env:
           ABK_CUSTOM_SOURCE_GITHUB_TOKEN: ${{ secrets.ABK_CUSTOM_SOURCE_GITHUB_TOKEN }}
+          ABK_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           SOURCE_MODE: ${{ inputs.source_mode }}
           SOURCE_REPO: ${{ inputs.source_repo }}
           SOURCE_REF: ${{ inputs.source_ref }}
@@ -1136,8 +848,11 @@ jobs:
           KERNEL_VERSION_OVERRIDE: ${{ inputs.kernel_version_override }}
         run: |
           set -euo pipefail
+          # GCC is independent of the AOSP manifest. Join before touching custom sources.
           python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc
+            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc --depth 1 &
+          gcc_pid=$!
+          trap 'wait "$gcc_pid" || true' EXIT
 
           FORMATTED_BRANCH="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.os_patch_level }}"
           echo "初始化 repo，分支: common-${FORMATTED_BRANCH}"
@@ -1176,9 +891,13 @@ jobs:
             fi
 
             repo_sync_retry() {
-              local attempt
+              local attempt jobs
               for attempt in 1 2 3; do
-                if $REPO --trace sync -c -j$(nproc --all) --no-tags --fail-fast; then
+                jobs=$(nproc --all)
+                if [[ "$ABK_RUNNER_ENVIRONMENT" == github-hosted && "$attempt" == 1 && "$jobs" -lt 8 ]]; then
+                  jobs=8
+                fi
+                if "$REPO" sync -c -j"$jobs" --no-tags --fail-fast; then
                   return 0
                 fi
                 echo "::warning::GKI repo sync failed (attempt ${attempt}/3); retrying"
@@ -1190,6 +909,10 @@ jobs:
             repo_sync_retry
             echo "REMOTE_BRANCH=$REMOTE_BRANCH" >> $GITHUB_ENV
           fi
+
+          trap - EXIT
+          wait "$gcc_pid"
+          echo "Source sync (including GCC): ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$SOURCE_MODE" = "custom_git" ]; then
             bash "$GITHUB_WORKSPACE/.github/scripts/checkout-custom-source.sh"
@@ -1296,9 +1019,9 @@ jobs:
           USE_DDK: ${{ inputs.use_ddk }}
           USE_NTSYNC: ${{ inputs.use_ntsync }}
           USE_NETWORKING: ${{ inputs.use_networking }}
-          USE_KPM: ${{ inputs.use_kpm }}
+          USE_KPM: ${{ inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU') }}
           USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}
           VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
           KSU_VARIANT: ${{ inputs.ksu_variant }}
         run: |
@@ -1336,6 +1059,45 @@ jobs:
             git -C "$KERNEL_ROOT/common" commit -m "ABK custom source baseline" >/dev/null
           fi
           echo "ABK_CUSTOM_SOURCE_BASELINE=$(git -C "$KERNEL_ROOT/common" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: 备份基准 defconfig
+        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
+
+      - name: 设置模块构建 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: 准备 Root 方案与 SDK 构建模块
+        env:
+          NYASU_MODULES: ${{ inputs.nyasu_modules }}
+          NYASU_KERNEL_VERSION: ${{ inputs.kernel_version }}
+          NYASU_SUB_LEVEL: ${{ inputs.sub_level }}
+          ABK_INPUT_ANDROID_VERSION: ${{ inputs.source_mode == 'custom_git' && inputs.source_android_version || inputs.android_version }}
+          ABK_INPUT_SUB_LEVEL: ${{ inputs.sub_level }}
+          ABK_INPUT_OS_PATCH_LEVEL: ${{ inputs.os_patch_level }}
+          ABK_BUILD_VERSION: ${{ inputs.version }}
+          ABK_BUILD_REVISION: ${{ inputs.revision }}
+          ABK_BUILD_BUILD_TIME: ${{ inputs.build_time }}
+          ABK_BUILD_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
+          ABK_BUILD_ZRAM_EXTRA_ALGOS: ${{ env.EFFECTIVE_ZRAM_EXTRA_ALGOS }}
+          ABK_FEATURE_USE_ZRAM: ${{ inputs.use_zram }}
+          ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
+          ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
+          ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
+          ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
+          ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
+          ABK_DROIDSPACES_REF: ${{ vars.ABK_DROIDSPACES_REF || '' }}
+          ABK_TARGET: ${{ inputs.source_mode == 'custom_git' && 'custom_source' || 'gki' }}
+          ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
+          ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
+          ABK_FEATURE_USE_KPM: "false"
+          ABK_FEATURE_ENABLE_SUSFS: "false"
+          ROOT_SOLUTION: ${{ inputs.ksu_variant }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-nyasu-build.py" --root-solution "$ROOT_SOLUTION" --kernel-root "$KERNEL_ROOT" --nyasu-root "$GITHUB_WORKSPACE/nyasu-source" --worktree-root "$GITHUB_WORKSPACE/nyasu-worktrees" --modules "${NYASU_MODULES:-}" --kernel-version "$NYASU_KERNEL_VERSION" --sub-level "$NYASU_SUB_LEVEL"
 
       - name: 应用 Stock Config 伪装
         if: inputs.source_mode != 'custom_git'
@@ -1410,86 +1172,6 @@ jobs:
                 sed -i 's/for (int i = 0; subcommands\[i\]; i++)/for (i = 0; subcommands[i]; i++)/' tools/lib/subcmd/parse-options.c 2>/dev/null || true
               fi
             fi
-          fi
-
-      - name: 添加一加 8E 处理器支持
-        if: inputs.supp_op
-        working-directory: ${{ env.KERNEL_ROOT }}/common/drivers
-        run: |
-          echo "下载一加 8E 支持补丁..."
-          curl -LSs "https://github.com/xingguangcuican6666/ABK/raw/refs/heads/dev/hmbird_patch.c" -o hmbird_patch.c
-          echo "obj-y += hmbird_patch.o" >> Makefile
-
-      - name: 添加 KernelSU
-        if: inputs.ksu_variant != 'None'
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: kernelsu
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "KernelSU integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: |
-          case "${{ inputs.ksu_variant }}" in
-            "Official")
-              echo "添加 KernelSU 官方版..."
-              # KernelSU ref 由 .github/scripts/resolve-ksu-ref.sh 按发布层
-              # (Stable/Dev/Latest/Custom) 统一解析并写入 $BRANCH，这里直接使用。
-              curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s "$BRANCH"
-
-              cd KernelSU
-              KSU_GIT_VERSION=$(git rev-list --count HEAD)
-              KSU_VERSION=$((30000 + KSU_GIT_VERSION))
-              echo "KSU_VERSION=$KSU_VERSION" >> $GITHUB_ENV
-
-              if [ -f "kernel/Kbuild" ]; then
-                sed -i "s/DKSU_VERSION=16/DKSU_VERSION=${KSU_VERSION}/" kernel/Kbuild
-              fi
-              cd ..
-              ;;
-            "SukiSU")
-              echo "添加 SukiSU..."
-              requested_ref="$BRANCH"
-              if [ -z "$requested_ref" ]; then
-                echo "::error::SukiSU 请求 ref 为空"
-                exit 1
-              fi
-
-              setup_script="$(mktemp)"
-              curl -fLSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" -o "$setup_script"
-              if grep -qF 'git checkout "$1" && echo "[-] Checked out $1." || echo "[-] Checkout default branch"' "$setup_script"; then
-                sed -i '/git checkout "\$1" && echo /c\        git checkout "$1" && echo "[-] Checked out $1."' "$setup_script"
-              fi
-              bash "$setup_script" "$requested_ref"
-              rm -f "$setup_script"
-
-              if [ ! -d KernelSU/.git ]; then
-                echo "::error::SukiSU setup 完成后未找到 KernelSU Git 仓库"
-                exit 1
-              fi
-              requested_head="$(git -C KernelSU rev-parse "${requested_ref}^{commit}" 2>/dev/null)" || {
-                echo "::error::SukiSU 无法解析请求 ref: $requested_ref"
-                exit 1
-              }
-              resolved_head="$(git -C KernelSU rev-parse HEAD)"
-              echo "SukiSU 请求 ref: $requested_ref"
-              echo "SukiSU 请求 HEAD: $requested_head"
-              echo "SukiSU 最终 HEAD: $resolved_head"
-              if [ "$requested_head" != "$resolved_head" ]; then
-                echo "::error::SukiSU setup 静默回退或检出错误: 请求 $requested_head，实际 $resolved_head"
-                exit 1
-              fi
-              ;;
-            "BakaSU")
-              echo "添加 BakaSU..."
-              curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash -s "$BRANCH"
-              ;;
-          esac
-
-          if [ -d "KernelSU/.git" ]; then
-            KSU_LATEST_COMMIT_DATE=$(git -C KernelSU log -1 --date=format:'%Y-%m-%d %H:%M:%S %z' --format='%cd')
-            echo "KSU_LATEST_COMMIT_DATE=$KSU_LATEST_COMMIT_DATE" >> $GITHUB_ENV
-          else
-            echo "KSU_LATEST_COMMIT_DATE=未知" >> $GITHUB_ENV
           fi
 
       - name: 修复 BakaSU SUSFS 源码兼容
@@ -1850,65 +1532,8 @@ jobs:
         working-directory: ${{ env.KERNEL_ROOT }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/ensure-ksu-compat.py" "$KERNEL_ROOT"
 
-      - name: 配置 SukiSU 管理器信息
-        if: inputs.ksu_variant == 'SukiSU'
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: kernelsu
-          ABK_FEATURE_FAILURE_MESSAGE: "SukiSU manager version integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/KernelSU
-        run: |
-          KBUILD_FILE="./kernel/Kbuild"
-          CUSTOM_TAG="${{ vars.MANAGER_STR }}"
-
-          if [ ! -f "$KBUILD_FILE" ]; then
-            echo "未找到 $KBUILD_FILE，跳过 SukiSU 版本标识定制"
-            exit 0
-          fi
-
-          GIT_HASH=$(git rev-parse --short=8 HEAD)
-          BRANCH_NAME="${BRANCH#-s }"
-          if [ -z "$BRANCH_NAME" ] || [ "$BRANCH_NAME" = "$BRANCH" ]; then
-            BRANCH_NAME=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")
-          fi
-
-          if [ -n "$CUSTOM_TAG" ]; then
-            VERSION_TEMPLATE="v\$1-$CUSTOM_TAG@$BRANCH_NAME[$GIT_HASH]"
-          else
-            VERSION_TEMPLATE="v\$1-$GIT_HASH@$BRANCH_NAME"
-          fi
-
-          awk -v body="$VERSION_TEMPLATE" '
-            BEGIN {
-              in_block = 0
-              replaced = 0
-            }
-            /^[[:space:]]*define get_ksu_version_full$/ {
-              print
-              print body
-              in_block = 1
-              replaced = 1
-              next
-            }
-            in_block && /^[[:space:]]*endef$/ {
-              print
-              in_block = 0
-              next
-            }
-            !in_block {
-              print
-            }
-            END {
-              if (!replaced) {
-                exit 1
-              }
-            }
-          ' "$KBUILD_FILE" > "${KBUILD_FILE}.tmp" && mv "${KBUILD_FILE}.tmp" "$KBUILD_FILE"
-
-          echo "已更新 get_ksu_version_full 模板: $VERSION_TEMPLATE"
-
       - name: 应用 SUSFS 补丁
-        if: inputs.enable_susfs && inputs.ksu_variant != 'None'
+        if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
           BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
           ABK_FEATURE_ID: susfs
@@ -2747,7 +2372,7 @@ jobs:
           fi
 
       - name: 确保 SUSFS Kconfig 与核心对象
-        if: inputs.enable_susfs && inputs.ksu_variant != 'None'
+        if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
           BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
           ABK_FEATURE_ID: susfs
@@ -3002,583 +2627,8 @@ jobs:
             echo "已为 ${{ inputs.android_version }}-${{ inputs.kernel_version }} 2024-11 补充 vm_flags_clear helper"
           fi
 
-      - name: 备份基准 defconfig
-        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
-
-      - name: 应用 NTsync 补丁
-        if: ${{ inputs.use_ntsync }}
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: ntsync
-          ABK_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_KERNEL_VERSION: ${{ inputs.kernel_version }}
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: |
-          set -euo pipefail
-
-          ensure_defconfig_value() {
-            local cfg="$1"
-            local value="$2"
-            local line="${cfg}=${value}"
-
-            if grep -qxF "$line" "$DEFCONFIG"; then
-              return 0
-            fi
-
-            if grep -Eq "^${cfg}=|^# ${cfg} is not set$" "$DEFCONFIG"; then
-              sed -i -E "s|^${cfg}=.*|${line}|; s|^# ${cfg} is not set$|${line}|" "$DEFCONFIG"
-            else
-              echo "$line" >> "$DEFCONFIG"
-            fi
-          }
-
-          echo "启用 NTsync 补丁"
-          BASE_PATCH="$KERNEL_PATCHES/common/ntsync/ntsync_base.patch"
-          PATCH_FILE="$KERNEL_PATCHES/common/ntsync/ntsync_compat_${ABK_ANDROID_VERSION}-${ABK_KERNEL_VERSION}.patch"
-          NTSYNC_SOURCE="drivers/misc/ntsync.c"
-
-          apply_ntsync_patch() {
-            local patch_file="$1"
-            [ -f "$patch_file" ] || {
-              echo "::error::NTsync 补丁不存在: $patch_file"
-              exit 1
-            }
-            echo "检查并应用 NTsync 补丁: $(basename "$patch_file")"
-            if patch -p1 --forward --dry-run < "$patch_file" >/dev/null 2>&1; then
-              patch -p1 --forward < "$patch_file"
-            elif patch -p1 --reverse --dry-run < "$patch_file" >/dev/null 2>&1; then
-              echo "NTsync 补丁已应用: $(basename "$patch_file")"
-            else
-              echo "::error::NTsync 补丁既无法应用，也不是已应用状态: $patch_file"
-              patch -p1 --forward --dry-run < "$patch_file" || true
-              exit 1
-            fi
-          }
-
-          apply_android12_ntsync_compat() {
-            local patch_file="$1"
-            local filtered_patch
-            filtered_patch="$(mktemp)"
-            # Android 12 GKI lacks lockdep_assert_none_held_once(), so the
-            # upstream backport hunk never matches. Replace that hunk with the
-            # equivalent macros needed by ntsync and apply the remaining patch.
-            python3 - "$patch_file" "$filtered_patch" <<'PY'
-          from pathlib import Path
-          import sys
-
-          source = Path(sys.argv[1]).read_text()
-          start = source.find("@@ -305,25 +310,29")
-          end = source.find("@@ -394,8 +403,12", start)
-          if start < 0 or end < 0:
-              raise SystemExit("unexpected android12 NTsync compatibility patch layout")
-          source = source[:start] + source[end:]
-
-          lockdep = Path("kernel/locking/lockdep.c").read_text()
-          function_pos = lockdep.find("int __lock_is_held")
-          function_line = lockdep[:function_pos].count("\n") + 1 if function_pos >= 0 else 99999
-          if function_line < 5250:
-              lockdep_start = source.find("@@ -5308,13 +5309,13")
-              lockdep_end = source.find("@@ -5593,10 +5594,14", lockdep_start)
-              if lockdep_start < 0 or lockdep_end < 0:
-                  raise SystemExit("unexpected android12 NTsync lockdep.c patch layout")
-              source = source[:lockdep_start] + source[lockdep_end:]
-          Path(sys.argv[2]).write_text(source)
-          PY
-            apply_ntsync_patch "$filtered_patch"
-            rm -f "$filtered_patch"
-
-            python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("include/linux/lockdep.h")
-          text = path.read_text()
-          if "#define lockdep_assert(cond)" not in text:
-              marker = "#define lockdep_depth(tsk)\t(debug_locks ? (tsk)->lockdep_depth : 0)\n"
-              if marker not in text:
-                  raise SystemExit(f"missing lockdep assertion anchor: {path}")
-              block = """
-
-          #define lockdep_assert(cond) \
-              do { WARN_ON(debug_locks && !(cond)); } while (0)
-
-          #define lockdep_assert_once(cond) \
-              do { WARN_ON_ONCE(debug_locks && !(cond)); } while (0)
-          """
-              path.write_text(text.replace(marker, marker + block, 1))
-
-          lockdep_path = Path("kernel/locking/lockdep.c")
-          lockdep = lockdep_path.read_text()
-          function_start = lockdep.find("int __lock_is_held(const struct lockdep_map *lock, int read)")
-          function_end = lockdep.find("static struct pin_cookie __lock_pin_lock", function_start)
-          if function_start >= 0 and function_end >= 0:
-              body = lockdep[function_start:function_end]
-              if "return LOCK_STATE_HELD;" not in body:
-                  body = body.replace("return 1;", "return LOCK_STATE_HELD;", 1)
-                  body = body.replace("return 0;", "return LOCK_STATE_NOT_HELD;")
-                  lockdep_path.write_text(lockdep[:function_start] + body + lockdep[function_end:])
-          PY
-            grep -qF '#define lockdep_assert(cond)' include/linux/lockdep.h || {
-              echo "::error::Android 12 NTsync lockdep_assert 兼容修复失败"
-              exit 1
-            }
-          }
-
-          # Android 16/6.12 与 Android 17/6.18 已带原生 ntsync.c 与 UAPI；基础补丁是新增文件式补丁，
-          # 对原生源码既不能正向应用，也不能用反向 dry-run 判定为已应用。
-          NATIVE_NTSYNC="false"
-          if [[ "$ABK_ANDROID_VERSION" == "android16" && "$ABK_KERNEL_VERSION" == "6.12" ]] \
-            || [[ "$ABK_ANDROID_VERSION" == "android17" && "$ABK_KERNEL_VERSION" == "6.18" ]]; then
-            NATIVE_NTSYNC="true"
-          fi
-
-          if [ "$NATIVE_NTSYNC" != "true" ]; then
-            apply_ntsync_patch "$BASE_PATCH"
-          elif [ -f "$NTSYNC_SOURCE" ] && [ -f include/uapi/linux/ntsync.h ]; then
-            echo "NTsync 基础源码已由 ${ABK_ANDROID_VERSION}-${ABK_KERNEL_VERSION} 内核提供"
-          else
-            echo "::error::${ABK_ANDROID_VERSION}-${ABK_KERNEL_VERSION} 内核缺少原生 NTsync 源码或 UAPI"
-            exit 1
-          fi
-          if [[ "$ABK_ANDROID_VERSION" == "android12" && "$ABK_KERNEL_VERSION" == "5.10" ]]; then
-            apply_android12_ntsync_compat "$PATCH_FILE"
-          elif [ "$ABK_ANDROID_VERSION" = "android17" ] && [ "$ABK_KERNEL_VERSION" = "6.18" ] \
-            && [ ! -f "$PATCH_FILE" ]; then
-            echo "::warning::未找到 ${ABK_ANDROID_VERSION}-${ABK_KERNEL_VERSION} 的 NTsync 兼容补丁 ($(basename "$PATCH_FILE"))，按内核原生实现继续。"
-          else
-            apply_ntsync_patch "$PATCH_FILE"
-          fi
-
-          [ -f "$NTSYNC_SOURCE" ] || {
-            echo "::error::NTsync 补丁完成后未生成 $NTSYNC_SOURCE"
-            exit 1
-          }
-
-          # 强制内建可避免 Android 14/6.1 将 ntsync.ko modpost 为独立模块；
-          # __vfs_setxattr_noperm 在该内核树中存在但未导出，内建对象可合法引用。
-          ensure_defconfig_value CONFIG_NTSYNC y
-          echo "应用 NTsync 补丁完成"
-
-      - name: 应用 Networking 增强 (IPSet + BBR)
-        if: ${{ inputs.use_networking }}
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: networking
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Networking enhancement failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: |
-          set -euo pipefail
-
-          ensure_defconfig_value() {
-            local cfg="$1"
-            local value="$2"
-            local line="${cfg}=${value}"
-
-            if grep -qxF "$line" "$DEFCONFIG"; then
-              return 0
-            fi
-
-            if grep -Eq "^${cfg}=|^# ${cfg} is not set$" "$DEFCONFIG"; then
-              sed -i -E "s|^${cfg}=.*|${line}|; s|^# ${cfg} is not set$|${line}|" "$DEFCONFIG"
-            else
-              echo "$line" >> "$DEFCONFIG"
-            fi
-          }
-
-          echo " 添加IP SET & IPv6_NAT 支持"
-          ensure_defconfig_value CONFIG_IP_SET y
-          ensure_defconfig_value CONFIG_IP_SET_MAX 65534
-          ensure_defconfig_value CONFIG_IP_SET_BITMAP_IP y
-          ensure_defconfig_value CONFIG_IP_SET_BITMAP_IPMAC y
-          ensure_defconfig_value CONFIG_IP_SET_BITMAP_PORT y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IP y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IPMARK y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IPPORT y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IPPORTIP y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IPPORTNET y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_IPMAC y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_MAC y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_NETPORTNET y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_NET y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_NETNET y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_NETPORT y
-          ensure_defconfig_value CONFIG_IP_SET_HASH_NETIFACE y
-          ensure_defconfig_value CONFIG_IP_SET_LIST_SET y
-          ensure_defconfig_value CONFIG_NETFILTER_XT_MATCH_ADDRTYPE y
-          ensure_defconfig_value CONFIG_NETFILTER_XT_SET y
-          ensure_defconfig_value CONFIG_IP6_NF_NAT y
-          ensure_defconfig_value CONFIG_IP6_NF_TARGET_MASQUERADE y
-          if [ "${{ inputs.kernel_version }}" = "5.10" ]; then
-            echo "应用 5.10 特殊配置 "
-            sed -i 's/CONFIG_IP_SET_MAX/65534/g' net/netfilter/ipset/ip_set_core.c
-          fi
-
-          echo " 添加 TCP Congestion Control (BBR) 支持"
-          # 应用 BBRv3 补丁仅有6.1版本
-          if [ "${{ inputs.kernel_version }}" = "6.1" && false ]; then
-            echo "应用 BBRv3 补丁"
-            PATCH_FILE="$KERNEL_PATCHES/bbr/bbrv3-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
-            echo "→ 应用补丁: bbrv3-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
-            patch -p1 --forward < "$PATCH_FILE" || true
-          fi
-
-          ensure_defconfig_value CONFIG_TCP_CONG_ADVANCED y
-          if [ -f net/ipv4/Kconfig ] && grep -q '^config TCP_CONG_BIC$' net/ipv4/Kconfig; then
-            ensure_defconfig_value CONFIG_TCP_CONG_BIC y
-          fi
-          ensure_defconfig_value CONFIG_TCP_CONG_BBR y
-          ensure_defconfig_value CONFIG_TCP_CONG_CUBIC y
-          ensure_defconfig_value CONFIG_TCP_CONG_WESTWOOD y
-          ensure_defconfig_value CONFIG_TCP_CONG_HTCP y
-          ensure_defconfig_value CONFIG_DEFAULT_BBR y
-          ensure_defconfig_value CONFIG_DEFAULT_TCP_CONG '"bbr"'
-          ensure_defconfig_value CONFIG_NET_SCH_FQ y
-          ensure_defconfig_value CONFIG_NET_SCH_FQ_CODEL y
-
-          echo "✓ Networking配置完成"
-
-      - name: 克隆虚拟化支持补丁仓库
-        if: inputs.virtualization_support != 'off'
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: virtualization
-          ABK_FEATURE_END: "false"
-          ABK_FEATURE_FAILURE_MESSAGE: "Virtualization patch download failed"
-          ABK_DROIDSPACES_REF: ${{ vars.ABK_DROIDSPACES_REF || '' }}
-          ABK_DROIDSPACES_DEFAULT_REF: v7.1.0
-        run: |
-          set -euo pipefail
-
-          patches_dir="$RUNNER_TEMP/virtualization-support-patches"
-          rm -rf "$patches_dir"
-
-          # 上游 Droidspaces-OSS 的 GKI kABI 补丁与配置清单按 tag 演进，跟随 HEAD 会让
-          # 上游一次文档改动在同一天改变构建产物，因此默认钉到 v7.1.0。
-          # 优先级: 环境变量 ABK_DROIDSPACES_REF > config/config 的 droidspaces= > 默认值。
-          droidspaces_ref="${ABK_DROIDSPACES_REF:-}"
-          config_file="$GITHUB_WORKSPACE/config/config"
-          if [ -z "$droidspaces_ref" ] && [ -f "$config_file" ]; then
-            droidspaces_ref="$(awk -F= '
-              /^[[:space:]]*#/ { next }
-              $1 == "droidspaces" {
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)
-                print $2
-                exit
-              }' "$config_file")"
-          fi
-          droidspaces_ref="${droidspaces_ref:-$ABK_DROIDSPACES_DEFAULT_REF}"
-          echo "虚拟化补丁 ref: $droidspaces_ref"
-
-          python3 "$GITHUB_WORKSPACE/.github/scripts/cached-downloads.py" clone \
-            https://github.com/ravindu644/Droidspaces-OSS.git "$patches_dir" \
-            --ref "$droidspaces_ref" --depth 1
-
-          resolved_sha="$(git -C "$patches_dir" rev-parse HEAD)"
-          resolved_tag="$(git -C "$patches_dir" describe --tags --exact-match "$resolved_sha" 2>/dev/null || echo "$droidspaces_ref")"
-
-          gki_patches="$patches_dir/Documentation/resources/kernel-patches/GKI"
-          [ -d "$gki_patches" ] || {
-            echo "::error::虚拟化补丁目录缺失: Documentation/resources/kernel-patches/GKI (ref=$droidspaces_ref)"
-            exit 1
-          }
-
-          echo "VIRTUALIZATION_PATCHES_REF=$resolved_tag" >> $GITHUB_ENV
-          echo "VIRTUALIZATION_PATCHES_SHA=$resolved_sha" >> $GITHUB_ENV
-          echo "VIRTUALIZATION_SUPPORT_PATCHES=$gki_patches" >> $GITHUB_ENV
-          echo "已检出 Droidspaces-OSS@$resolved_tag ($resolved_sha)"
-
-      - name: 集成虚拟化支持
-        if: inputs.virtualization_support != 'off'
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: virtualization
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Virtualization integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: |
-          set -euo pipefail
-          KERNEL_VER="${{ inputs.kernel_version }}"
-          SLOT="${{ inputs.virtualization_support }}"
-
-          fail() {
-            echo "::error::虚拟化支持: $*"
-            exit 1
-          }
-
-          try_apply_patch() {
-            local patch_file="$1"
-            local name
-            name="$(basename "$patch_file")"
-            if patch -p1 --forward --dry-run < "$patch_file" >/dev/null 2>&1; then
-              patch -p1 --forward < "$patch_file"
-              echo "已应用虚拟化支持 patch: $name"
-              return 0
-            fi
-            if patch -p1 --reverse --dry-run < "$patch_file" >/dev/null 2>&1; then
-              echo "虚拟化支持 patch 已应用: $name"
-              return 0
-            fi
-            return 1
-          }
-
-          apply_sysvipc_below_612_compat() {
-            local sched="include/linux/sched.h"
-            [ -f "$sched" ] || fail "缺少 $sched"
-            if grep -qF "ANDROID_KABI_USE(${SLOT:0:1}, struct sysv_sem sysvsem);" "$sched"; then
-              echo "SYSVIPC below-6.12 kABI fallback 已应用"
-              return 0
-            fi
-            # 上游补丁按固定上下文书写，ACK 各分支的 KABI 预留区排布不同 (例如 5.10 已占用
-            # 槽位 1/2，6.1 已占用 1/2/3)，因此 123 与 345 补丁在多数分支上会 reject。
-            # 这里按所选槽位就地改写，使三种槽位在任何分支上都可用，并在槽位已被占用时
-            # 明确报错，而不是静默产出破坏 kABI 的内核。
-            if ! ABK_SYSVIPC_SLOT="$SLOT" ABK_SYSVIPC_SCHED="$sched" python3 - \
-              > "${RUNNER_TEMP:-/tmp}/abk-sysvipc-slot.log" 2>&1 <<'PY'
-          import os
-          import re
-          import sys
-          from pathlib import Path
-
-          slot = os.environ["ABK_SYSVIPC_SLOT"]
-          sched = Path(os.environ["ABK_SYSVIPC_SCHED"])
-          if not re.fullmatch(r"[1-8]{3}", slot) or len(set(slot)) != 3:
-              sys.exit(f"invalid slot: {slot}")
-          first, second, third = slot
-
-          text = sched.read_text()
-          occupied = sorted(set(re.findall(r"ANDROID_KABI_USE\((\d),", text)))
-          conflicts = sorted(set(occupied) & set(slot))
-          if conflicts:
-              sys.exit(
-                  "slot {} is already taken by ANDROID_KABI_USE({}); pick another slot "
-                  "(678 fits every current ACK line)".format(slot, ",".join(conflicts))
-              )
-
-          fields = (
-              "#ifdef CONFIG_SYSVIPC\n"
-              "\tstruct sysv_sem\t\t\tsysvsem;\n"
-              "\tstruct sysv_shm\t\t\tsysvshm;\n"
-              "#endif"
-          )
-          commented = (
-              "#ifdef CONFIG_SYSVIPC\n"
-              "\t// struct sysv_sem\t\t\tsysvsem;\n"
-              "\t// struct sysv_shm\t\t\tsysvshm;\n"
-              "#endif"
-          )
-          if fields not in text:
-              sys.exit("CONFIG_SYSVIPC fields are not in their stock shape")
-
-          reserve = (
-              "\tANDROID_KABI_RESERVE({});\n"
-              "\tANDROID_KABI_RESERVE({});\n"
-              "\tANDROID_KABI_RESERVE({});"
-          ).format(first, second, third)
-          if reserve not in text:
-              sys.exit(f"ANDROID_KABI_RESERVE({first},{second},{third}) block not found")
-          replacement = (
-              "\n#ifdef CONFIG_SYSVIPC\n"
-              "\tANDROID_KABI_USE({}, struct sysv_sem sysvsem);\n"
-              "\t_ANDROID_KABI_REPLACE(ANDROID_KABI_RESERVE({}); ANDROID_KABI_RESERVE({}), "
-              "struct sysv_shm sysvshm);\n"
-              "#else\n"
-              "{}\n"
-              "#endif"
-          ).format(first, second, third, reserve)
-
-          text = text.replace(fields, commented, 1).replace(reserve, replacement, 1)
-          sched.write_text(text)
-          PY
-            then
-              cat "${RUNNER_TEMP:-/tmp}/abk-sysvipc-slot.log"
-              fail "SYSVIPC kABI fallback 注入失败 (slot=$SLOT)；该内核线的预留槽位可能已被占用，请改用 678"
-            fi
-            grep -qF '// struct sysv_sem' "$sched" || fail "SYSVIPC 原字段注释失败"
-            grep -qF "ANDROID_KABI_USE(${SLOT:0:1}, struct sysv_sem sysvsem);" "$sched" || fail "SYSVIPC kABI fallback 注入失败"
-            echo "已应用 SYSVIPC below-6.12 kABI fallback (slot=$SLOT)"
-          }
-
-          apply_mqueue_510_compat() {
-            local user_h="include/linux/sched/user.h"
-            [ -f "$user_h" ] || fail "缺少 $user_h"
-            if grep -qF 'ANDROID_KABI_USE(1, unsigned long mq_bytes);' "$user_h"; then
-              echo "POSIX_MQUEUE kABI fallback 已应用"
-              return 0
-            fi
-            perl -0pi -e 's/#ifdef CONFIG_POSIX_MQUEUE\n\t\/\* protected by mq_lock\t\*\/\n\tunsigned long mq_bytes;\t\/\* How many bytes can be allocated to mqueue\? \*\/\n#endif/#ifdef CONFIG_POSIX_MQUEUE\n\t\/\* protected by mq_lock\t\*\/\n\t\/\/unsigned long mq_bytes;\t\/\* How many bytes can be allocated to mqueue? \*\/\n#endif/s' "$user_h"
-            perl -0pi -e 's/\tANDROID_KABI_RESERVE\(1\);\n\tANDROID_KABI_RESERVE\(2\);\n\tANDROID_OEM_DATA_ARRAY\(1, 2\);/\n#if defined(CONFIG_POSIX_MQUEUE)\n\tANDROID_KABI_USE(1, unsigned long mq_bytes);\n\tANDROID_KABI_RESERVE(2);\n\tANDROID_OEM_DATA_ARRAY(1, 2);\n#else\n\tANDROID_KABI_RESERVE(1);\n\tANDROID_KABI_RESERVE(2);\n\tANDROID_OEM_DATA_ARRAY(1, 2);\n#endif/s' "$user_h"
-            grep -qF 'ANDROID_KABI_USE(1, unsigned long mq_bytes);' "$user_h" || fail "POSIX_MQUEUE kABI fallback 注入失败"
-            echo "已应用 POSIX_MQUEUE 5.10 kABI fallback"
-          }
-
-          apply_sysvipc_612_plus_compat() {
-            local sched="include/linux/sched.h"
-            [ -f "$sched" ] || fail "缺少 $sched"
-            if grep -qF 'char __kabi_ignored_0;' "$sched"; then
-              echo "SYSVIPC 6.12+ kABI fallback 已应用"
-              return 0
-            fi
-            perl -0pi -e 's/(\n\tunsigned int\s+rt_priority;\n)/$1\n#ifdef CONFIG_SYSVIPC\n\tunion {\n\t\tchar __kabi_ignored_0;\n\t\tstruct sysv_sem\t\t\tsysvsem;\n\t}__attribute__((packed));\n\tunion {\n\t\tchar __kabi_ignored_1;\n\t\tstruct sysv_shm\t\t\tsysvshm;\n\t}__attribute__((packed));\n#endif\n/s or die "rt_priority anchor not found\n";' "$sched" || fail "SYSVIPC 6.12+ packed 字段注入失败"
-            perl -0pi -e 's/#ifdef CONFIG_SYSVIPC\n\tstruct sysv_sem\s+sysvsem;\n\tstruct sysv_shm\s+sysvshm;\n#endif/#ifdef CONFIG_SYSVIPC\n\t\/\/ struct sysv_sem\t\t\tsysvsem;\n\t\/\/ struct sysv_shm\t\t\tsysvshm;\n#endif/s' "$sched"
-            grep -qF 'char __kabi_ignored_0;' "$sched" || fail "SYSVIPC 6.12+ ignored 字段注入失败"
-            grep -qF '// struct sysv_sem' "$sched" || fail "SYSVIPC 6.12+ 原字段注释失败"
-            echo "已应用 SYSVIPC 6.12+ kABI fallback"
-          }
-
-          case "$KERNEL_VER" in
-            6.12|6.18)
-              PATCH_FILE="$VIRTUALIZATION_SUPPORT_PATCHES/kernel-6.12/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
-              if ! try_apply_patch "$PATCH_FILE"; then
-                apply_sysvipc_612_plus_compat
-              fi
-              ;;
-            5.10|5.15|6.1|6.6)
-              case "$SLOT" in
-                678|123|345) ;;
-                on) SLOT=678 ;;
-                *) fail "$KERNEL_VER 需要选择 678、123 或 345 槽位，当前为 $SLOT" ;;
-              esac
-              SLOT_NAME=$(echo "$SLOT" | sed 's/\(.\)/\1_/g; s/_$//')
-              PATCH_FILE="$VIRTUALIZATION_SUPPORT_PATCHES/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_${SLOT_NAME}.patch"
-              # 上游补丁按固定上下文书写，只有 6_7_8 在全部 ACK 分支上都能干净应用；
-              # reject 时按所选槽位就地改写，因此三种槽位都可用。
-              if ! try_apply_patch "$PATCH_FILE"; then
-                apply_sysvipc_below_612_compat
-              fi
-              ;;
-            *)
-              fail "未适配的内核版本 $KERNEL_VER"
-              ;;
-          esac
-
-          # 5.10 及以下还需要 POSIX_MQUEUE 的 kABI 修复
-          if [ "$KERNEL_VER" = "5.10" ]; then
-            echo "应用虚拟化支持 POSIX_MQUEUE kABI 修复补丁 (5.10)..."
-            POSIX_PATCH="$VIRTUALIZATION_SUPPORT_PATCHES/below-kernel-6.12/002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch"
-            if ! try_apply_patch "$POSIX_PATCH"; then
-              apply_mqueue_510_compat
-            fi
-          fi
-
-          # Android 16 / 6.12 与 Android 17 / 6.18 的 rust_binder.ko 在启用 IPC_NS 后会引用
-          # init_ipc_ns 与 put_ipc_ns，但当前 AOSP common 分支尚未导出这两个符号。
-          # 这里补齐导出，避免 modpost 因 undefined symbol 失败。
-          if [ "$KERNEL_VER" = "6.12" ] || [ "$KERNEL_VER" = "6.18" ]; then
-            if [ -f "ipc/msgutil.c" ] && ! grep -qF 'EXPORT_SYMBOL(init_ipc_ns);' "ipc/msgutil.c"; then
-              sed -i '/^struct msg_msgseg {/i EXPORT_SYMBOL(init_ipc_ns);' "ipc/msgutil.c"
-              echo "已为 init_ipc_ns 补充符号导出"
-            fi
-
-            if [ -f "ipc/namespace.c" ] && ! grep -qF 'EXPORT_SYMBOL(put_ipc_ns);' "ipc/namespace.c"; then
-              sed -i '/^static struct ns_common \*ipcns_get(/i EXPORT_SYMBOL(put_ipc_ns);' "ipc/namespace.c"
-              echo "已为 put_ipc_ns 补充符号导出"
-            fi
-          fi
-
-          echo "添加虚拟化支持内核配置..."
-          # 按文档规则逐个处理: 已启用则跳过, "# not set" 则替换, 不存在则追加
-          enable_config() {
-            local cfg="$1"
-            if grep -q "^${cfg}=y" "$DEFCONFIG"; then
-              echo "  已启用: $cfg"
-            elif grep -q "^# ${cfg} is not set" "$DEFCONFIG"; then
-              sed -i "s/^# ${cfg} is not set$/${cfg}=y/" "$DEFCONFIG"
-              echo "  已切换: $cfg"
-            else
-              echo "${cfg}=y" >> "$DEFCONFIG"
-              echo "  已添加: $cfg"
-            fi
-          }
-
-          config_defined() {
-            local name="${1#CONFIG_}"
-            # 一次性建立 Kconfig 符号索引后查表，避免为每个配置项重复 find 整棵内核树。
-            # 索引写在 RUNNER_TEMP 而非内核树内，custom_git 模式下不会混入特性提交。
-            if [ "${ABK_KCONFIG_INDEX_READY:-false}" != "true" ]; then
-              ABK_KCONFIG_INDEX="${RUNNER_TEMP:-/tmp}/abk-kconfig-index-${KERNEL_VER}.txt"
-              # 仅做 source 转发、不含 config 行的 Kconfig 会让 grep 返回 1，
-              # 进而被 pipefail 判为失败，故对 grep 阶段单独放行。
-              find . -type f -name 'Kconfig*' -print0 |
-                { xargs -0 grep -hE '^[[:space:]]*(menuconfig|config)[[:space:]]+[A-Za-z0-9_]+' || true; } |
-                sed -E 's/^[[:space:]]*(menuconfig|config)[[:space:]]+([A-Za-z0-9_]+).*$/\2/' |
-                sort -u > "$ABK_KCONFIG_INDEX"
-              [ -s "$ABK_KCONFIG_INDEX" ] || fail "无法建立 Kconfig 符号索引，虚拟化配置校验不可用"
-              ABK_KCONFIG_INDEX_READY=true
-            fi
-            grep -qxF "$name" "$ABK_KCONFIG_INDEX"
-          }
-
-          enable_required_config() {
-            local cfg="$1"
-            if config_defined "$cfg"; then
-              enable_config "$cfg"
-            else
-              fail "当前内核未定义必要配置: $cfg"
-            fi
-          }
-
-          enable_config_if_defined() {
-            local cfg="$1"
-            if config_defined "$cfg"; then
-              enable_config "$cfg"
-            else
-              echo "  当前内核未定义: $cfg，跳过"
-            fi
-          }
-
-          # 必要配置
-          enable_required_config CONFIG_SYSVIPC
-          enable_required_config CONFIG_POSIX_MQUEUE
-          enable_required_config CONFIG_IPC_NS
-          enable_required_config CONFIG_PID_NS
-          enable_required_config CONFIG_DEVTMPFS
-
-          # 上游 v7.1.0 GKI 清单新增: 容器内 Docker 的 unsafe procfs 修复
-          enable_config_if_defined CONFIG_USER_NS
-
-          # 上游 v7.1.0 GKI 清单新增: NAT66 (缺失时 NAT 容器只有 IPv4)
-          enable_config_if_defined CONFIG_IP6_NF_NAT
-          enable_config_if_defined CONFIG_IP6_NF_TARGET_MASQUERADE
-
-          # 上游 v7.1.0 GKI 清单新增: macvlan 模式。上游已在 5.15 GKI 树上验证
-          # 8423 个导出符号无一变化，驱动自包含，属 kABI 安全项。
-          enable_config_if_defined CONFIG_MACVLAN
-
-          # 可选: 网络相关配置 (Docker/NAT 模式)
-          enable_config_if_defined CONFIG_NETFILTER_XT_MATCH_ADDRTYPE
-          enable_config_if_defined CONFIG_NETFILTER_XT_TARGET_LOG
-          enable_config_if_defined CONFIG_NETFILTER_XT_MATCH_RECENT
-          enable_config_if_defined CONFIG_IP_SET
-          enable_config_if_defined CONFIG_IP_SET_HASH_IP
-          enable_config_if_defined CONFIG_IP_SET_HASH_NET
-          enable_config_if_defined CONFIG_NETFILTER_XT_SET
-
-          # REJECT 目标在不同内核版本上的符号名可能不同，按实际存在的配置启用
-          enable_config_if_defined CONFIG_NETFILTER_XT_TARGET_REJECT
-          enable_config_if_defined CONFIG_IP_NF_TARGET_REJECT
-
-          # NixOS 容器依赖 tmpfs 的 xattr 与 POSIX ACL。主流程的「配置内核选项」步骤
-          # 也会写入这两项，这里重复写入是为了让虚拟化支持自身可独立生效 (幂等)。
-          enable_config_if_defined CONFIG_TMPFS_XATTR
-          enable_config_if_defined CONFIG_TMPFS_POSIX_ACL
-
-          # 上游 v7.1.0 明确要求 GKI 上不得开启资源限制相关项:
-          # CONFIG_CFS_BANDWIDTH 与 CONFIG_CGROUP_PIDS 会改动调度器与 cgroup 结构体大小，
-          # 在 5.15 GKI 树上改变了约四千个导出符号的校验和，且没有任何 kABI 补丁可覆盖，
-          # 原厂厂商模块会拒绝加载导致 bootloop。ABK 只产出 boot.img，无法同时重刷
-          # vendor_boot / vendor_dlkm / system_dlkm，因此这两项一律不由本步骤开启。
-          # (android16-6.12 与 android17-6.18 的 stock gki_defconfig 自带这两项，属上游基线，保持原样。)
-          [ -f "$DEFCONFIG.orig" ] || fail "缺少 defconfig 基线 $DEFCONFIG.orig，无法校验虚拟化配置是否破坏 kABI"
-          for forbidden in CONFIG_CFS_BANDWIDTH CONFIG_CGROUP_PIDS; do
-            if ! grep -qxF "${forbidden}=y" "$DEFCONFIG.orig" && grep -qxF "${forbidden}=y" "$DEFCONFIG"; then
-              fail "虚拟化支持拒绝开启 ${forbidden}: GKI 上无 kABI 补丁覆盖，会导致厂商模块拒绝加载并 bootloop"
-            fi
-          done
-
-          echo "虚拟化支持集成完成"
-
       - name: 应用 Unicode 绕过修复
-        if: inputs.enable_susfs
+        if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
           BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
           ABK_FEATURE_ID: susfs
@@ -3589,48 +2639,6 @@ jobs:
             patch -p1 --forward < "$ACTION_BUILD/patches/unicode_bypass_fix_6.1-.patch" || true
           else
             patch -p1 --forward < "$ACTION_BUILD/patches/unicode_bypass_fix_6.1+.patch" || true
-          fi
-
-      - name: 配置 ZRAM 补丁栈
-        if: ${{ inputs.use_zram }}
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: zram
-          ABK_FEATURE_END: "false"
-          ABK_FEATURE_FAILURE_MESSAGE: "ZRAM patch stack failed"
-        working-directory: ${{ env.KERNEL_ROOT }}/common
-        run: |
-          if [ "${EFFECTIVE_ZRAM_LEGACY_LZ4K:-true}" = "true" ]; then
-            echo "升级 LZ4..."
-            rm -f lib/lz4/lz4_compress.c lib/lz4/lz4_decompress.c lib/lz4/lz4defs.h lib/lz4/lz4hc_compress.c
-
-            cp -r $ZZH_PATCHES/zram/lz4/* ./lib/lz4/
-            cp -r $ZZH_PATCHES/zram/include/linux/* ./include/linux/
-            bash $ZZH_PATCHES/zram/apply_lz4_neon.sh
-
-            if [ -f "fs/f2fs/Makefile" ] && ! grep -qF "f2fs-\$(CONFIG_F2FS_IOSTAT) += iostat.o" "fs/f2fs/Makefile"; then
-              echo "f2fs-\$(CONFIG_F2FS_IOSTAT) += iostat.o" >> "fs/f2fs/Makefile"
-            fi
-
-            cp -r $SUKISU_PATCHES/other/zram/lz4k/include/linux/* ./include/linux/
-            cp -r $SUKISU_PATCHES/other/zram/lz4k/lib/* ./lib/
-            cp -r $SUKISU_PATCHES/other/zram/lz4k/crypto/* ./crypto/
-            cp -r $SUKISU_PATCHES/other/zram/lz4k_oplus ./lib/
-
-            for zram_patch_name in lz4kd.patch lz4k_oplus.patch; do
-              zram_patch_file="$SUKISU_PATCHES/other/zram/zram_patch/${{ inputs.kernel_version }}/$zram_patch_name"
-              if [ ! -f "$zram_patch_file" ]; then
-                echo "::warning::$zram_patch_name 不存在，跳过 ${{ inputs.kernel_version }} 的 SukiSU ZRAM 集成补丁"
-                continue
-              fi
-
-              cp "$zram_patch_file" ./
-              if ! patch -p1 -F 3 < "$zram_patch_name"; then
-                echo "::warning::$zram_patch_name 应用失败，可能已应用或上下文不匹配"
-              fi
-            done
-          else
-            echo "${{ inputs.kernel_version }} 检测到新式 zram backend，跳过 legacy LZ4K/LZ4KD/LZ4K_OPLUS 补丁栈。"
           fi
 
       - name: 修复 6.6 WiFi/蓝牙兼容性（三星 + 小米）
@@ -3679,317 +2687,6 @@ jobs:
 
           ensure_line_once "$XIAOMI_SYMBOL_LIST" "device_find_any_child"
 
-      - name: 配置 ZRAM 选项
-        if: ${{ inputs.use_zram }}
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: zram
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "ZRAM configuration failed"
-        run: |
-          CONFIG_FILE="$DEFCONFIG"
-
-          set_config_value() {
-            local symbol="$1"
-            local value="$2"
-            local clean_symbol tmp
-
-            clean_symbol="${symbol#CONFIG_}"
-            tmp="$(mktemp)"
-            grep -v -E "^(CONFIG_${clean_symbol}=|# CONFIG_${clean_symbol} is not set$)" "$CONFIG_FILE" > "$tmp" || true
-            case "$value" in
-              n)
-                printf '# CONFIG_%s is not set\n' "$clean_symbol" >> "$tmp"
-                ;;
-              *)
-                printf 'CONFIG_%s=%s\n' "$clean_symbol" "$value" >> "$tmp"
-                ;;
-            esac
-            mv "$tmp" "$CONFIG_FILE"
-          }
-
-          disable_config() {
-            set_config_value "$1" n
-          }
-
-          enable_legacy_full_algos() {
-            set_config_value CONFIG_CRYPTO_LZO y
-            set_config_value CONFIG_CRYPTO_LZ4 y
-            set_config_value CONFIG_CRYPTO_DEFLATE y
-            set_config_value CONFIG_CRYPTO_ZSTD y
-          }
-
-          enable_modern_full_algos() {
-            set_config_value CONFIG_ZRAM_BACKEND_LZO y
-            set_config_value CONFIG_ZRAM_BACKEND_LZ4 y
-            set_config_value CONFIG_ZRAM_BACKEND_LZ4HC y
-            set_config_value CONFIG_ZRAM_BACKEND_ZSTD y
-            set_config_value CONFIG_ZRAM_BACKEND_DEFLATE y
-            set_config_value CONFIG_ZRAM_BACKEND_842 y
-          }
-
-          enable_legacy_algo() {
-            local algo="$1"
-            case "$algo" in
-              "lzo")        set_config_value CONFIG_CRYPTO_LZO y ;;
-              "lz4")        set_config_value CONFIG_CRYPTO_LZ4 y ;;
-              "lz4hc")      set_config_value CONFIG_CRYPTO_LZ4HC y ;;
-              "lz4k")       set_config_value CONFIG_CRYPTO_LZ4K y ;;
-              "lz4k_oplus") set_config_value CONFIG_CRYPTO_LZ4K_OPLUS y ;;
-              "lz4kd")      set_config_value CONFIG_CRYPTO_LZ4KD y ;;
-              "deflate")    set_config_value CONFIG_CRYPTO_DEFLATE y ;;
-              "842")        set_config_value CONFIG_CRYPTO_842 y ;;
-              "zstd")       set_config_value CONFIG_CRYPTO_ZSTD y ;;
-              *) echo "::warning::未知的 ZRAM 算法: $algo，跳过" ;;
-            esac
-          }
-
-          enable_modern_algo() {
-            local algo="$1"
-            case "$algo" in
-              "lzo")        set_config_value CONFIG_ZRAM_BACKEND_LZO y ;;
-              "lz4")        set_config_value CONFIG_ZRAM_BACKEND_LZ4 y ;;
-              "lz4hc")      set_config_value CONFIG_ZRAM_BACKEND_LZ4HC y ;;
-              "deflate")    set_config_value CONFIG_ZRAM_BACKEND_DEFLATE y ;;
-              "842")        set_config_value CONFIG_ZRAM_BACKEND_842 y ;;
-              "zstd")       set_config_value CONFIG_ZRAM_BACKEND_ZSTD y ;;
-              "lz4k"|"lz4k_oplus"|"lz4kd")
-                echo "::warning::${algo} 暂不支持新式 zram backend（6.12/6.18），跳过"
-                ;;
-              *)
-                echo "::warning::未知的 ZRAM 算法: $algo，跳过"
-                ;;
-            esac
-          }
-
-          if [ "${{ inputs.kernel_version }}" = "5.10" ]; then
-            set_config_value CONFIG_MODULE_SIG n
-          fi
-
-          set_config_value CONFIG_ZSMALLOC y
-          set_config_value CONFIG_ZRAM y
-
-          python3 - "$KERNEL_ROOT" <<'PY'
-          import re
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          ENTRIES = ("drivers/block/zram/zram.ko", "mm/zsmalloc.ko")
-          QUOTES = "\"'"
-          patched, skipped = [], []
-          for rel in ("common/modules.bzl", "common/bazel/modules_private.bzl"):
-              path = root / rel
-              if not path.exists():
-                  skipped.append(rel)
-                  continue
-              text = path.read_text(encoding="utf-8")
-              new = text
-              for entry in ENTRIES:
-                  escaped = re.escape(entry)
-                  line_pattern = re.compile(
-                      rf"^[ \t]*[{QUOTES}]{escaped}[{QUOTES}][ \t]*,?[ \t]*(?:#.*)?\n?",
-                      re.M,
-                  )
-                  new, removed_count = line_pattern.subn("", new)
-                  if removed_count == 0:
-                      new = re.sub(rf"[{QUOTES}]{escaped}[{QUOTES}][ \t]*,", "", new)
-                  if entry in new:
-                      raise SystemExit(f"{rel}: 无法安全移除模块条目 {entry}")
-              if new != text:
-                  path.write_text(new, encoding="utf-8")
-                  patched.append(rel)
-          print("ZRAM/ZSMALLOC 模块清单清理:", ", ".join(patched) if patched else "无条目可删")
-          print("未找到的清单文件:", ", ".join(skipped) if skipped else "无")
-          PY
-
-          if grep -q "CONFIG_ZSMALLOC=y" "$CONFIG_FILE" && grep -q "CONFIG_ZRAM=y" "$CONFIG_FILE"; then
-            if [ "${EFFECTIVE_MODERN_GKI:-false}" != "true" ]; then
-              while IFS= read -r line; do
-                case "$line" in
-                  ''|'#'*) continue ;;
-                  CONFIG_*=*)
-                    set_config_value "${line%%=*}" "${line#*=}"
-                    ;;
-                esac
-              done < "$ZZH_PATCHES/config/zram.config"
-            fi
-          fi
-
-          # ---- ZRAM 完整算法支持 ----
-          if [ "${EFFECTIVE_ZRAM_FULL_ALGO:-false}" = "true" ]; then
-            echo "启用 ZRAM 完整算法支持..."
-            if [ "${EFFECTIVE_MODERN_GKI:-false}" = "true" ]; then
-              enable_modern_full_algos
-            else
-              enable_legacy_full_algos
-            fi
-          elif [ -n "${EFFECTIVE_ZRAM_EXTRA_ALGOS:-}" ]; then
-            # ---- 自定义单独算法 ----
-            echo "添加自定义 ZRAM 算法: $EFFECTIVE_ZRAM_EXTRA_ALGOS"
-            IFS=',' read -ra ALGOS <<< "$EFFECTIVE_ZRAM_EXTRA_ALGOS"
-            for raw_algo in "${ALGOS[@]}"; do
-              algo=$(echo "$raw_algo" | tr '[:upper:]' '[:lower:]' | tr -d ' ')
-              if [ "${EFFECTIVE_MODERN_GKI:-false}" = "true" ]; then
-                enable_modern_algo "$algo"
-              else
-                enable_legacy_algo "$algo"
-              fi
-            done
-          fi
-
-      - name: 添加 BBG 防格机补丁
-        if: inputs.use_bbg
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: bbg
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "BBG integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: |
-          wget -O- https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash
-          BBG_MAKEFILE="Baseband-guard/Makefile"
-          if { { [ "${{ inputs.android_version }}" = "android12" ] && \
-                 [ "${{ inputs.kernel_version }}" = "5.10" ]; } || \
-               { [ "${{ inputs.android_version }}" = "android13" ] && \
-                 [ "${{ inputs.kernel_version }}" = "5.15" ]; }; } && \
-             [ -f "$BBG_MAKEFILE" ]; then
-            echo "应用 BBG legacy host header 生成兼容修复: ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ inputs.sub_level }}"
-            python3 - "$BBG_MAKEFILE" "common/security/selinux" <<'PY'
-          import sys
-          import re
-          from pathlib import Path
-
-          makefile = Path(sys.argv[1])
-          selinux_dir = Path(sys.argv[2])
-          include_dir = selinux_dir / "include"
-          classmap_h = include_dir / "classmap.h"
-          initial_sid_h = include_dir / "initial_sid_to_string.h"
-
-          def join_continuations(text):
-              lines = []
-              buf = ""
-              for raw in text.splitlines():
-                  line = raw.rstrip()
-                  if line.endswith("\\"):
-                      buf += line[:-1] + " "
-                  else:
-                      lines.append(buf + line)
-                      buf = ""
-              if buf:
-                  lines.append(buf)
-              return "\n".join(lines)
-
-          def strip_comments(text):
-              text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-              text = re.sub(r"//.*", "", text)
-              return text
-
-          classmap_text = strip_comments(join_continuations(classmap_h.read_text(encoding="utf-8")))
-          initial_sid_text = strip_comments(join_continuations(initial_sid_h.read_text(encoding="utf-8")))
-
-          macros = {
-              name: body.strip()
-              for name, body in re.findall(r"^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+)$", classmap_text, re.M)
-          }
-
-          def expand_list(expr, seen=()):
-              values = []
-              for string_value, ident in re.findall(r'"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*)', expr):
-                  if string_value:
-                      values.append(string_value.upper())
-                  elif ident == "NULL":
-                      continue
-                  elif ident in macros and ident not in seen:
-                      values.extend(expand_list(macros[ident], seen + (ident,)))
-              return values
-
-          secclasses = []
-          body_match = re.search(r"secclass_map\s*\[\]\s*=\s*\{(.*)\};", classmap_text, re.S)
-          if not body_match:
-              raise SystemExit("secclass_map not found")
-
-          for class_name, perms_expr in re.findall(r'\{\s*"([^"]+)"\s*,\s*\{(.*?)\}\s*\}', body_match.group(1), re.S):
-              secclasses.append((class_name.upper(), expand_list(perms_expr)))
-
-          sid_match = re.search(r"initial_sid_to_string\s*\[\]\s*=\s*\{(.*)\};", initial_sid_text, re.S)
-          if not sid_match:
-              raise SystemExit("initial_sid_to_string not found")
-
-          initial_sids = []
-          for string_value, null_value in re.findall(r'"([^"]+)"|(NULL)', sid_match.group(1)):
-              initial_sids.append(string_value.upper() if string_value else None)
-
-          flask_lines = [
-              "/* This file is automatically generated. Do not edit. */",
-              "#ifndef _SELINUX_FLASK_H_",
-              "#define _SELINUX_FLASK_H_",
-              "",
-          ]
-          for idx, (class_name, _) in enumerate(secclasses, 1):
-              flask_lines.append(f"#define SECCLASS_{class_name:<39} {idx:2d}")
-
-          flask_lines.append("")
-          for idx, sid_name in enumerate(initial_sids):
-              if idx and sid_name:
-                  flask_lines.append(f"#define SECINITSID_{sid_name:<39} {idx:2d}")
-
-          flask_lines.extend([
-              f"\n#define SECINITSID_NUM {len(initial_sids) - 1}",
-              "",
-              "static inline bool security_is_socket_class(u16 kern_tclass)",
-              "{",
-              "\tbool sock = false;",
-              "",
-              "\tswitch (kern_tclass) {",
-          ])
-          for class_name, _ in secclasses:
-              if class_name.endswith("SOCKET"):
-                  flask_lines.append(f"\tcase SECCLASS_{class_name}:")
-          flask_lines.extend([
-              "\t\tsock = true;",
-              "\t\tbreak;",
-              "\tdefault:",
-              "\t\tbreak;",
-              "\t}",
-              "",
-              "\treturn sock;",
-              "}",
-              "",
-              "#endif",
-              "",
-          ])
-
-          av_lines = [
-              "/* This file is automatically generated. Do not edit. */",
-              "#ifndef _SELINUX_AV_PERMISSIONS_H_",
-              "#define _SELINUX_AV_PERMISSIONS_H_",
-              "",
-          ]
-          for class_name, perms in secclasses:
-              for bit, perm in enumerate(perms):
-                  if bit >= 32:
-                      raise SystemExit(f"too many permissions for {class_name}")
-                  pad = " " * max(1, 40 - len(class_name) - len(perm))
-                  av_lines.append(f"#define {class_name}__{perm}{pad}0x{1 << bit:08x}U")
-          av_lines.extend(["", "#endif", ""])
-
-          (selinux_dir / "flask.h").write_text("\n".join(flask_lines), encoding="utf-8")
-          (selinux_dir / "av_permissions.h").write_text("\n".join(av_lines), encoding="utf-8")
-
-          text = makefile.read_text(encoding="utf-8")
-          text = text.replace(
-              "ifneq ($(wildcard $(objtree)/security/selinux/flask.h),)",
-              "ifneq ($(wildcard $(objtree)/security/selinux/flask.h $(srctree)/security/selinux/flask.h),)",
-              1,
-          )
-
-          makefile.write_text(text, encoding="utf-8")
-          PY
-          fi
-          echo "CONFIG_BBG=y" >> common/arch/arm64/configs/gki_defconfig
-          sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' common/security/Kconfig
-
       - name: 添加 DDK 防格机 LSM
         if: inputs.use_ddk
         env:
@@ -4003,138 +2700,6 @@ jobs:
           bash "$ZZH_PATCHES/ddk/setup.sh"
           test -f common/include/linux/xingguang_ddk.h
           grep -q '^CONFIG_XINGGUANG_DDK=y$' "$DEFCONFIG" || echo "CONFIG_XINGGUANG_DDK=y" >> "$DEFCONFIG"
-
-      - name: 应用 Re-Kernel
-        if: inputs.use_rekernel
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: rekernel
-          ABK_FEATURE_END: "true"
-          ABK_FEATURE_FAILURE_MESSAGE: "Re-Kernel integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: |
-          set -euo pipefail
-          echo "Integrating Re-Kernel..."
-          TMP_REKERNEL=/tmp/rekernel
-          rm -rf "$TMP_REKERNEL"
-          git clone --depth 1 https://github.com/Sakion-Team/Re-Kernel.git "$TMP_REKERNEL"
-
-          REKERNEL_SRC="$TMP_REKERNEL/LKM-Source"
-          if [ ! -d "$REKERNEL_SRC" ]; then
-            echo "::error::Re-Kernel upstream 缺少 LKM-Source 目录"
-            exit 1
-          fi
-
-          test -f "$REKERNEL_SRC/Makefile"
-          test -f "$REKERNEL_SRC/Kconfig"
-          test -f "$REKERNEL_SRC/rekernel_main.c"
-          test -f "$REKERNEL_SRC/rekernel.h"
-
-          # 准备驱动源码（上游已改为多文件结构）
-          rm -rf common/drivers/rekernel
-          mkdir -p common/drivers/rekernel
-          cp "$REKERNEL_SRC"/*.c common/drivers/rekernel/
-          cp "$REKERNEL_SRC"/*.h common/drivers/rekernel/
-          cp "$REKERNEL_SRC/Makefile" common/drivers/rekernel/
-          cp "$REKERNEL_SRC/Kconfig" common/drivers/rekernel/
-
-          # 适配上游 LKM Makefile 到 in-tree 构建
-          sed -i 's/^obj-m[[:space:]]*:=/obj-$(CONFIG_REKERNEL) +=/' common/drivers/rekernel/Makefile
-
-          # 适配上游 Kconfig 到 ABK 当前的 in-tree 默认启用方式
-          sed -i '/depends on MODULES/d' common/drivers/rekernel/Kconfig
-          sed -i '0,/bool "Re:Kernel module"/s//bool "Re:Kernel support (GKI Vendor Hooks)"/' common/drivers/rekernel/Kconfig
-          sed -i '0,/default n/s//\tdefault y/' common/drivers/rekernel/Kconfig
-
-          # 挂载到驱动树
-          if ! grep -qF 'source "drivers/rekernel/Kconfig"' common/drivers/Kconfig; then
-            sed -i '/^endmenu$/i source "drivers/rekernel/Kconfig"' common/drivers/Kconfig
-          fi
-          if ! grep -qF 'obj-$(CONFIG_REKERNEL) += rekernel/' common/drivers/Makefile; then
-            echo 'obj-$(CONFIG_REKERNEL) += rekernel/' >> common/drivers/Makefile
-          fi
-
-          # 修正头文件包含路径（适配 in-tree 编译）
-          if [ -f common/drivers/rekernel/rekernel_binder.c ]; then
-            sed -i 's|#include <../android/binder_internal.h>|#include "../../drivers/android/binder_internal.h"|g' common/drivers/rekernel/rekernel_binder.c
-            grep -qF '#include <linux/seq_file.h>' common/drivers/rekernel/rekernel_binder.c || \
-              sed -i '/#include <trace\/hooks\/binder.h>/a #include <linux/seq_file.h>' common/drivers/rekernel/rekernel_binder.c
-          fi
-
-          # 配置 defconfig（幂等）
-          grep -q '^CONFIG_REKERNEL=y$' "$DEFCONFIG" || echo "CONFIG_REKERNEL=y" >> "$DEFCONFIG"
-          grep -q '^CONFIG_REKERNEL_NETWORK=y$' "$DEFCONFIG" || echo "CONFIG_REKERNEL_NETWORK=y" >> "$DEFCONFIG"
-
-      - name: 执行自定义外部模块 (after_patch)
-        if: inputs.custom_external_modules != ''
-        env:
-          CUSTOM_EXTERNAL_MODULE_STAGE: after_patch
-          ABK_BUILD_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_BUILD_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          ABK_BUILD_SUB_LEVEL: ${{ inputs.sub_level }}
-          ABK_BUILD_OS_PATCH_LEVEL: ${{ inputs.os_patch_level }}
-          ABK_BUILD_REVISION: ${{ inputs.revision }}
-          ABK_BUILD_KSU_VARIANT: ${{ inputs.ksu_variant }}
-          ABK_BUILD_KSU_BRANCH: ${{ inputs.ksu_branch }}
-          ABK_BUILD_VERSION: ${{ inputs.version }}
-          ABK_BUILD_TIME: ${{ inputs.build_time }}
-          ABK_BUILD_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
-          ABK_BUILD_ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos }}
-          ABK_FEATURE_USE_ZRAM: ${{ inputs.use_zram }}
-          ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
-          ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
-          ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
-          ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
-          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm }}
-          ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
-          ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
-          ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
-        run: |
-          set -euo pipefail
-          export ABK_BUILD_KSU_BRANCH="${EFFECTIVE_KSU_BRANCH:-$ABK_BUILD_KSU_BRANCH}"
-
-          manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-          if [ ! -s "$manifest" ]; then
-            echo "未找到自定义外部模块清单，跳过 $CUSTOM_EXTERNAL_MODULE_STAGE。"
-            exit 0
-          fi
-
-          executed=0
-          while IFS=$'\t' read -r stage module_dir repo_url entry_kind group_repo_url child_id; do
-            [ "$stage" = "$CUSTOM_EXTERNAL_MODULE_STAGE" ] || continue
-
-            setup="$module_dir/setup.sh"
-            if [ ! -f "$setup" ]; then
-              echo "::error::自定义外部模块缺少入口文件 setup.sh: $repo_url ($module_dir)"
-              exit 1
-            fi
-
-            chmod +x "$setup"
-            echo "::group::执行自定义外部模块 [$stage] $repo_url"
-            (
-              cd "$module_dir"
-              echo "external module execution context:"
-              echo "  repo_url: $repo_url"
-              echo "  module_dir: $module_dir"
-              echo "  entry_kind: ${entry_kind:-module}"
-              echo "  child_id: ${child_id:-}"
-              echo "  head_sha: $(git rev-parse HEAD)"
-              echo "  branch: $(git branch --show-current || true)"
-              echo "  origin: $(git remote get-url origin)"
-              echo "  head_log: $(git log -1 --oneline)"
-              export ABK_MODULE_ENTRY_KIND="${entry_kind:-module}"
-              export ABK_MODULE_GROUP_REPO_URL="${group_repo_url:-}"
-              export ABK_MODULE_CHILD_ID="${child_id:-}"
-              bash "$setup"
-            )
-            echo "::endgroup::"
-            executed=$((executed + 1))
-          done < "$manifest"
-
-          if [ "$executed" -eq 0 ]; then
-            echo "没有配置 $CUSTOM_EXTERNAL_MODULE_STAGE 阶段的自定义外部模块。"
-          fi
 
       - name: 配置内核选项
         working-directory: ${{ env.KERNEL_ROOT }}
@@ -4240,7 +2805,7 @@ jobs:
           echo "CONFIG_KPM_SUPER_KEY 不是当前 KSU Kconfig 符号，不能写入 defconfig fragment。"
 
       - name: 添加 SUSFS 配置
-        if: inputs.enable_susfs && inputs.ksu_variant != 'None'
+        if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
           BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
           ABK_FEATURE_ID: susfs
@@ -4399,68 +2964,6 @@ jobs:
                 perl -0777 -pi -e "s{cat <<EOF}{cat <<EOF\n#undef UTS_VERSION\n#define UTS_VERSION \"#1 SMP PREEMPT $DATESTR\" } unless /UTS_VERSION/" "$f"
               fi
             fi
-          fi
-
-      - name: 执行自定义外部模块 (before_build)
-        if: inputs.custom_external_modules != ''
-        env:
-          CUSTOM_EXTERNAL_MODULE_STAGE: before_build
-          ABK_BUILD_ANDROID_VERSION: ${{ inputs.android_version }}
-          ABK_BUILD_KERNEL_VERSION: ${{ inputs.kernel_version }}
-          ABK_BUILD_SUB_LEVEL: ${{ inputs.sub_level }}
-          ABK_BUILD_OS_PATCH_LEVEL: ${{ inputs.os_patch_level }}
-          ABK_BUILD_REVISION: ${{ inputs.revision }}
-          ABK_BUILD_KSU_VARIANT: ${{ inputs.ksu_variant }}
-          ABK_BUILD_KSU_BRANCH: ${{ inputs.ksu_branch }}
-          ABK_BUILD_VERSION: ${{ inputs.version }}
-          ABK_BUILD_TIME: ${{ inputs.build_time }}
-          ABK_BUILD_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
-          ABK_BUILD_ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos }}
-          ABK_FEATURE_USE_ZRAM: ${{ inputs.use_zram }}
-          ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
-          ABK_FEATURE_USE_DDK: ${{ inputs.use_ddk }}
-          ABK_FEATURE_USE_NTSYNC: ${{ inputs.use_ntsync }}
-          ABK_FEATURE_USE_NETWORKING: ${{ inputs.use_networking }}
-          ABK_FEATURE_USE_KPM: ${{ inputs.use_kpm }}
-          ABK_FEATURE_USE_REKERNEL: ${{ inputs.use_rekernel }}
-          ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
-          ABK_FEATURE_SUPP_OP: ${{ inputs.supp_op }}
-          ABK_FEATURE_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
-        run: |
-          set -euo pipefail
-          export ABK_BUILD_KSU_BRANCH="${EFFECTIVE_KSU_BRANCH:-$ABK_BUILD_KSU_BRANCH}"
-
-          manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-          if [ ! -s "$manifest" ]; then
-            echo "未找到自定义外部模块清单，跳过 $CUSTOM_EXTERNAL_MODULE_STAGE。"
-            exit 0
-          fi
-
-          executed=0
-          while IFS=$'\t' read -r stage module_dir repo_url entry_kind group_repo_url child_id; do
-            [ "$stage" = "$CUSTOM_EXTERNAL_MODULE_STAGE" ] || continue
-
-            setup="$module_dir/setup.sh"
-            if [ ! -f "$setup" ]; then
-              echo "::error::自定义外部模块缺少入口文件 setup.sh: $repo_url ($module_dir)"
-              exit 1
-            fi
-
-            chmod +x "$setup"
-            echo "::group::执行自定义外部模块 [$stage] $repo_url"
-            (
-              cd "$module_dir"
-              export ABK_MODULE_ENTRY_KIND="${entry_kind:-module}"
-              export ABK_MODULE_GROUP_REPO_URL="${group_repo_url:-}"
-              export ABK_MODULE_CHILD_ID="${child_id:-}"
-              bash "$setup"
-            )
-            echo "::endgroup::"
-            executed=$((executed + 1))
-          done < "$manifest"
-
-          if [ "$executed" -eq 0 ]; then
-            echo "没有配置 $CUSTOM_EXTERNAL_MODULE_STAGE 阶段的自定义外部模块。"
           fi
 
       - name: 应用自定义内核选项
@@ -6208,443 +4711,54 @@ jobs:
           set -euo pipefail
           python3 "$GITHUB_WORKSPACE/.github/scripts/fix_sukisu_susfs.py" "$KERNEL_ROOT"
 
-      - name: 最终修复 SukiSU/BakaSU 源码兼容
-        if: inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU'
+      - name: 选择编译缓存
+        id: compiler
+        shell: bash
         env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: kernelsu
-          ABK_FEATURE_FAILURE_MESSAGE: "KernelSU final compatibility integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
+          SOURCE_MODE: ${{ inputs.source_mode }}
+          CACHE_MODE: ${{ vars.KERNEL_BUILD_CACHE }}
+          HOSTED: ${{ runner.environment }}
+          ROOT_VARIANT: ${{ inputs.ksu_variant }}
         run: |
           set -euo pipefail
-
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          OPEN_DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef)\b")
-          ENDIF_DIRECTIVE = re.compile(r"^\s*#\s*endif\b")
-
-          def directive_delta(line):
-              if OPEN_DIRECTIVE.match(line):
-                  return 1
-              if ENDIF_DIRECTIVE.match(line):
-                  return -1
-              return 0
-
-          def preprocessor_delta(text):
-              depth = 0
-              for line in text.splitlines():
-                  depth += directive_delta(line)
-              return depth
-
-          def drop_unmatched_endifs(text):
-              depth = 0
-              output = []
-              removed = []
-              for number, line in enumerate(text.splitlines(keepends=True), 1):
-                  delta = directive_delta(line)
-                  if delta > 0:
-                      depth += 1
-                      output.append(line)
-                  elif delta < 0:
-                      if depth == 0:
-                          removed.append(number)
-                          continue
-                      depth -= 1
-                      output.append(line)
-                  else:
-                      output.append(line)
-              return "".join(output), removed, depth
-
-          def repair_sucompat(path):
-              text = path.read_text()
-              changed = False
-              marker = "\n// dead code\n"
-              guard = "#endif /* CONFIG_KSU_SUSFS */\n"
-
-              if marker in text and guard not in text:
-                  before_marker = text.split(marker, 1)[0]
-                  if preprocessor_delta(before_marker) > 0:
-                      text = text.replace(marker, "\n" + guard + marker, 1)
-                      changed = True
-                      print(f"  已补齐 {path} 的 CONFIG_KSU_SUSFS 结束符")
-
-              repaired, removed, remaining_depth = drop_unmatched_endifs(text)
-              if removed:
-                  changed = True
-                  print(f"  已移除 {path} 中无匹配 #if 的 #endif 行: {', '.join(map(str, removed))}")
-
-              if remaining_depth != 0:
-                  raise SystemExit(f"{path} 仍存在未闭合的 #if/#ifdef/#ifndef: depth={remaining_depth}")
-
-              if changed:
-                  path.write_text(repaired)
-
-              return changed
-
-          def ensure_post_execveat_wrapper(path):
-              text = path.read_text()
-              guard = """    /* ABK: never inject an anonymous driver fd into ordinary execs. */
-              if (!retval || *retval < 0 || !filename_ptr || !*filename_ptr ||
-                  IS_ERR(*filename_ptr) || strcmp((*filename_ptr)->name, KSUD_PATH))
-                  return 0;
-          """
-              if "int ksu_handle_post_execveat_sucompat(" in text:
-                  old = "    if (*retval >= 0)\n        (void)ksu_install_su_fd();"
-                  if "ABK: never inject an anonymous driver fd" not in text and old in text:
-                      path.write_text(text.replace(old, guard + old, 1))
-                      print(f"  已修复 {path} 的 post-exec su-session fd 范围")
-                      return True
-                  return False
-              marker = "\n// sucompat: permitted process can execute 'su' to gain root access."
-              if marker not in text:
-                  return False
-              if '#include "supercall/supercall.h"' not in text:
-                  include_anchor = '#include "ksu.h" // IWYU pragma: keep\n'
-                  if include_anchor not in text:
-                      include_anchor = '#include "ksu.h"\n'
-                  if include_anchor not in text:
-                      raise SystemExit(f"无法定位 {path} 的 supercall.h include 插入点")
-                  text = text.replace(include_anchor, include_anchor + '#include "supercall/supercall.h"\n', 1)
-              block = """
-
-          #ifdef CONFIG_KSU_SUSFS
-          int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr,
-                                                void *argv_user, void *envp_user,
-                                                int *flags, int *retval)
-          {
-              /* ABK: never inject an anonymous driver fd into ordinary execs. */
-              if (!retval || *retval < 0 || !filename_ptr || !*filename_ptr ||
-                  IS_ERR(*filename_ptr) || strcmp((*filename_ptr)->name, KSUD_PATH))
-                  return 0;
-              if (*retval >= 0)
-                  (void)ksu_install_su_fd();
-              return 0;
-          }
-          #endif
-          """
-              path.write_text(text.replace(marker, block + marker, 1))
-              print(f"  已补齐 {path} 的 SUSFS post-exec su-session fd wrapper")
-              return True
-
-          candidates = []
-          for base in (Path("common/drivers/kernelsu"), Path("drivers/kernelsu"), Path("KernelSU/kernel")):
-              if base.exists() and base not in candidates:
-                  candidates.append(base)
-
-          if not candidates:
-              raise SystemExit("未找到 SukiSU 源码目录，无法执行最终兼容修复")
-
-          changed = False
-
-          for kernel_dir in candidates:
-              print(f"检查 SukiSU 源码目录: {kernel_dir}")
-
-              sucompat_c = kernel_dir / "feature/sucompat.c"
-              if sucompat_c.exists():
-                  changed = repair_sucompat(sucompat_c) or changed
-                  if Path("common/fs/exec.c").is_file() and "ksu_handle_post_execveat_sucompat(" in Path("common/fs/exec.c").read_text():
-                      changed = ensure_post_execveat_wrapper(sucompat_c) or changed
-
-              sulog_event_c = kernel_dir / "sulog/event.c"
-              if sulog_event_c.exists():
-                  text = sulog_event_c.read_text()
-                  marker = "builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer"
-                  new = "\n".join([
-                      "    /* ABK: builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer. */",
-                      "#ifdef CONFIG_KSU_SUSFS",
-                      "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, NULL, gfp);",
-                      "#else",
-                      "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, USER_ARG_NULL, gfp);",
-                      "#endif",
-                  ])
-                  if marker not in text:
-                      for old in (
-                          "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, USER_ARG_NULL, gfp);",
-                          "    pending = ksu_sulog_capture(KSU_SULOG_EVENT_IOCTL_GRANT_ROOT, NULL, &USER_ARG_NULL, gfp);",
-                      ):
-                          if old in text:
-                              sulog_event_c.write_text(text.replace(old, new, 1))
-                              changed = True
-                              print(f"  已修复 {sulog_event_c} 的 grant_root argv 参数类型")
-                              break
-
-          if not changed:
-              print("SukiSU 源码兼容修复无需修改。")
-          PY
-
-          KSU_BUILD_DIR=""
-          for dir in common/drivers/kernelsu drivers/kernelsu KernelSU/kernel; do
-            if [ -d "$dir" ]; then
-              KSU_BUILD_DIR="$dir"
-              break
+          if [[ -f "$KERNEL_ROOT/build/build.sh" ]]; then
+            backend=ccache
+            export CCACHE_DIR="$HOME/.ccache"
+            echo "CCACHE_DIR=$CCACHE_DIR" >> "$GITHUB_ENV"
+            mkdir -p "$CCACHE_DIR"
+            cache_dir="$CCACHE_DIR"
+          else
+            backend=bazel
+            cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/bazel-disk"
+          fi
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "path=$cache_dir" >> "$GITHUB_OUTPUT"
+          # Never upload private/custom source build data or a self-hosted machine's shared cache.
+          if [[ "$HOSTED" == github-hosted && "$SOURCE_MODE" == aosp && "$CACHE_MODE" != off ]]; then
+            if ! source_rev=$(git -C "$KERNEL_ROOT/common" rev-parse HEAD) || [[ ! -f "$DEFCONFIG" ]]; then
+              echo "::warning::Missing revision or defconfig, skipping remote compiler cache"
+              exit 0
             fi
-          done
-
-          if [ -z "$KSU_BUILD_DIR" ]; then
-            echo "::error::未找到实际 SukiSU 编译目录"
-            exit 1
+            config_hash=$(sha256sum "$DEFCONFIG" | cut -c1-16)
+            echo "key=gki-v2-$backend-$RUNNER_OS-$RUNNER_ARCH-$CONFIG-$ROOT_VARIANT-$source_rev-$config_hash" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ -f "$KSU_BUILD_DIR/feature/sucompat.c" ]; then
-            python3 - "$KSU_BUILD_DIR/feature/sucompat.c" <<'PY'
-          import sys
-          from pathlib import Path
-          import re
+      - name: 恢复编译缓存
+        id: compiler-cache
+        if: steps.compiler.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ steps.compiler.outputs.path }}
+          key: ${{ steps.compiler.outputs.key }}
 
-          path = Path(sys.argv[1])
-          depth = 0
-          for number, line in enumerate(path.read_text().splitlines(), 1):
-              if re.match(r"^\s*#\s*(if|ifdef|ifndef)\b", line):
-                  depth += 1
-              elif re.match(r"^\s*#\s*endif\b", line):
-                  if depth == 0:
-                      raise SystemExit(f"{path} 第 {number} 行存在无匹配 #if 的 #endif")
-                  depth -= 1
-          if depth != 0:
-              raise SystemExit(f"{path} 仍存在未闭合的 #if/#ifdef/#ifndef: depth={depth}")
-          PY
-          fi
-
-          if [ -f "$KSU_BUILD_DIR/sulog/event.c" ]; then
-            if grep -qF 'struct user_arg_ptr *argv_user' "$KSU_BUILD_DIR/sulog/event.c" \
-              && grep -Eq 'NULL, (&)?USER_ARG_NULL, gfp' "$KSU_BUILD_DIR/sulog/event.c" \
-              && ! grep -qF 'builtin SUSFS ksu_sulog_capture() expects argv_user as a pointer' "$KSU_BUILD_DIR/sulog/event.c"; then
-              echo "::error::SukiSU/BakaSU sulog/event.c 仍存在 argv 参数类型不兼容调用: $KSU_BUILD_DIR/sulog/event.c"
-              exit 1
-            fi
-          fi
-
-      - name: 修复 SukiSU/BakaSU android16-6.12 / android17-6.18 源码兼容
-        if: (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU') && ((inputs.android_version == 'android16' && inputs.kernel_version == '6.12') || (inputs.android_version == 'android17' && inputs.kernel_version == '6.18'))
-        env:
-          BASH_ENV: ${{ inputs.source_mode == 'custom_git' && format('{0}/.github/scripts/custom-source-feature-env.sh', github.workspace) || '' }}
-          ABK_FEATURE_ID: kernelsu
-          ABK_FEATURE_FAILURE_MESSAGE: "KernelSU android16/android17 compatibility integration failed"
-        working-directory: ${{ env.KERNEL_ROOT }}
+      - name: 配置 ccache
+        if: steps.compiler.outputs.backend == 'ccache'
         run: |
-          set -euo pipefail
-
-          KSU_BUILD_DIR=""
-          for dir in common/drivers/kernelsu drivers/kernelsu KernelSU/kernel; do
-            if [ -d "$dir" ]; then
-              KSU_BUILD_DIR="$dir"
-              break
-            fi
-          done
-
-          if [ -z "$KSU_BUILD_DIR" ]; then
-            echo "::error::未找到实际 SukiSU/BakaSU 编译目录"
-            exit 1
-          fi
-
-          python3 - "$KSU_BUILD_DIR" <<'PY'
-          import sys
-          from pathlib import Path
-
-          ksu_dir = Path(sys.argv[1])
-          changed = False
-
-          netlink_h = Path("common/include/linux/netlink.h")
-          netlink_text = netlink_h.read_text(errors="ignore") if netlink_h.exists() else ""
-
-          for rel in ("kpm/super_access.c", "extension/kpm/super_access.c"):
-              super_access_c = ksu_dir / rel
-              if not super_access_c.exists():
-                  continue
-              text = super_access_c.read_text()
-              original = text
-
-              # 6.12+ 的 netlink_kernel_cfg 去掉了 cb_mutex，旧 pin 还在探测它
-              if "cb_mutex" not in netlink_text:
-                  line = "DEFINE_MEMBER(netlink_kernel_cfg, cb_mutex)\n"
-                  if line in text:
-                      text = text.replace(line, "", 1)
-                      print("已移除 android16-6.12/android17-6.18 不存在的 netlink_kernel_cfg.cb_mutex 成员探测")
-
-              mnt_seq = "DEFINE_MEMBER(mnt_namespace, seq)\n"
-              guarded = "#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)\n" + mnt_seq
-              if mnt_seq in text and guarded not in text:
-                  text = text.replace(
-                      mnt_seq,
-                      "#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)\n" + mnt_seq + "#endif\n",
-                      1,
-                  )
-                  print("已为 mnt_namespace.seq 补 6.18 门控（6.18 起内核已移除该成员）")
-
-              if text != original:
-                  super_access_c.write_text(text)
-                  changed = True
-
-          lsm_hooks_h = Path("common/include/linux/lsm_hooks.h")
-          lsm_hook_c = ksu_dir / "hook/lsm_hook.c"
-          if lsm_hook_c.exists() and lsm_hooks_h.exists():
-              lsm_hooks_text = lsm_hooks_h.read_text(errors="ignore")
-              if "const struct lsm_id *lsmid" in lsm_hooks_text:
-                  text = lsm_hook_c.read_text()
-                  old_call = '    security_add_hooks(ksu_hooks, ARRAY_SIZE(ksu_hooks), "ksu");'
-                  if old_call in text and "ksu_lsmid" not in text:
-                      anchor = "\nvoid __init ksu_lsm_hook_init(void)\n"
-                      old_block = (
-                          "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)\n"
-                          f"{old_call}\n"
-                          "#else"
-                      )
-                      new_block = (
-                          "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)\n"
-                          "    security_add_hooks(ksu_hooks, ARRAY_SIZE(ksu_hooks), &ksu_lsmid);\n"
-                          "#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)\n"
-                          f"{old_call}\n"
-                          "#else"
-                      )
-                      lsmid_block = "\n".join([
-                          "",
-                          "/* ABK: android16-6.12/android17-6.18 security_add_hooks() expects struct lsm_id. */",
-                          "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)",
-                          "static const struct lsm_id ksu_lsmid = {",
-                          '    .name = "ksu",',
-                          "    .id = 0,",
-                          "};",
-                          "#endif",
-                          "",
-                      ])
-                      if anchor not in text:
-                          raise SystemExit(f"ksu_lsm_hook_init anchor not found: {lsm_hook_c}")
-                      if old_block not in text:
-                          raise SystemExit(f"security_add_hooks compatibility block not found: {lsm_hook_c}")
-                      text = text.replace(anchor, lsmid_block + anchor, 1)
-                      text = text.replace(old_block, new_block, 1)
-                      lsm_hook_c.write_text(text)
-                      changed = True
-                      print("已适配 android16-6.12/android17-6.18 security_add_hooks() 的 struct lsm_id 参数")
-
-          if not changed:
-              print("SukiSU/BakaSU android16-6.12/android17-6.18 专项兼容修复无需修改。")
-          PY
-
-      - name: 校验 ABK 管理器桥接
-        if: inputs.custom_external_modules != '' && inputs.ksu_variant != 'None'
-        working-directory: ${{ env.KERNEL_ROOT }}
-        run: |
-          set -euo pipefail
-
-          needs_abk_control=false
-          manifest="$CUSTOM_EXTERNAL_MODULES_MANIFEST"
-          if [ -s "$manifest" ]; then
-            while IFS=$'\t' read -r _stage module_dir repo_url; do
-              if [ -f "$module_dir/module.conf" ] \
-                && grep -Eq '^[[:space:]]*ABK_MODULE_ID=' "$module_dir/module.conf" \
-                && grep -qF 'abk_control' "$module_dir/module.conf"; then
-                needs_abk_control=true
-              fi
-              case "$repo_url" in
-                *ABK_control_module*|*abk_control_module*) needs_abk_control=true ;;
-              esac
-            done < "$manifest"
-          fi
-
-          if [ "$needs_abk_control" != "true" ]; then
-            echo "未检测到 ABK Control 外部模块，跳过管理器桥接校验。"
-            exit 0
-          fi
-
-          echo "校验 ABK Control 管理器桥接:"
-          echo "  package: ${ABK_MANAGER_PACKAGE:-}"
-          echo "  cert size: ${ABK_MANAGER_CERT_SIZE:-}"
-          echo "  cert sha256: ${ABK_MANAGER_CERT_SHA256:-}"
-
-          require_marker() {
-            local file="$1"
-            shift
-            if [ ! -f "$file" ]; then
-              echo "::error::缺少 ABK 管理器桥接文件: $file"
-              exit 1
-            fi
-            local marker
-            for marker in "$@"; do
-              if ! grep -qF "$marker" "$file"; then
-                echo "::error::$file 缺少 ABK 管理器桥接标记: $marker"
-                exit 1
-              fi
-            done
-          }
-
-          found_ksu=false
-          for ksu_dir in common/drivers/kernelsu drivers/kernelsu KernelSU/kernel kernel; do
-            [ -d "$ksu_dir" ] || continue
-            if [ ! -f "$ksu_dir/Kbuild" ] \
-              || [ ! -f "$ksu_dir/manager/apk_sign.c" ] \
-              || [ ! -f "$ksu_dir/supercall/dispatch.c" ]; then
-              echo "跳过非 KernelSU 源码目录: $ksu_dir"
-              continue
-            fi
-            found_ksu=true
-            echo "检查 KSU 源码目录: $ksu_dir"
-            require_marker "$ksu_dir/Kbuild" \
-              "ABK_MANAGER_PACKAGE" \
-              "${ABK_MANAGER_PACKAGE:-com.abk.kernel}" \
-              "ABK_MANAGER_CERT_SIZE" \
-              "${ABK_MANAGER_CERT_SIZE:-1407}" \
-              "ABK_MANAGER_CERT_SHA256" \
-              "${ABK_MANAGER_CERT_SHA256:-34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16}" \
-              "ABK_MANAGER_CERT_MAX_LENGTH" \
-              "ABK_MANAGER_OFFICIAL_CERT"
-            require_marker "$ksu_dir/manager/apk_sign.c" "ABK_MANAGER_CERT_SHA256" "ABK_MANAGER_CERT_MAX_LENGTH"
-            require_marker "$ksu_dir/manager/throne_tracker.h" "abk_try_register_manager"
-            require_marker "$ksu_dir/manager/throne_tracker.c" "abk_try_register_manager"
-            require_marker "$ksu_dir/supercall/dispatch.c" \
-              "abk_try_register_manager" \
-              "KSU_GET_INFO_FLAG_MANAGER" \
-              "ABK_CONTROL_IOCTL_GET_STATUS"
-
-            # 必须与 ABK_control_module 的 abk_control_ksu_patch.py::is_bakasu_tracker()
-            # 保持一致：上游 2026-10-05 改名 ReSukiSU -> BakaSU 时已将
-            # TRACK_THRONE_FORCE_SEARCH_MGR 换成 TRACK_THRONE_FORCE_SYNCHRONOUS
-            # (ABK_control_module#0f2947d)，此处若不同步会在真正的 BakaSU tracker 上
-            # 误判为"需要移植"，导致本不存在的 manager_identity.h 桥接标记校验失败。
-            if grep -qF "do_track_throne" "$ksu_dir/manager/throne_tracker.c" \
-              && grep -qF "track_throne(unsigned int flags)" "$ksu_dir/manager/throne_tracker.h" \
-              && grep -qF "TRACK_THRONE_FORCE_SYNCHRONOUS" "$ksu_dir/manager/throne_tracker.h"; then
-              echo "检测到 BakaSU 多管理器实现，跳过 KernelSU/SukiSU 多管理器移植标记。"
-            else
-              require_marker "$ksu_dir/manager/manager_identity.h" \
-                "ABK_MANAGER_MULTI_MANAGER_BRIDGE" \
-                "ksu_register_manager" \
-                "ksu_has_manager"
-              require_marker "$ksu_dir/manager/throne_tracker.c" \
-                "ABK_MANAGER_MULTI_MANAGER_BRIDGE" \
-                "abk_prune_missing_managers" \
-                "ksu_register_manager"
-              if [ -f "$ksu_dir/policy/allowlist.c" ]; then
-                require_marker "$ksu_dir/policy/allowlist.c" "is_uid_manager(uid)"
-              fi
-              if grep -qF "ABK Control: prefer ABK manager" "$ksu_dir/manager/throne_tracker.c"; then
-                echo "::error::$ksu_dir/manager/throne_tracker.c 仍包含旧的 ABK 优先抢占逻辑。"
-                exit 1
-              fi
-              if grep -qF "bool should_stop = get_pkg_from_apk_path" "$ksu_dir/manager/throne_tracker.c"; then
-                echo "::error::$ksu_dir/manager/throne_tracker.c 仍包含只等 ABK 后停止扫描的旧逻辑。"
-                exit 1
-              fi
-              if grep -qF "ksu_invalidate_manager_uid();" "$ksu_dir/manager/throne_tracker.c"; then
-                echo "::error::$ksu_dir/manager/throne_tracker.c 仍会在 ABK 注册时清空官方管理器。"
-                exit 1
-              fi
-            fi
-          done
-
-          if [ "$found_ksu" != "true" ]; then
-            echo "::error::未找到 KernelSU/BakaSU 源码目录，无法校验 ABK 管理器桥接。"
-            exit 1
-          fi
-
-          if ! grep -q '^CONFIG_ABK_CONTROL=y$' "$DEFCONFIG"; then
-            echo "::error::缺少 CONFIG_ABK_CONTROL=y；请同时选择 ABK Control 的 before_build 阶段。"
-            exit 1
-          fi
-
-          echo "ABK Control 管理器桥接校验通过。"
+          ccache --max-size=2G
+          ccache --set-config=compression=true
+          ccache --zero-stats
 
       - name: 编译内核
         uses: nick-fields/retry@v4
@@ -6658,214 +4772,6 @@ jobs:
             echo "当前虚拟化补丁版本: ${VIRTUALIZATION_PATCHES_REF:-未启用}"
             set -ex
             cd "$KERNEL_ROOT"
-
-            CURRENT_SUB="${{ inputs.sub_level }}"
-            if [[ ! "$CURRENT_SUB" =~ ^[0-9]+$ ]]; then
-              CURRENT_SUB=99999
-            fi
-
-            if [[ "${{ inputs.android_version }}" == "android13" \
-              && "${{ inputs.kernel_version }}" == "5.15" \
-              && "$CURRENT_SUB" -ge 41 && "$CURRENT_SUB" -le 137 ]]; then
-              case "${{ inputs.ksu_variant }}" in
-                "Official"|"BakaSU")
-                  echo "编译前兜底修复 ${{ inputs.ksu_variant }} 5.15 kallsyms symbol_resolver"
-                  python3 - <<'PY'
-            from pathlib import Path
-            from textwrap import dedent
-
-            VARIANT = "${{ inputs.ksu_variant }}"
-            SUBLEVEL = "${{ inputs.sub_level }}"
-            TARGETED_BAKASU_SUBLEVELS = {"41", "74", "78", "94", "104", "119", "123", "137"}
-            TARGETED_BAKASU = VARIANT == "BakaSU" and SUBLEVEL in TARGETED_BAKASU_SUBLEVELS
-            if TARGETED_BAKASU:
-                MARKER = "ABK: Android 13 5.15.{41,74,78,94,104,119,123,137} BakaSU kallsyms lookup rewrite"
-                LEGACY_MARKER = "ABK: Android 13 5.15.{41,74,78,94,104,119,123,137} BakaSU kallsyms weak reference"
-            else:
-                MARKER = "ABK: Android 13 5.15.41-5.15.137 Official/BakaSU kallsyms lookup rewrite"
-                LEGACY_MARKER = "ABK: Android 13 5.15.41-5.15.137 Official/BakaSU kallsyms weak reference"
-
-            BASE_TARGET_SOURCE = dedent(f"""\
-            // SPDX-License-Identifier: GPL-2.0-only
-            /*
-             * {MARKER}.
-             *
-             * The affected GKI 5.15 builds can fail while linking .tmp_vmlinux.btf
-             * when KernelSU keeps a static kallsyms_on_each_symbol callback path
-             * under clang ThinLTO. Rewrite symbol resolution to the simpler
-             * kallsyms_lookup_name path used by modern KernelSU/BakaSU trees so
-             * the built-in code no longer emits forbidden PLT/GOT entries.
-             */
-            #include <linux/kernel.h>
-            #include <linux/string.h>
-            #include <linux/kallsyms.h>
-
-            #include "infra/symbol_resolver.h"
-
-            static const char cfi_suffix[] = ".cfi_jt";
-
-            void *ksu_lookup_symbol(const char *symbol_name)
-            {{
-            #ifdef CONFIG_KALLSYMS
-                unsigned long addr;
-                char cfi_name[KSYM_NAME_LEN];
-
-                if (!symbol_name || !symbol_name[0])
-                    return NULL;
-
-                addr = kallsyms_lookup_name(symbol_name);
-                if (addr)
-                    return (void *)addr;
-
-                if (scnprintf(cfi_name, sizeof(cfi_name), "%s%s", symbol_name, cfi_suffix) >= sizeof(cfi_name))
-                    return NULL;
-
-                addr = kallsyms_lookup_name(cfi_name);
-                return addr ? (void *)addr : NULL;
-            #else
-                return NULL;
-            #endif
-            }}
-            """)
-
-            TARGETED_BAKASU_SOURCE = dedent(f"""\
-            // SPDX-License-Identifier: GPL-2.0-only
-            /*
-             * {MARKER}.
-             *
-             * The affected BakaSU GKI 5.15 builds reference newer symbol
-             * resolver entry points from LSM hook code. Keep the existing direct
-             * kallsyms_lookup_name path and provide the missing entry points only
-             * for the known failing Android 13 / 5.15 sublevels.
-             */
-            #include <linux/kernel.h>
-            #include <linux/string.h>
-            #include <linux/kallsyms.h>
-
-            #include "infra/symbol_resolver.h"
-
-            static const char cfi_suffix[] = ".cfi_jt";
-
-            static void *ksu_lookup_symbol_impl(const char *symbol_name)
-            {{
-            #ifdef CONFIG_KALLSYMS
-                unsigned long addr;
-                char cfi_name[KSYM_NAME_LEN];
-
-                if (!symbol_name || !symbol_name[0])
-                    return NULL;
-
-                addr = kallsyms_lookup_name(symbol_name);
-                if (addr)
-                    return (void *)addr;
-
-                if (scnprintf(cfi_name, sizeof(cfi_name), "%s%s", symbol_name, cfi_suffix) >= sizeof(cfi_name))
-                    return NULL;
-
-                addr = kallsyms_lookup_name(cfi_name);
-                return addr ? (void *)addr : NULL;
-            #else
-                return NULL;
-            #endif
-            }}
-
-            void *ksu_resolve_symbol_for_functable_hook(const char *symbol_name)
-            {{
-                return ksu_lookup_symbol_impl(symbol_name);
-            }}
-
-            unsigned long find_kernel_symbol_exact(const char *symbol_name)
-            {{
-                return (unsigned long)ksu_lookup_symbol_impl(symbol_name);
-            }}
-
-            void ksu_init_symbol_resolver(void)
-            {{
-            }}
-
-            void *ksu_lookup_symbol(const char *symbol_name)
-            {{
-                return ksu_lookup_symbol_impl(symbol_name);
-            }}
-            """)
-
-            TARGET_SOURCE = TARGETED_BAKASU_SOURCE if TARGETED_BAKASU else BASE_TARGET_SOURCE
-
-            candidates = []
-            seen = set()
-            for root in (Path("common/drivers/kernelsu"), Path("drivers/kernelsu")):
-                path = root / "infra" / "symbol_resolver.c"
-                if path.exists():
-                    resolved = path.resolve()
-                    if resolved not in seen:
-                        candidates.append(path)
-                        seen.add(resolved)
-
-            if not candidates:
-                raise SystemExit(f"{VARIANT} 未找到最终编译目录 infra/symbol_resolver.c，无法应用 5.15 kallsyms 兼容补丁")
-
-            changed = False
-            matched = False
-            for path in candidates:
-                print(f"检查 5.15 kallsyms 编译目录: {path}")
-                text = path.read_text()
-                if not any(token in text for token in (
-                    "ksu_lookup_symbol(",
-                    "kallsyms_on_each_symbol(",
-                    "kallsyms_lookup_name(",
-                    MARKER,
-                    LEGACY_MARKER,
-                )):
-                    print(f"{path} 看起来不是预期的 KernelSU symbol_resolver，跳过")
-                    continue
-
-                matched = True
-                needs_rewrite = (
-                    MARKER not in text
-                    or LEGACY_MARKER in text
-                    or "kallsyms_on_each_symbol(" in text
-                    or "__attribute__((weak))" in text
-                    or "void *ksu_lookup_symbol(const char *symbol_name)" not in text
-                    or "kallsyms_lookup_name(symbol_name)" not in text
-                )
-
-                if needs_rewrite:
-                    path.write_text(TARGET_SOURCE)
-                    changed = True
-                    print(f"已将 {path} 重写为 {VARIANT} 5.15 kallsyms 直接查表实现")
-                else:
-                    print(f"{path} 已使用无 PLT/GOT 的 kallsyms_lookup_name 实现")
-
-                final_text = path.read_text()
-                if MARKER not in final_text:
-                    raise SystemExit(f"{path} 缺少 5.15 kallsyms rewrite marker")
-                if "kallsyms_on_each_symbol(" in final_text:
-                    raise SystemExit(f"{path} 仍包含 kallsyms_on_each_symbol 直接调用")
-                if "__attribute__((weak))" in final_text:
-                    raise SystemExit(f"{path} 仍包含 weak kallsyms extern")
-                if TARGETED_BAKASU:
-                    if "ksu_resolve_symbol_for_functable_hook(" not in final_text:
-                        raise SystemExit(f"{path} 缺少 ksu_resolve_symbol_for_functable_hook() 目标实现")
-                    if "find_kernel_symbol_exact(" not in final_text:
-                        raise SystemExit(f"{path} 缺少 find_kernel_symbol_exact() 目标实现")
-                    if "ksu_init_symbol_resolver(" not in final_text:
-                        raise SystemExit(f"{path} 缺少 ksu_init_symbol_resolver() 目标实现")
-                if "void *ksu_lookup_symbol(const char *symbol_name)" not in final_text:
-                    raise SystemExit(f"{path} 缺少 ksu_lookup_symbol() 目标实现")
-                if "kallsyms_lookup_name(symbol_name)" not in final_text:
-                    raise SystemExit(f"{path} 未切换到 kallsyms_lookup_name 直接查表实现")
-
-                print(f"已验证 {path}: 无 kallsyms_on_each_symbol 直接调用，且无 weak extern")
-
-            if not matched:
-                raise SystemExit(f"{VARIANT} 未找到可修补的 KernelSU symbol_resolver 实现")
-
-            if not changed:
-                print(f"{VARIANT} 5.15 kallsyms rewrite 已经是目标状态，无需修改。")
-            PY
-                  ;;
-              esac
-            fi
 
             sed -i 's/BUILD_SYSTEM_DLKM=1/BUILD_SYSTEM_DLKM=0/' ./common/build.config.gki.aarch64
             sed -i '/MODULES_ORDER=android\/gki_aarch64_modules/d' ./common/build.config.gki.aarch64
@@ -6900,6 +4806,29 @@ jobs:
             echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
             echo "当前虚拟化补丁版本: ${VIRTUALIZATION_PATCHES_REF:-未启用}"
             echo "如果日期不同或相差过远则补丁失效、编译失败"
+
+      - name: 记录编译缓存统计
+        id: compiler-stats
+        continue-on-error: true
+        env:
+          STARTED: ${{ steps.compiler.outputs.started }}
+          CACHE_PATH: ${{ steps.compiler.outputs.path }}
+          BACKEND: ${{ steps.compiler.outputs.backend }}
+          RESTORED: ${{ steps.compiler-cache.outputs.cache-hit }}
+        run: |
+          echo "Compile including cache restore: $(( $(date +%s) - STARTED ))s" >> "$GITHUB_STEP_SUMMARY"
+          size=$(du -sm "$CACHE_PATH" | cut -f1)
+          echo "Compiler cache: $BACKEND, restored: ${RESTORED:-false}, size: $size MiB" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$BACKEND" == ccache ]]; then ccache --show-stats >> "$GITHUB_STEP_SUMMARY"; fi
+          if (( size > 0 && size <= 2048 )); then echo "save=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: 保存编译缓存
+        if: steps.compiler.outputs.key != '' && steps.compiler-cache.outputs.cache-hit != 'true' && steps.compiler-stats.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ steps.compiler.outputs.path }}
+          key: ${{ steps.compiler.outputs.key }}
 
       - name: 应用 KPM 补丁 (SukiSU/BakaSU)
         if: inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU')
@@ -7094,7 +5023,6 @@ jobs:
           name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}
           path: |
             *.bundle.zip
-            ABK_FLASH_DEPENDENCIES.json
             LICENSE
             THIRD_PARTY_NOTICES.md
           compression-level: 9

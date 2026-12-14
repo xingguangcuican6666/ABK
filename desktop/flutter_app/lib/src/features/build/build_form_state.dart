@@ -10,7 +10,7 @@ class BuildFormState {
     required this.revision,
     required this.customRef,
     required this.buildTime,
-    required this.customModules,
+    required this.nyasuModules,
     required this.kpmPassword,
     required this.virt,
     required this.zram,
@@ -34,13 +34,13 @@ class BuildFormState {
     final inferred = _inferFromRuntime(runtime);
     return BuildFormState(
       target: 'custom',
-      ksuVariant: 'BakaSU',
+      ksuVariant: 'None',
       ksuBranch: 'Stable',
       version: '',
       revision: inferred.revision,
       customRef: '',
       buildTime: '',
-      customModules: '',
+      nyasuModules: '',
       kpmPassword: '',
       virt: DesktopKernelSupport.normalizeVirtualizationSupport(
         inferred.kernelVersion,
@@ -71,7 +71,7 @@ class BuildFormState {
   final String revision;
   final String customRef;
   final String buildTime;
-  final String customModules;
+  final String nyasuModules;
   final String kpmPassword;
   final String virt;
   final bool zram;
@@ -98,7 +98,7 @@ class BuildFormState {
     String? revision,
     String? customRef,
     String? buildTime,
-    String? customModules,
+    String? nyasuModules,
     String? kpmPassword,
     String? virt,
     bool? zram,
@@ -125,7 +125,7 @@ class BuildFormState {
       revision: revision ?? this.revision,
       customRef: customRef ?? this.customRef,
       buildTime: buildTime ?? this.buildTime,
-      customModules: customModules ?? this.customModules,
+      nyasuModules: nyasuModules ?? this.nyasuModules,
       kpmPassword: kpmPassword ?? this.kpmPassword,
       virt: virt ?? this.virt,
       zram: zram ?? this.zram,
@@ -179,7 +179,8 @@ class BuildFormState {
     final normalizedVariant = DesktopKernelSupport.normalizeKsuVariant(
       ksuVariant,
     );
-    final normalizedBranch = normalizedVariant == 'None'
+    final normalizedBranch =
+        normalizedVariant == 'None' || normalizedVariant == 'NyaSU'
         ? 'Stable'
         : DesktopKernelSupport.normalizeKsuBranch(ksuBranch);
     final kpmSupported = DesktopKernelSupport.isKpmSupported(
@@ -202,12 +203,19 @@ class BuildFormState {
           : '',
       ksuVariant: normalizedVariant,
       ksuBranch: normalizedBranch,
-      customRef: normalizedBranch == 'Custom' ? customRef.trim() : '',
+      customRef: '',
       kpm: kpmSupported && kpm,
-      susfs: normalizedVariant == 'None' ? false : susfs,
+      susfs: false,
       virt: normalizedVirt,
       kpmPassword: kpmSupported ? kpmPassword : '',
       zramExtraAlgos: zramFullAlgo ? '' : zramExtraAlgos,
+      nyasuModules: nyasuModules
+          .replaceAll('\r', '')
+          .split('\n')
+          .map((repository) => repository.trim())
+          .where((repository) => repository.isNotEmpty)
+          .toSet()
+          .join('\n'),
     );
   }
 
@@ -221,7 +229,7 @@ class BuildFormState {
       'revision': normalizedForm.revision.trim(),
       'customRef': normalizedForm.customRef.trim(),
       'buildTime': normalizedForm.buildTime.trim(),
-      'customModules': normalizedForm.customModules.trim(),
+      'nyasuModules': normalizedForm.nyasuModules.trim(),
       'kpmPassword': normalizedForm.kpmPassword.trim(),
       'virt': normalizedForm.virt,
       'zram': normalizedForm.zram,
@@ -254,9 +262,9 @@ class BuildFormState {
       revision: _readStringValue(json['revision'], defaults.revision),
       customRef: _readStringValue(json['customRef'], defaults.customRef),
       buildTime: _readStringValue(json['buildTime'], defaults.buildTime),
-      customModules: _readStringValue(
-        json['customModules'],
-        defaults.customModules,
+      nyasuModules: _readStringValue(
+        json['nyasuModules'],
+        defaults.nyasuModules,
       ),
       kpmPassword: _readStringValue(json['kpmPassword'], defaults.kpmPassword),
       virt: _readStringValue(json['virt'], defaults.virt),

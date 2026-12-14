@@ -1,0 +1,12 @@
+id=abk_oneplus_8e
+name=OnePlus 8E
+version=1.0
+description=GKI 一加 8E 支持
+versionCode=100
+priority=50
+abkTargets=gki
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_SUPP_OP
+abkInput=supp_op
+abkKernels=5.10,5.15,6.1,6.6,6.12
