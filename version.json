@@ -23,14 +23,14 @@
       "runId": 41797951435
     },
     "dev": {
-      "versionName": "2.0.0-dev",
+      "versionName": "2.0.0",
       "versionCode": 20000,
       "downloadUrl": "https://nightly.link/xingguangcuican6666/ABK/workflows/build-abk-app-dev/dev/abk-apks.zip",
-      "publishedAt": "2026-11-04T08:14:26Z",
-      "buildTimestampEpochMillis": 1793780066000,
+      "publishedAt": "2026-12-14T15:35:31Z",
+      "buildTimestampEpochMillis": 1797262531000,
       "sourceWorkflow": "Build ABK App Dev",
-      "commitSha": "8e4f80230ed8bfcfbc2bc85a0de9500dc352a534",
-      "runId": 41797951457
+      "commitSha": "b5fc47ae111bf39162b9620773531d1bf4fe8561",
+      "runId": 49323585355
     }
   }
 }
