@@ -6,5 +6,5 @@ cp -r "$WORKSPACE"/SukiSU_patch/other/zram/lz4k/crypto/* "$COMMON_ROOT/crypto/"
 cp -r "$WORKSPACE"/SukiSU_patch/other/zram/lz4k_oplus "$COMMON_ROOT/lib/"
 cp "$WORKSPACE/SukiSU_patch/other/zram/zram_patch/${KERNEL_VERSION}/lz4kd.patch" "$COMMON_ROOT/"
 cp "$WORKSPACE/SukiSU_patch/other/zram/zram_patch/${KERNEL_VERSION}/lz4k_oplus.patch" "$COMMON_ROOT/"
-patch --batch --forward -p1 < lz4kd.patch
+python3 "$(dirname "$0")/oplus_lz4kd.py"
 patch --batch --forward -p1 < lz4k_oplus.patch
