@@ -918,12 +918,16 @@ private fun RuntimeStatusHeader(
                 error
             } else {
                 val managerName = it.manager?.displayName?.takeIf { name -> name.isNotBlank() } ?: "Root"
-                "$managerName · ABK ${it.abkVersion.ifBlank { "unknown" }} · ${stringResource(R.string.runtime_module_count, it.modules.size)}"
+                listOfNotNull(
+                    managerName,
+                    it.abkVersion.takeIf(String::isNotBlank)?.let { version -> "ABK $version" },
+                    stringResource(R.string.runtime_module_count, it.modules.size)
+                ).joinToString(" · ")
             }
         } ?: (error ?: stringResource(R.string.runtime_inactive_desc)),
         icon = if (active) Icons.Default.CheckCircleOutline else Icons.Default.Error,
         badge = {
-            runtimeStatus?.let {
+            runtimeStatus?.takeIf { it.schema > 0 }?.let {
                 AppStatusChip(
                     label = "schema ${it.schema}",
                     icon = Icons.Default.Tune,
@@ -1077,7 +1081,10 @@ internal fun RuntimeBuildParametersCard(runtimeStatus: AbkRuntimeStatus, systemK
     ) {
         if (build == null) {
             Text(
-                text = stringResource(R.string.runtime_old_schema),
+                text = stringResource(
+                    if (runtimeStatus.schema == 0) R.string.ru_diag_control_no_response
+                    else R.string.runtime_old_schema
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
