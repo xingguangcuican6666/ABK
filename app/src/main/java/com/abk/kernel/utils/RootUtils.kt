@@ -14,6 +14,7 @@ import com.abk.kernel.data.model.SusfsConfig
 import com.abk.kernel.data.model.SusfsRuntimeStatus
 import com.abk.kernel.data.model.KernelSupport
 import com.abk.kernel.data.model.KSU_VARIANT_NYASU
+import com.abk.kernel.data.model.KSU_VARIANT_OFFICIAL
 import com.abk.kernel.data.model.KernelTcpCongestionControlState
 import com.abk.kernel.data.model.RootGrantApp
 import com.abk.kernel.data.model.ROOT_PROFILE_FLAG_NO_NEW_PRIVS
@@ -2078,7 +2079,10 @@ object RootUtils {
         // agree, and a BakaSU kernel is never shown as SukiSU.
         val canonicalControlVariant = KernelSupport.inferRuntimeKsuFamily(controlVariant)
             ?: controlVariant
-        val displayVariant = canonicalControlVariant.ifBlank { nativeVariant }
+        val displayVariant = when (canonicalControlVariant) {
+            KSU_VARIANT_OFFICIAL -> "KernelSU"
+            else -> canonicalControlVariant.ifBlank { nativeVariant }
+        }
         val diagnostics = buildList {
             // Unmodified upstream kernels and the first ABK BakaSU build have no Control API.
             val expectsControl = nativeVariant == KSU_VARIANT_NYASU ||

@@ -518,11 +518,13 @@ def test_stage_catalog(target, variant):
     if variant in prepare.PROVIDERS:
         root = prepare.CATALOG / "root-providers" / prepare.PROVIDERS[variant]
         packs = prepare.discover_packs(root, "local", root_solution=variant)
+        packs += prepare.discover_packs(prepare.CONTROL_PACK, "builtin", root_solution=variant)
     plan = prepare.resolve_catalog(packs, target, variant, "6.1", root)
     kinds = {m.kind: m.module_id for m in plan}
     assert kinds["kernel"] == f"abk_kernel_{target}"
     assert kinds["packager"] == ("abk_packager_anykernel3" if target == "oneplus" else "abk_packager_bundle")
     assert ("root" in kinds) == (variant != "None")
+    assert [m.module_id for m in plan].count("abk_control") == int(variant in prepare.PROVIDERS)
 
 
 def test_module_constraints_apply_to_external_and_builtin(tmp_path):
@@ -545,25 +547,53 @@ def test_module_constraints_apply_to_external_and_builtin(tmp_path):
             resolve(invalid)
 
 
-def test_bakasu_control_manifest_and_access_scope(tmp_path):
+@pytest.mark.parametrize("variant", prepare.PROVIDERS)
+def test_provider_control_manifest_and_access_scope(tmp_path, variant):
     sdk = SCRIPT.parents[3] / "NyaSU"
-    catalog = prepare.CATALOG / "root-providers/bakasu"
+    catalog = prepare.CATALOG / "root-providers" / prepare.PROVIDERS[variant]
     metadata = prepare.read_manifest(catalog).props
     if not (sdk / ".git").exists():
         pytest.skip("Requires a sibling NyaSU checkout")
-    provider = tmp_path / "BakaSU"
+    provider = tmp_path / variant
     (provider / "kernel").mkdir(parents=True)
-    prepare.stage_provider_control(provider, sdk, metadata["abkControlCommit"])
+    prepare.stage_provider_control(provider, sdk, metadata["abkControlAdapter"])
     feature, = prepare.discover_packs(prepare.CATALOG / "build-modules/ntsync", "local")
     prepare.prepare_control(provider, [(feature, [])], "6.1", "118", tmp_path / "work",
-                            variant="BakaSU", branch=metadata["rootCommit"])
+                            variant=variant, branch=metadata["rootCommit"])
     control = provider / "kernel/abk_control"
     manifest = (control / "build_manifest.c").read_text()
-    assert '.kernelsu_variant = "BakaSU"' in manifest
+    assert f'.kernelsu_variant = "{variant}"' in manifest
     assert metadata["rootCommit"] in manifest and "abk_ntsync" in manifest
-    assert "abk_root_bakasu" not in manifest
+    assert metadata["id"] not in manifest
     assert "do_abk_control_get_status" in (control / "bridge.h").read_text()
+    bridge = (prepare.CONTROL_PACK / "patchpack.json").read_text()
+    assert bridge.count(".perm_check = abk_control_allowed") == 2
+    access = (control / "access.h").read_text()
     patch = (catalog / "patchpack.json").read_text()
-    assert patch.count(".perm_check = abk_control_allowed") == 2
-    assert "ksu_get_manager_signature_index_by_appid((u16)appid) == 1" in patch
-    assert "abk ? 1 : 0" in patch
+    assert "only_root()" in access and "manager_or_root" not in access
+    if variant == "BakaSU":
+        assert "ksu_get_manager_signature_index_by_appid((u16)appid) == 1" in access
+        assert "abk ? 1 : 0" in patch
+    else:
+        assert "abk_manager_uid(current_uid().val)" in access
+        assert "static inline bool abk_manager_uid" in patch
+
+
+@pytest.mark.parametrize("variant", ["None", "NyaSU"])
+def test_control_cannot_be_injected_by_external_packs(tmp_path, variant):
+    external = tmp_path / "copy"
+    shutil.copytree(prepare.CONTROL_PACK, external)
+    packs = prepare.discover_packs(external, "external", root_solution=variant)
+    with pytest.raises(prepare.BuildPreparationError, match="abk_control"):
+        prepare.resolve_catalog(packs, "gki", variant, "6.1")
+
+
+def test_none_does_not_prepare_control(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("None must not prepare ABK Control")
+    monkeypatch.setattr(prepare, "stage_provider_control", unexpected)
+    monkeypatch.setattr(prepare, "prepare_control", unexpected)
+    monkeypatch.setattr(prepare, "builtin_repositories", lambda: [])
+    prepare.prepare_build(root_solution="None", kernel_root=tmp_path, nyasu_root=tmp_path / "unused",
+                          modules_input="", kernel_version="6.1", sub_level="118", worktree_root=tmp_path / "work")
+    assert not list(tmp_path.iterdir())

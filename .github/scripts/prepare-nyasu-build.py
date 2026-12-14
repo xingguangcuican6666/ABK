@@ -138,6 +138,7 @@ def provider_catalog():
     return providers
 
 
+CONTROL_PACK = CATALOG / "control-modules/abk_control"
 PROVIDERS = provider_catalog()
 ROOT_SOLUTIONS = ("None", "NyaSU", *PROVIDERS)
 
@@ -152,6 +153,8 @@ def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: 
             selected.append(meta)
     for pack in packs:
         meta = read_manifest(pack.root)
+        if meta.module_id == "abk_control" and (pack.root != CONTROL_PACK or provider_pack is None):
+            raise BuildPreparationError("abk_control 是保留的内建模块")
         if meta.kind not in {"feature", "fix"} and not (
             meta.kind == "root" and provider_pack == pack.root and meta.props.get("abkVariant") == variant
         ):
@@ -649,7 +652,8 @@ def apply_patchpacks(
                 for module in engine.ordered_modules(group.modules):
                     pack = by_root[module.root]
                     # NyaSU-specific hooks and policies do not target unrelated source trees.
-                    allowed_repos = repos if provider is None or pack.root == provider_pack else {"common"}
+                    provider_module = pack.root in (provider_pack, CONTROL_PACK)
+                    allowed_repos = repos if provider is None or provider_module else {"common"}
                     children = []
                     before = sum(map(len, edits.values()))
                     if pack.declarative:
@@ -756,8 +760,11 @@ def apply_patchpacks(
     return applied
 
 
-def stage_provider_control(provider: Path, sdk_root: Path, commit: str) -> None:
+def stage_provider_control(provider: Path, sdk_root: Path, adapter: str) -> None:
     """Use only the control implementation pinned by the local provider catalog."""
+    if adapter not in {"identity", "signature"}:
+        raise BuildPreparationError("未知的 ABK Control 身份适配器")
+    commit = read_manifest(CONTROL_PACK).props["abkControlCommit"]
     if not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise BuildPreparationError("ABK Control 提交无效")
     if run(["git", "-C", str(sdk_root), "cat-file", "-e", f"{commit}^{{commit}}"],
@@ -771,6 +778,7 @@ def stage_provider_control(provider: Path, sdk_root: Path, commit: str) -> None:
     kernel = provider / "kernel"
     control = kernel / "abk_control"
     control.mkdir()
+    shutil.copyfile(CONTROL_PACK / f"{adapter}.h", control / "access.h")
     header = kernel / "include/linux/abk_control.h"
     header.parent.mkdir(parents=True, exist_ok=True)
     header.write_text(source("include/linux/abk_control.h"), encoding="utf-8")
@@ -784,7 +792,7 @@ def stage_provider_control(provider: Path, sdk_root: Path, commit: str) -> None:
     (control / "bridge.h").write_text("// SPDX-License-Identifier: GPL-2.0\n" + bridge + "\n", encoding="utf-8")
 
 
-def prepare_control(nyasu, applied, kernel_version, sublevel, work, *, variant="NyaSU", branch="main"):
+def prepare_control(root_source, applied, kernel_version, sublevel, work, *, variant="NyaSU", branch="main"):
     """Freeze metadata before Kleaf or a clean build strips the runner environment."""
     work.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -825,7 +833,7 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work, *, variant="
     for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
         env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
     manifest.write_text("".join(rows), encoding="utf-8")
-    control = nyasu / "kernel/abk_control"
+    control = root_source / "kernel/abk_control"
     generated = control / "build_manifest.c"
     subprocess.run(["bash", str(control / "manifest.sh"), str(generated)], env=env, check=True)
     if variant != "NyaSU":
@@ -833,7 +841,7 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work, *, variant="
         print(f"{variant} ABK Control 清单已生成，共 {len(rows)} 条记录")
         return
     # Use the precomputed source even when the kernel build runs in a sandbox.
-    kbuild = nyasu / "kernel/Kbuild"
+    kbuild = root_source / "kernel/Kbuild"
     text = kbuild.read_text(encoding="utf-8")
     anchor = 'cmd_abk_manifest = bash "$<" "$@"'
     if text.count(anchor) != 1:
@@ -877,6 +885,7 @@ def prepare_build(
     if root_solution in PROVIDERS:
         provider = kernel_root / "KernelSU"
         provider_pack, url = checkout_provider(root_solution, provider)
+        module_repositories.append((CONTROL_PACK, "builtin:abk_control"))
         module_repositories.append((provider_pack, url))
     module_repositories.extend(builtin_repositories())
     packs = [
@@ -913,11 +922,13 @@ def prepare_build(
         if not any(pack.root == provider_pack for pack, _ in applied):
             raise BuildPreparationError(f"{root_solution} 未应用管理器兼容模块")
         metadata = read_manifest(provider_pack).props
-        if "abkControlCommit" in metadata:
-            stage_provider_control(provider, worktree_root / "sdk-only", metadata["abkControlCommit"])
-            features = [(pack, children) for pack, children in applied if pack.root != provider_pack]
-            prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
-                            variant=root_solution, branch=metadata["rootCommit"])
+        if not any(pack.root == CONTROL_PACK for pack, _ in applied):
+            raise BuildPreparationError(f"{root_solution} 未应用 ABK Control")
+        stage_provider_control(provider, worktree_root / "sdk-only", metadata["abkControlAdapter"])
+        features = [(pack, children) for pack, children in applied
+                    if pack.root not in (provider_pack, CONTROL_PACK)]
+        prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
+                        variant=root_solution, branch=metadata["rootCommit"])
         integrate_nyasu(kernel_repo, provider)
         print(f"{root_solution} 已接入 {kernel_repo}，未集成 NyaSU Root 实现")
     elif active_nyasu_root is not None:

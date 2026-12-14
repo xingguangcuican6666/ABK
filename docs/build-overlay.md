@@ -301,4 +301,4 @@ Droidspaces 的配置与补丁参考
 
 三个新增实现分别使用 `root-providers/<实现名小写>/` 中的 SDK 模块。`module.prop` 固定上游仓库和提交，`patchpack.json` 为所选源码增加 ABK Release 管理器识别，保留原版管理器。更新源码时须同步核对签名和补丁上下文。补丁无法匹配时构建失败。
 
-这些实现只从外部模块接收 Linux 侧补丁，不接入 NyaSU 专属 Hook。BakaSU 通过 abkControlCommit 固定 ABK Control 源码，接口仅供 ABK Release 和已有 root 调用。KernelSU、SukiSU 未集成此接口。管理器 APK 需自行安装，BakaSU 的 PR 调试包不属于正式版信任范围。NyaSU 仍沿用原有接入方式。
+这些实现只从外部模块接收 Linux 侧补丁，不接入 NyaSU 专属 Hook。KernelSU、BakaSU 和 SukiSU 自动依赖[公共 ABK Control 模块](module-manifest.md#公共-abk-control-模块)，接口仅供 ABK Release 和已有 root 调用。None 不接入 Control。管理器 APK 需自行安装，BakaSU 的 PR 调试包不属于正式版信任范围。NyaSU 仍沿用原有接入方式。

@@ -47,3 +47,18 @@ conflicts=example_legacy
 内核和打包清单描述现有工作流阶段，具体下载、编译和打包命令仍在工作流内。新增此类适配器还需要实现相应工作流。外部补丁仓库不能注册阶段处理器。仅受信任的内建功能目录读取 abkFlag 和 abkValues，默认启用值为 true。abkInput 标注 Overlay 对应字段，always 表示随目标启用。应用测试检查目标与字段的一致性。外部仓库按用户选择接入，不读取这些开关。
 
 未声明 abkSchema 的旧版 SDK 模块默认归为 feature，只有 patches 目录的旧式仓库按 fix 处理。声明式模块仍需通过 SDK 操作校验。重复 ID、重复键、未知协议、目标不匹配和冲突都会报错。构建不会自动下载依赖或擅自改选其他实现。
+
+## 公共 ABK Control 模块
+
+[控制模块清单](../control-modules/abk_control/module.prop) 固定 Control 核心和接口的源码提交。公共补丁负责链接控制核心、构建清单和注册接口。构建脚本从 SDK 检出目录读取固定提交中的文件，生成清单后再集成所选 Root。清单记录实际 Root 值及其源码提交，过滤 Root 实现和 Control 自身，避免将它们显示为可管理的功能模块。
+
+| Root | 接入方式 |
+| --- | --- |
+| None | 不加载 Control，仍可使用 Linux 侧补丁 |
+| NyaSU | 使用原生内置实现，不重复应用公共模块 |
+| KernelSU、SukiSU | 使用公共模块，identity 适配器核对独立的 ABK 管理器身份 |
+| BakaSU | 使用公共模块，signature 适配器核对管理器注册记录中的 ABK 正式签名槽位 |
+
+替代实现的 module.prop 用 `depends=abk_control` 和 `abkControlAdapter` 声明依赖和身份校验方式。公共模块属于仓库内建依赖，外部仓库不能用同名 ID 替换它。原版管理器可继续使用自身管理接口，Control 只接受已验证的 ABK 或已有 root。修改上游版本时应复核管理器身份接口、权限检查、Kbuild 和分发表，重新验证清单与对应管理器。
+
+已有内核需要重新编译并刷入才能获得新增接口。只更新 App 不会改变内核的 Control 支持。
