@@ -70,7 +70,6 @@ jobs:
           cat > workflows.tsv <<'EOF'
           build-abk-app.yml	abk-app
           build-abk-app-dev.yml	abk-app-dev
-          build-abk-cli.yml	abk-cli
           EOF
 
           : > child-runs.tsv
