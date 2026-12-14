@@ -313,8 +313,9 @@ open class GitHubRepository(
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
                 val entry = it.string()
-                val headers = entry.lineSequence().take(2).map { it.trim() }.toList()
+                val headers = entry.lineSequence().take(3).map { it.trim() }.toList()
                 val extension = when {
+                    "# abk-overlay-v4: overlay-v4.yaml" in headers -> 4
                     "# abk-overlay-v3-deps: overlay-v3.yaml" in headers -> 3
                     "# abk-overlay-v3-ui: overlay-v3.yaml" in headers -> 3
                     "# abk-overlay-v3: overlay-v3.yaml" in headers -> 3

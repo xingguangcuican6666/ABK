@@ -268,6 +268,39 @@ class BuildWizardTest {
         assertEquals(1, reviews)
     }
 
+    @Test fun v4NavigationAndButtonUseTheSameForm() {
+        val doc = java.io.File("../docs/build-overlay-v4.md").readText().substringAfter("```yaml").substringBefore("```")
+        val definition = BuildOverlay.parse(doc).form!!.localized(java.util.Locale.CHINA)
+        var config by mutableStateOf(KernelBuildConfig())
+        var stack by mutableStateOf(emptyList<String>())
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                val state = definition.evaluate(config, "repo", "dev", emptyMap())
+                val page = stack.lastOrNull()?.let { state.routes.getValue(it) } ?: state.pages.single()
+                val handle: (FormNode, String?) -> Unit = { node, value ->
+                    val result = definition.handleEvent(config, "repo", "dev", state, node, value) { emptyMap() }
+                    config = result.config
+                    result.navigation?.let { stack = stack.navigateOverlay(it) }
+                }
+                CompositionLocalProvider(LocalOverlayEvent provides handle) {
+                    Column {
+                        OverlayControls(page.nodes, state, config, { id, value ->
+                            config = config.updateOverlayField(state, definition.scope("repo"), id, value)
+                        }) {}
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("高级设置").assertDoesNotExist()
+        compose.onNodeWithText("自定义配置").performClick()
+        compose.onNodeWithText("高级设置").performClick()
+        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText("调试模式").performClick()
+        compose.onNodeWithText("debug").assertExists()
+        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText("高级设置").assertExists()
+    }
+
     @Test fun moduleTreeShowsRootAndControlTogether() {
         val form = requireNotNull(BuildOverlay.parse(java.io.File("../overlay-v3.yaml").readText()).form)
         val config = KernelBuildConfig(kernelsuVariant = "BakaSU")

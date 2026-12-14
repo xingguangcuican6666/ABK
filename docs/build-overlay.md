@@ -1,3 +1,5 @@
+[Overlay v4 页面与事件](build-overlay-v4.md) · [官方示例](../overlay-v4.yaml)
+
 [Overlay v3 开发指南](build-overlay-v3.md) · [官方示例](../overlay-v3.yaml)
 
 新版自定义控件与流程见 [Overlay SDK v2](build-overlay-v2.md)。本页保留 v1 接入说明。

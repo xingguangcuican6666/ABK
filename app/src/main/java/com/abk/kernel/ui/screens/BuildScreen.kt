@@ -4,6 +4,10 @@ import com.abk.kernel.viewmodel.toInputMap
 import com.abk.kernel.data.model.moduleTree
 import com.abk.kernel.data.model.selectedModules
 import com.abk.kernel.data.model.ModuleRow
+import com.abk.kernel.data.model.FormNode
+import com.abk.kernel.data.model.handleEvent
+import com.abk.kernel.data.model.navigateOverlay
+import com.abk.kernel.ui.components.rememberSectionMotion
 import com.abk.kernel.data.model.moduleRepoKey
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -146,7 +150,7 @@ fun BuildScreen(
     val config = remember(rawConfig, definition, onlyTarget) {
         KernelSupport.normalize(if (definition != null && onlyTarget != null) rawConfig.copy(buildTarget = onlyTarget) else rawConfig)
     }
-    val form = remember(definition, config, repository) {
+    val form = remember(definition, config, repository, state.buildBranch) {
         definition?.evaluate(config, repository, state.buildBranch.orEmpty(), config.toInputMap())
     }
     val isOnePlusBuild = config.buildTarget == BUILD_TARGET_ONEPLUS
@@ -165,6 +169,12 @@ fun BuildScreen(
     var showImportPlanDialog by remember { mutableStateOf(false) }
     var showPlanLibraryPage by rememberSaveable { mutableStateOf(false) }
     var showBuildQueuePage by rememberSaveable { mutableStateOf(false) }
+    var routeStack by rememberSaveable(repository, state.buildBranch, definition?.revision) { mutableStateOf(listOf<String>()) }
+    val route = routeStack.lastOrNull()?.let { form?.routes?.get(it) }
+    val kernelRoute = route?.nodes?.singleOrNull()?.type == "kernel_options"
+    LaunchedEffect(routeStack, form?.routes?.keys) {
+        if (routeStack.isNotEmpty() && route == null) routeStack = emptyList()
+    }
     var showModulesPage by rememberSaveable(repository) { mutableStateOf(false) }
     val moduleTree = remember(definition, config, form) {
         val modules = definition?.modules.orEmpty()
@@ -231,7 +241,7 @@ fun BuildScreen(
     val canToggleKernelOptionClearAll = kernelOptionSearchQuery.isNotBlank() &&
         filteredKernelOptions.size != config.customKernelOptions.size
     val clearAllKernelOptionsTarget = !canToggleKernelOptionClearAll || clearAllKernelOptions
-    val childPageVisible = showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
+    val childPageVisible = route != null || showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = childPageVisible,
         label = "build-child-page"
@@ -257,6 +267,7 @@ fun BuildScreen(
     }
 
     fun closeChildPage() {
+        if (routeStack.isNotEmpty()) routeStack = routeStack.navigateOverlay("")
         showModulesPage = false
         showPlanLibraryPage = false
         showBuildQueuePage = false
@@ -289,6 +300,65 @@ fun BuildScreen(
         showDefconfigEditorPage = false
         kernelOptionSearchQuery = ""
         showBuildQueuePage = true
+    }
+
+    LaunchedEffect(routeStack) {
+        if (routeStack.isNotEmpty()) childPageBack.resetProgress()
+    }
+    val eventHandler: (FormNode, String?) -> Unit = { node, value ->
+        if (definition != null && form != null) {
+            val result = definition.handleEvent(config, repository, state.buildBranch.orEmpty(),
+                form, node, value) { it.toInputMap() }
+            if (result.config != config) vm.updateBuildConfig(result.config)
+            result.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            result.navigation?.let { destination ->
+                if (destination.isEmpty()) {
+                    if (route != null) childPageBack.requestDismiss()
+                } else {
+                    childPageBack.resetProgress()
+                    routeStack = routeStack.navigateOverlay(destination)
+                }
+            }
+        }
+    }
+    val summaries = form?.routes.orEmpty().mapValues { (_, page) ->
+        when {
+            page.nodes.any { it.type == "module_tree" } ->
+                stringResource(R.string.build_modules_counts, builtinCount, config.nyasuModules.size)
+            page.nodes.singleOrNull()?.type == "kernel_options" -> buildCustomKernelOptionSummaryText(kernelOptionSummary)
+            else -> ""
+        }
+    }
+    val moduleContent: @Composable (String) -> Unit = { type ->
+        if (type == "module_tree") {
+            val builtins = moduleTree.filter { it.rootRepo.isBlank() }
+            if (builtins.isNotEmpty()) {
+                AppSectionCard(title = stringResource(R.string.build_modules_builtin),
+                    icon = Icons.Default.Extension) {
+                    builtins.forEach { ModuleTreeItem(it) }
+                }
+            }
+        } else if (type == "module_picker") {
+            BuildModuleRepositoryEditor(vm, state, dependencies = { url ->
+                moduleTree.filter { it.depth > 0 && it.rootRepo == url.moduleRepoKey() }
+                    .forEach { ModuleTreeItem(it) }
+            })
+        } else {
+            val inactive = definition?.modules.orEmpty().filter { module ->
+                module.repository.isBlank() && module.input.isNotEmpty() &&
+                    (module.targets.isEmpty() || config.buildTarget in module.targets) &&
+                    (module.roots.isEmpty() || config.kernelsuVariant in module.roots) &&
+                    moduleTree.none { it.module.id == module.id }
+            }
+            if (inactive.isNotEmpty()) {
+                WizardDisclosure(stringResource(R.string.build_modules_inactive, inactive.size)) {
+                    inactive.forEach { module ->
+                        Text(module.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 
     val moduleEntry: @Composable () -> Unit = {
@@ -1135,21 +1205,24 @@ fun BuildScreen(
                     nativeControl(BuildStage.ids[index])
                 } else {
                     val page = form.pages.first { it.stage.id == stage?.id }
-                    OverlayControls(page.nodes, form, config, { id, value ->
-                        vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
-                    }) { type ->
-                        when (type) {
-                            "plan_tools", "source_editor", "device_picker", "gki_versions" -> nativeControl(type)
-                            "target_picker" -> nativeControl("target")
-                            "kernel_picker", "source_picker" -> nativeControl("version")
-                            "root_picker", "features" -> CompositionLocalProvider(LocalOverlayStrings provides definition.strings) {
-                                nativeControl(if (type == "root_picker") "root" else "features")
+                    CompositionLocalProvider(LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                        OverlayControls(page.nodes, form, config, { id, value ->
+                            vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
+                        }) { type ->
+                            when (type) {
+                                "plan_tools", "source_editor", "device_picker", "gki_versions" -> nativeControl(type)
+                                "target_picker" -> nativeControl("target")
+                                "kernel_picker", "source_picker" -> nativeControl("version")
+                                "root_picker", "features" -> CompositionLocalProvider(LocalOverlayStrings provides definition.strings) {
+                                    nativeControl(if (type == "root_picker") "root" else "features")
+                                }
+                                "module_picker" -> if (definition.schema == 4) moduleContent("module_picker") else moduleEntry()
+                                "module_tree", "module_inactive" -> moduleContent(type)
+                                "stamp" -> WizardStamp(config, vm::updateBuildConfig)
+                                "summary" -> InputReview(form.review)
+                                "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
+                                    buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
                             }
-                            "module_picker" -> moduleEntry()
-                            "stamp" -> WizardStamp(config, vm::updateBuildConfig)
-                            "summary" -> InputReview(form.review)
-                            "kernel_options" -> WizardDisclosure(stringResource(R.string.build_kernel_options_title),
-                                buildCustomKernelOptionSummaryText(kernelOptionSummary), ::openKernelOptionsPage)
                         }
                     }
                 }
@@ -1191,6 +1264,7 @@ fun BuildScreen(
                         AppTopBar(
                             title = when {
                                 showBuildQueuePage -> stringResource(R.string.build_queue_title)
+                                route != null -> route.stage.title.orEmpty()
                                 showModulesPage -> stringResource(R.string.build_modules_page)
                                 showKernelOptionsPage -> stringResource(R.string.build_kernel_options_title)
                                 showDefconfigEditorPage -> stringResource(R.string.build_source_defconfigs)
@@ -1203,7 +1277,7 @@ fun BuildScreen(
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                if (showKernelOptionsPage) {
+                                if (showKernelOptionsPage || kernelRoute) {
                                     Box {
                                         AppIconButton(onClick = { showKernelOptionActionMenu = true }) {
                                             Icon(
@@ -1272,40 +1346,34 @@ fun BuildScreen(
                             onClearCompleted = vm::clearCompletedBuildQueueItems,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else if (showModulesPage) {
-                        Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                                .padding(top = topBarHeight + 12.dp, bottom = childPageBottomInset + 24.dp)
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            val builtins = moduleTree.filter { it.rootRepo.isBlank() }
-                            if (builtins.isNotEmpty()) {
-                                AppSectionCard(title = stringResource(R.string.build_modules_builtin),
-                                    icon = Icons.Default.Extension) {
-                                    builtins.forEach { ModuleTreeItem(it) }
-                                }
-                            }
-                            BuildModuleRepositoryEditor(vm, state, dependencies = { url ->
-                                moduleTree.filter { it.depth > 0 && it.rootRepo == url.moduleRepoKey() }
-                                    .forEach { ModuleTreeItem(it) }
-                            })
-                            val inactive = definition?.modules.orEmpty().filter { module ->
-                                module.repository.isBlank() && module.input.isNotEmpty() &&
-                                    (module.targets.isEmpty() || config.buildTarget in module.targets) &&
-                                    (module.roots.isEmpty() || config.kernelsuVariant in module.roots) &&
-                                    moduleTree.none { it.module.id == module.id }
-                            }
-                            if (inactive.isNotEmpty()) {
-                                WizardDisclosure(stringResource(R.string.build_modules_inactive, inactive.size)) {
-                                    inactive.forEach { module ->
-                                        Text(module.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (showModulesPage || (route != null && !kernelRoute)) {
+                        val motion = rememberSectionMotion(routeStack, routeStack.size > 1)
+                        key(route?.stage?.id) {
+                            Column(
+                                Modifier.fillMaxSize().then(motion).verticalScroll(rememberScrollState())
+                                    .padding(top = topBarHeight + 12.dp, bottom = childPageBottomInset + 24.dp)
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy((route?.stage?.spacing ?: 16).dp)
+                            ) {
+                                if (route != null && definition != null && form != null) {
+                                    CompositionLocalProvider(LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                                        OverlayControls(route.nodes, form, config, { id, value ->
+                                            vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
+                                        }) { type ->
+                                            when (type) {
+                                                "module_tree", "module_picker", "module_inactive" -> moduleContent(type)
+                                                "summary" -> InputReview(form.review)
+                                            }
+                                        }
                                     }
+                                } else {
+                                    moduleContent("module_tree")
+                                    moduleContent("module_picker")
+                                    moduleContent("module_inactive")
                                 }
                             }
                         }
-                    } else if (showKernelOptionsPage) {
+                    } else if (showKernelOptionsPage || kernelRoute) {
                         BuildKernelOptionsPage(
                             topBarHeight = topBarHeight,
                             options = filteredKernelOptions,

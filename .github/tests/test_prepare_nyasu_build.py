@@ -645,8 +645,9 @@ def test_validate_auto_dependencies(tmp_path, dep, extra, reason):
         prepare.resolve_catalog(result, "gki", "None", "6.1")
 
 
-def test_dependency_index_in_sync():
-    overlay = (prepare.CATALOG / "overlay-v3.yaml").read_text()
+@pytest.mark.parametrize("version", [3, 4])
+def test_dependency_index_in_sync(version):
+    overlay = (prepare.CATALOG / f"overlay-v{version}.yaml").read_text()
     assert "# BEGIN module index\n" + prepare.overlay_index() + "# END module index" in overlay
 
 

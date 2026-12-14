@@ -17,17 +17,24 @@ import androidx.compose.ui.res.stringResource
 import com.abk.kernel.data.model.FormSnapshot
 import kotlin.math.roundToInt
 
+internal val LocalOverlayEvent = compositionLocalOf<((FormNode, String?) -> Unit)?> { null }
+internal val LocalRouteSummaries = compositionLocalOf<Map<String, String>> { emptyMap() }
+
 @Composable
 internal fun OverlayControls(
     nodes: List<FormNode>, form: FormSnapshot, config: KernelBuildConfig, change: (String, String) -> Unit,
     native: @Composable (String) -> Unit
 ) {
     nodes.forEachIndexed { index, node ->
+        if (node.type == "navigation" && node.actions.single().route !in form.routes) return@forEachIndexed
         key(node.id.ifEmpty { "$index-${node.type}-${node.title}" }) {
             val value = form.values[node.id].orEmpty()
             val enabled = node.id !in form.disabled
             val title = node.title + if (node.required) " *" else ""
-            val set: (String) -> Unit = { change(node.id, it) }
+            val event = LocalOverlayEvent.current
+            val set: (String) -> Unit = {
+                if (event != null && node.actions.isNotEmpty()) event(node, it) else change(node.id, it)
+            }
             when (node.style) {
                 "icon_cards" -> {
                     if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.labelLarge)
@@ -69,6 +76,13 @@ internal fun OverlayControls(
                     })
                 }
                 else -> when (node.type) {
+                    "navigation" -> WizardDisclosure(title, node.description.ifBlank {
+                        LocalRouteSummaries.current[node.actions.single().route].orEmpty()
+                    }, open = { event?.invoke(node, null) }, icon = node.icon)
+                    "button" -> Button(onClick = { event?.invoke(node, null) }) {
+                        node.icon?.let { Icon(overlayIcon(it), null); Spacer(Modifier.width(8.dp)) }
+                        Text(title)
+                    }
                     "icon" -> Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(overlayIcon(requireNotNull(node.icon)), null, tint = MaterialTheme.colorScheme.primary)
@@ -144,7 +158,7 @@ internal fun OverlayControls(
                     else -> native(node.type)
                 }
             }
-            if (node.type != "expandable" && node.description.isNotBlank()) Text(node.description,
+            if (node.type !in setOf("expandable","navigation") && node.description.isNotBlank()) Text(node.description,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -7,7 +7,7 @@ data class FormNode(
     val type: String, val id: String, val title: String, val description: String,
     val initial: String, val options: List<FormOption>, val children: List<FormNode>,
     val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int, val bind: String? = null,
-    val style: String? = null, val icon: String? = null, val expanded: Boolean = false
+    val style: String? = null, val icon: String? = null, val expanded: Boolean = false, val actions: List<OverlayAction> = emptyList()
 )
 data class FormInput(val source: String, val separator: String?, val literal: Boolean)
 data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
@@ -15,22 +15,23 @@ data class FormSnapshot(
     val pages: List<FormPage>, val values: Map<String, String>, val disabled: Set<String>,
     val errors: Map<String, String>, val inputs: Map<String, String>, val review: List<ReviewItem>,
     val bindings: Map<String, String> = emptyMap(),
-    val automatic: Map<String, ReviewItem> = emptyMap()
+    val automatic: Map<String, ReviewItem> = emptyMap(),
+    val routes: Map<String, FormPage> = emptyMap()
 )
 
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
-private val condition = Regex("""\$?([\w.-]+)\s*(==|!=)\s*(.+)""")
-private val fields = setOf("switch", "checkbox", "text_input", "number_input", "slider", "select", "multi_select", "radio_card")
+internal val condition = Regex("""\$?([\w.-]+)\s*(==|!=)\s*(.+)""")
+internal val fields = setOf("switch", "checkbox", "text_input", "number_input", "slider", "select", "multi_select", "radio_card")
 private val native = setOf("target_picker", "kernel_picker", "source_picker", "root_picker", "features",
     "kernel_options", "module_picker", "stamp", "summary", "review")
 private val builtins = setOf("build.target", "kernel.android_version", "kernel.kernel_version", "kernel.sub_level",
     "kernel.os_patch_level", "root.variant", "repository.branch")
 
-private fun Any?.obj(at: String): Map<String, Any?> {
+internal fun Any?.obj(at: String): Map<String, Any?> {
     require(this is Map<*, *> && keys.all { it is String }) { "$at: expected mapping" }
     return entries.associate { it.key as String to it.value }
 }
-private fun Any?.scalar(): String {
+internal fun Any?.scalar(): String {
     require(this is String || this is Number || this is Boolean) { "Expected scalar" }
     return toString()
 }
@@ -52,7 +53,8 @@ data class OverlayForm(
     val workspace: WorkspaceRules,
     val strings: Map<String, String> = emptyMap(),
     val schema: Int = 2,
-    val modules: List<OverlayModule> = emptyList()
+    val modules: List<OverlayModule> = emptyList(),
+    val routes: Map<String, FormPage> = emptyMap()
 ) {
     fun localized(locale: java.util.Locale): OverlayForm {
         val labels = translations.mapValues { (_, variants) ->
@@ -65,11 +67,13 @@ data class OverlayForm(
             options = node.options.map { it.copy(label = text(it.label), description = text(it.description)) },
             children = node.children.map(::render)
         )
-        return copy(strings = labels, modules = modules.map { it.copy(name = text(it.name)) }, pages = pages.map { page ->
+        fun localPage(page: FormPage): FormPage {
             val stage = page.stage
-            page.copy(stage = stage.copy(title = stage.title?.let(::text), hint = stage.hint?.let(::text),
+            return page.copy(stage = stage.copy(title = stage.title?.let(::text), hint = stage.hint?.let(::text),
                 next = stage.next?.let(::text), confirm = stage.confirm?.let(::text)), nodes = page.nodes.map(::render))
-        })
+        }
+        return copy(strings = labels, modules = modules.map { it.copy(name = text(it.name)) },
+            pages = pages.map(::localPage), routes = routes.mapValues { localPage(it.value) })
     }
 
     fun scope(repository: String) = "$repository@$revision"
@@ -85,12 +89,7 @@ data class OverlayForm(
         val errors = linkedMapOf<String, String>()
         val disabled = mutableSetOf<String>()
         val bindings = mutableMapOf<String, String>()
-        fun matches(expr: String?): Boolean {
-            if (expr == null) return true
-            val (key, op, literal) = condition.matchEntire(expr)!!.destructured
-            val value = values[key] ?: return false
-            return (value == literal.trim().removeSurrounding("'").removeSurrounding("\"")) == (op == "==")
-        }
+        fun matches(expr: String?) = values.matchesOverlay(expr)
         fun resolve(nodes: List<FormNode>, page: String): List<FormNode> = nodes.mapNotNull { node ->
             if (!matches(node.visible)) return@mapNotNull null
             val options = when (node.bind) {
@@ -128,6 +127,19 @@ data class OverlayForm(
             if (!matches(page.visible) || (!page.stage.onePlus && config.buildTarget == BUILD_TARGET_ONEPLUS)) null
             else page.copy(nodes = resolve(page.nodes, page.stage.id))
         }
+        val reachable = linkedMapOf<String, FormPage>()
+        fun follow(nodes: List<FormNode>, owner: String) {
+            if (routes.isEmpty()) return
+            for (action in nodes.flattenNodes().flatMap { it.actions }) {
+                if (action.kind != "navigate" || action.route in reachable || !matches(action.condition)) continue
+                val destination = routes.getValue(action.route)
+                if (!matches(destination.visible)) continue
+                val resolved = destination.copy(nodes = resolve(destination.nodes, owner))
+                reachable[action.route] = resolved
+                follow(resolved.nodes, owner)
+            }
+        }
+        shown.forEach { follow(it.nodes, it.stage.id) }
         val inputs = linkedMapOf<String, String>()
         if (inherit) inputs.putAll(base)
         mappings.forEach { (key, mapping) ->
@@ -142,7 +154,7 @@ data class OverlayForm(
             if (node.id.isNotEmpty()) controls[node.id] = node
             node.children.forEach(::collect)
         }
-        shown.forEach { it.nodes.forEach(::collect) }
+        (shown + reachable.values).forEach { it.nodes.forEach(::collect) }
         val review = inputs.mapNotNull { (key, raw) ->
             if (raw.isBlank()) return@mapNotNull null
             val rule = mappings[key]?.takeUnless { it.literal }
@@ -174,13 +186,16 @@ data class OverlayForm(
         }.mapValues { (_, paths) ->
             ReviewItem(strings["modules.automatic"] ?: "Automatic dependencies", paths.joinToString("\n"))
         }
-        return FormSnapshot(shown, values, disabled, errors, inputs, review + automatic.values, bindings, automatic)
+        return FormSnapshot(shown, values, disabled, errors, inputs, review + automatic.values, bindings, automatic, reachable)
     }
 
     companion object {
         fun parse(root: Map<*, *>, source: String): BuildOverlay {
             val doc = root.obj("overlay")
-            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace", "module_index")
+            val v4 = doc["version"] == 4
+            val routes = if (v4) doc["pages"]?.obj("pages").orEmpty() else emptyMap()
+            require(routes.size <= 24 && (v4 || "pages" !in doc))
+            doc.only("pages", "version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace", "module_index")
             val rules = doc["workspace"]?.obj("workspace").orEmpty()
             rules.only("roots", "root_input", "prebuilt", "release_repo", "tag_prefix", "artifact_prefixes")
             fun tokens(key: String): List<String> {
@@ -212,7 +227,7 @@ data class OverlayForm(
             val templates = doc["templates"]?.obj("templates").orEmpty()
             val ids = mutableSetOf<String>()
             val types = mutableMapOf<String, String>()
-            val v3 = doc["version"] == 3
+            val v3 = v4 || doc["version"] == 3
             val modules = if ("module_index" !in doc) emptyList() else {
                 val rows = doc["module_index"]
                 require(v3 && rows is List<*> && rows.size <= 128) { "module_index" }
@@ -256,8 +271,9 @@ data class OverlayForm(
                 return raw.map { item ->
                     require(++count <= 160)
                     val row = item.obj(page)
-                    val c = row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
-                    c.only("type","template","id","title","description","default","options","children",
+                    val c = if (v4) expandTemplate(row, templates) else row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
+                    require(v4 || c.keys.none { it in setOf("route","on_click","on_change","subtitle") })
+                    c.only("route","on_click","on_change","subtitle","type","template","id","title","description","default","options","children",
                         "visible_if","enabled_if","required","min","max","bind","style","icon","expanded")
                     val type = c["type"].scalar()
                     val bind = c["bind"]?.scalar()
@@ -269,14 +285,15 @@ data class OverlayForm(
                         "text_input" -> style == "preview" && bind in setOf("version", "build_time")
                         else -> false
                     }) { "$page.$type: invalid style $style" }
-                    require(icon == null || v3 && type in setOf("icon", "expandable", "card"))
+                    require(icon == null || v3 && type in setOf("icon", "expandable", "card") || v4 && type in setOf("navigation","button"))
                     require(type != "icon" || icon != null) { "$page.icon: missing icon" }
                     require("expanded" !in c || v3 && type == "expandable")
                     require(bind == null || (v3 && overlayBindings[bind] == type)) { "Invalid binding: $bind" }
                     require(!v3 || type !in setOf("features", "root_picker", "stamp", "target_picker", "kernel_picker", "source_picker")) { "Use bound fields in v3" }
-                    require(type in fields || (v3 && type in setOf("icon", "plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
+                    require((v4 && type in setOf("navigation","button","module_tree","module_inactive")) || type in fields || (v3 && type in setOf("icon", "plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
                     val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
                     val title = c["title"]?.scalar() ?: readableKey(id)
+                    if (type in setOf("navigation", "button")) require(title.isNotBlank()) { "$type.title" }
                     val visible = expression(c["visible_if"], page)
                     val enabled = expression(c["enabled_if"], page)
                     require(enabled == null || type in fields)
@@ -312,8 +329,9 @@ data class OverlayForm(
                     if (id.isNotEmpty()) require(id !in builtins && types.put(id, type) == null) { "Duplicate or reserved: $id" }
                     val children = if (type in setOf("card","expandable")) nodes(c["children"], page, depth + 1)
                         else emptyList()
-                    FormNode(type,id,title,c["description"]?.scalar().orEmpty(),initial,options,children,
-                        visible,enabled,c.flag("required"),min,max,bind,style,icon,c.flag("expanded"))
+                    FormNode(type,id,title,(c["subtitle"] ?: c["description"])?.scalar().orEmpty(),initial,options,children,
+                        visible,enabled,c.flag("required"),min,max,bind,style,icon,c.flag("expanded"),
+                        if (v4) parseActions(c, type, page, routes.keys, ::expression) else emptyList())
                 }
             }
             val steps = doc["steps"]
@@ -340,6 +358,19 @@ data class OverlayForm(
                 val components = row["components"] ?: listOf(mapOf("type" to row["type"]))
                 FormPage(stage, visible, nodes(components, id, 1))
             }
+            val destinations = routes.mapValues { (id, raw) ->
+                require(identifier.matches(id) && id != "inputs" && ids.add(id)) { "Duplicate or invalid route: $id" }
+                val row = raw.obj(id)
+                row.only("title", "icon", "components", "visible_if", "spacing")
+                val spacing = row["spacing"]?.scalar()?.toInt() ?: 12
+                require(spacing in 0..48)
+                val stage = BuildStage(id, row["title"].scalar(), icon = iconName(row["icon"], id), spacing = spacing)
+                FormPage(stage, expression(row["visible_if"], id), nodes(row["components"], id, 1)).also {
+                    require(it.nodes.singleOrNull()?.type == "kernel_options" || it.nodes.flattenNodes().none { n -> n.type == "kernel_options" })
+                    require(it.nodes.flattenNodes().none { n -> n.type in setOf("plan_tools","device_picker","source_editor","gki_versions") })
+                }
+            }
+            if (v4) (pages + destinations.values).checkActions()
             if (workflows.size > 1) {
                 require(pages.first().nodes.any { it.visible == null && (it.type == "target_picker" ||
                         (it.bind == "build.target" && it.enabled == null &&
@@ -362,7 +393,7 @@ data class OverlayForm(
                 FormInput(name, join, literal)
             }
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace, schema = if (v3) 3 else 2, modules = modules))
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace, schema = if (v4) 4 else if (v3) 3 else 2, modules = modules, routes = destinations))
         }
     }
 }

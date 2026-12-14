@@ -1082,15 +1082,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     if (sys.argv[1:] if argv is None else argv) == ["--sync-overlay-index"]:
-        path = CATALOG / "overlay-v3.yaml"
-        body = path.read_text(encoding="utf-8")
-        start, end = "# BEGIN module index\n", "# END module index\n"
-        if body.count(start) != 1 or body.count(end) != 1 or body.index(start) >= body.index(end):
-            raise BuildPreparationError("overlay-v3.yaml 缺少唯一的模块索引区间")
-        body = body.partition(start)[0] + start + overlay_index() + end + body.partition(end)[2]
-        if len(body.encode()) > 65536:
-            raise BuildPreparationError("overlay-v3.yaml 超出 64 KiB")
-        path.write_text(body, encoding="utf-8")
+        for path in (CATALOG / "overlay-v3.yaml", CATALOG / "overlay-v4.yaml"):
+            body = path.read_text(encoding="utf-8")
+            start, end = "# BEGIN module index\n", "# END module index\n"
+            if body.count(start) != 1 or body.count(end) != 1 or body.index(start) >= body.index(end):
+                raise BuildPreparationError(f"{path.name} 缺少唯一的模块索引区间")
+            body = body.partition(start)[0] + start + overlay_index() + end + body.partition(end)[2]
+            if len(body.encode()) > 65536:
+                raise BuildPreparationError(f"{path.name} 超出 64 KiB")
+            path.write_text(body, encoding="utf-8")
         return 0
     args = build_parser().parse_args(argv)
     try:
