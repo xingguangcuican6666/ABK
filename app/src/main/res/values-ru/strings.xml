@@ -1385,4 +1385,5 @@
     <string name="graph_unspecified">Не указано</string>
     <string name="graph_compatibility">Совместимость</string>
     <string name="graph_available">Доступные модули (%1$d)</string>
+    <string name="graph_expand">Развернуть граф зависимостей</string>
 </resources>

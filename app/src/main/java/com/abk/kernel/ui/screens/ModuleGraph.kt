@@ -90,26 +90,43 @@ internal fun GraphContext.graph(config: KernelBuildConfig, inputs: Map<String, S
     return ModuleGraph(points, edges, width + 8f)
 }
 
+internal val LocalExpandGraph = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
 internal fun ModuleGraphCard(node: FormNode, config: KernelBuildConfig, form: FormSnapshot) {
+    val title = node.title.ifBlank { stringResource(R.string.graph_title) }
+    val expand = LocalExpandGraph.current
+    var reset by remember { mutableIntStateOf(0) }
+    AppSectionCard(title = title, icon = Icons.Default.CallSplit, trailingContent = {
+        if (node.interactive) Row {
+            IconButton(onClick = { reset++ }) {
+                Icon(Icons.Default.CenterFocusStrong, stringResource(R.string.graph_center))
+            }
+            if (expand != null) IconButton(onClick = { expand(title) }) {
+                Icon(Icons.Default.Fullscreen, stringResource(R.string.graph_expand))
+            }
+        }
+    }) {
+        ModuleGraphView(config, form, node.interactive, reset)
+    }
+}
+
+@Composable
+internal fun ModuleGraphView(config: KernelBuildConfig, form: FormSnapshot, interactive: Boolean,
+                            reset: Int, fullscreen: Boolean = false) {
     val context = LocalGraphContext.current
     val graph = remember(context, config, form.inputs) { context.graph(config, form.inputs) }
     val colors = MaterialTheme.colorScheme
-    var zoom by remember(graph) { mutableFloatStateOf(1f) }
-    var pan by remember(graph) { mutableStateOf(Offset.Zero) }
+    var zoom by remember(graph, reset) { mutableFloatStateOf(1f) }
+    var pan by remember(graph, reset) { mutableStateOf(Offset.Zero) }
     var detail by remember(graph) { mutableStateOf<OverlayModule?>(null) }
     val height = graph.points.values.maxOf { it.level } * 70f + 52f
-    AppSectionCard(title = node.title.ifBlank { stringResource(R.string.graph_title) },
-        icon = Icons.Default.CallSplit,
-        trailingContent = {
-            if (node.interactive) IconButton(onClick = { zoom = 1f; pan = Offset.Zero }) {
-                Icon(Icons.Default.CenterFocusStrong, stringResource(R.string.graph_center))
-            }
-        }) {
-        BoxWithConstraints(Modifier.fillMaxWidth().animateContentSize().height(height.coerceIn(112f, 320f).dp)
-            .clipToBounds()) {
+    Column(if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+        val viewport = if (fullscreen) Modifier.fillMaxWidth().weight(1f)
+            else Modifier.fillMaxWidth().animateContentSize().height(height.coerceIn(112f, 320f).dp)
+        BoxWithConstraints(viewport.clipToBounds()) {
             val density = LocalDensity.current.density
-            val fit = minOf(maxWidth.value / graph.width, maxHeight.value / height, 1f)
+            val fit = minOf(maxWidth.value / graph.width, maxHeight.value / height, if (fullscreen) 1.65f else 1f)
             val scale = fit * zoom
             val transform = rememberTransformableState { factor, delta, _ ->
                 val next = (zoom * factor).coerceIn(1f, maxOf(3f, 1.5f / fit))
@@ -120,7 +137,7 @@ internal fun ModuleGraphCard(node: FormNode, config: KernelBuildConfig, form: Fo
                 zoom = next
             }
             val origin = Offset(maxWidth.value * density / 2, maxHeight.value * density / 2) + pan
-            Box(Modifier.fillMaxSize().transformable(transform, canPan = { zoom > 1f }, enabled = node.interactive)) {
+            Box(Modifier.fillMaxSize().transformable(transform, canPan = { zoom > 1f }, enabled = interactive)) {
                 val positions = graph.points.mapValues { (id, point) ->
                     key(id) {
                         val x by animateFloatAsState(point.x * fit, label = "graph-x")
@@ -161,7 +178,7 @@ internal fun ModuleGraphCard(node: FormNode, config: KernelBuildConfig, form: Fo
                     }
                     Row(Modifier.offset { IntOffset((pos.x - w * density / 2).roundToInt(), (pos.y - h * density / 2).roundToInt()) }
                         .requiredSize(w.dp, h.dp).clip(CircleShape).background(bg)
-                        .clickable(enabled = node.interactive) { detail = m }.padding(horizontal = (6 * scale).dp),
+                        .clickable(enabled = interactive) { detail = m }.padding(horizontal = (6 * scale).dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         if (point.level == 0) {
                             Icon(Icons.Default.Memory, null, Modifier.size((16 * scale).dp), tint = fg)

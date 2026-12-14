@@ -1595,4 +1595,5 @@
     <string name="graph_unspecified">未声明</string>
     <string name="graph_compatibility">兼容范围</string>
     <string name="graph_available">可用模块（%1$d）</string>
+    <string name="graph_expand">放大依赖关系图</string>
 </resources>

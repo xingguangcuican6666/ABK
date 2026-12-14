@@ -242,7 +242,11 @@ fun BuildScreen(
     val canToggleKernelOptionClearAll = kernelOptionSearchQuery.isNotBlank() &&
         filteredKernelOptions.size != config.customKernelOptions.size
     val clearAllKernelOptionsTarget = !canToggleKernelOptionClearAll || clearAllKernelOptions
-    val childPageVisible = route != null || showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
+    var graphTitle by rememberSaveable(repository, state.buildBranch, definition?.revision) { mutableStateOf<String?>(null) }
+    var graphReset by remember { mutableIntStateOf(0) }
+    val expandGraph: (String) -> Unit = { graphReset = 0; graphTitle = it }
+    val routeState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val childPageVisible = graphTitle != null || route != null || showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = childPageVisible,
         label = "build-child-page"
@@ -268,6 +272,10 @@ fun BuildScreen(
     }
 
     fun closeChildPage() {
+        if (graphTitle != null) {
+            graphTitle = null
+            return
+        }
         if (routeStack.isNotEmpty()) routeStack = routeStack.navigateOverlay("")
         showModulesPage = false
         showPlanLibraryPage = false
@@ -303,7 +311,7 @@ fun BuildScreen(
         showBuildQueuePage = true
     }
 
-    LaunchedEffect(routeStack) {
+    LaunchedEffect(routeStack, graphTitle) {
         if (routeStack.isNotEmpty()) childPageBack.resetProgress()
     }
     val eventHandler: (FormNode, String?) -> Unit = { node, value ->
@@ -1245,7 +1253,7 @@ fun BuildScreen(
                     nativeControl(BuildStage.ids[index])
                 } else {
                     val page = form.pages.first { it.stage.id == stage?.id }
-                    CompositionLocalProvider(LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                    CompositionLocalProvider(LocalExpandGraph provides expandGraph, LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
                         OverlayControls(page.nodes, form, config, { id, value ->
                             vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                         }) { type ->
@@ -1303,6 +1311,7 @@ fun BuildScreen(
                     topBar = {
                         AppTopBar(
                             title = when {
+                                graphTitle != null -> graphTitle.orEmpty()
                                 showBuildQueuePage -> stringResource(R.string.build_queue_title)
                                 route != null -> route.stage.title.orEmpty()
                                 showModulesPage -> stringResource(R.string.build_modules_page)
@@ -1317,7 +1326,11 @@ fun BuildScreen(
                             },
                             enableBlur = state.blurEnabled,
                             actions = {
-                                if (showKernelOptionsPage || kernelRoute) {
+                                if (graphTitle != null) {
+                                    AppIconButton(onClick = { graphReset++ }) {
+                                        Icon(Icons.Default.CenterFocusStrong, stringResource(R.string.graph_center))
+                                    }
+                                } else if (showKernelOptionsPage || kernelRoute) {
                                     Box {
                                         AppIconButton(onClick = { showKernelOptionActionMenu = true }) {
                                             Icon(
@@ -1370,7 +1383,15 @@ fun BuildScreen(
                         )
                     }
                 ) { topBarHeight ->
-                    if (showBuildQueuePage) {
+                    val graphMotion = rememberSectionMotion(graphTitle != null, graphTitle != null)
+                    if (graphTitle != null && form != null) {
+                        Box(Modifier.fillMaxSize().then(graphMotion)
+                            .padding(top = topBarHeight, bottom = childPageBottomInset + 12.dp)) {
+                            CompositionLocalProvider(LocalGraphContext provides graphContext) {
+                                ModuleGraphView(config, form, true, graphReset, fullscreen = true)
+                            }
+                        }
+                    } else if (showBuildQueuePage) {
                         BuildQueuePage(
                             topBarHeight = topBarHeight,
                             queue = state.buildQueue,
@@ -1388,15 +1409,15 @@ fun BuildScreen(
                         )
                     } else if (showModulesPage || (route != null && !kernelRoute)) {
                         val motion = rememberSectionMotion(routeStack, routeStack.size > 1)
-                        key(route?.stage?.id) {
+                        routeState.SaveableStateProvider("$repository/${definition?.revision}/${route?.stage?.id}") {
                             Column(
-                                Modifier.fillMaxSize().then(motion).verticalScroll(rememberScrollState())
+                                Modifier.fillMaxSize().then(graphMotion).then(motion).verticalScroll(rememberScrollState())
                                     .padding(top = topBarHeight + 12.dp, bottom = childPageBottomInset + 24.dp)
                                     .padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy((route?.stage?.spacing ?: 16).dp)
                             ) {
                                 if (route != null && definition != null && form != null) {
-                                    CompositionLocalProvider(LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                                    CompositionLocalProvider(LocalExpandGraph provides expandGraph, LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
                                         OverlayControls(route.nodes, form, config, { id, value ->
                                             vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                                         }) { type ->

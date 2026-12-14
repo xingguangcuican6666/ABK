@@ -313,14 +313,24 @@ class BuildWizardTest {
         val node = form.routes.getValue("modules").nodes.first { it.type == "module_graph" }
         compose.setContent {
             AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
-                CompositionLocalProvider(LocalGraphContext provides context) {
+                var expanded by remember { mutableStateOf("") }
+                val expand: (String) -> Unit = { expanded = it }
+                CompositionLocalProvider(LocalGraphContext provides context, LocalExpandGraph provides expand) {
                     Column(Modifier.fillMaxSize().padding(12.dp)) {
-                        OverlayControls(listOf(node), form, config, { _, _ -> }) {}
+                        if (expanded.isBlank()) OverlayControls(listOf(node), form, config, { _, _ -> }) {}
+                        else {
+                            Text(expanded)
+                            ModuleGraphView(config, form, true, 0, fullscreen = true)
+                        }
                     }
                 }
             }
         }
         snapshot("module-graph")
+        compose.onNodeWithContentDescription("放大依赖关系图").performClick()
+        compose.onNodeWithContentDescription("放大依赖关系图").assertDoesNotExist()
+        compose.onNodeWithText("依赖关系图").assertExists()
+        snapshot("module-graph-expanded")
         compose.onNodeWithText("ABK Control").performClick()
         compose.onNodeWithText("由以下模块引入 · BakaSU").assertExists()
     }
