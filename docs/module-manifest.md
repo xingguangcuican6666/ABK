@@ -88,4 +88,4 @@ python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index
 
 规划器读取指定外部仓库 main 分支的清单，解析传递依赖，按 `abkTargets` 和 `abkRoots` 分别生成 GKI 与 OnePlus 的方案列表。子矩阵按 `abkKernels`、`patchpack.json` 的 `kernels` 和 `targets`、机型 CPU 前缀限制过滤。GKI 在同一子版本选最新月份之前匹配目标。OnePlus 在规划阶段只能匹配 Android 和内核主次版本，具体子版本由 SDK 取得源码后复核。外部仓库在构建时会重新拉取，期间 main 变更可能使校验失败。
 
-FIDO 需要 NyaSU，其 Control 接口可关闭。F2FS 不要求 Root，支持范围以补丁包的目标表为准。Oplus LZ4KD 依赖 Oplus ZRAM。没有明确依赖的独立模块无需填写 `depends`。
+FIDO 支持 NyaSU、Official、BakaSU 和 SukiSU，排除 None。替代实现只接收与 control-modules/abk_control/policies 下同名文件完全匹配的声明式替换步骤。模块以 abkProviderPolicy 指定自身 ID，更新策略时需要同步审核。F2FS 不要求 Root，支持范围以补丁包的目标表为准。Oplus LZ4KD 依赖 Oplus ZRAM。没有明确依赖的独立模块无需填写 `depends`。

@@ -672,6 +672,19 @@ def checkout_provider(variant: str, destination: Path) -> tuple[Path, str]:
     return pack, url
 
 
+def reviewed_policy(pack: ModulePack):
+    policy = read_manifest(pack.root).props.get("abkProviderPolicy")
+    if not policy:
+        return None
+    path = CONTROL_PACK / "policies" / f"{pack.module_id}.json"
+    if policy != pack.module_id or not path.is_file():
+        raise BuildPreparationError(f"{pack.module_id}: 未审核的 Root 策略")
+    step = json.loads(path.read_text())
+    if step.get("op") != "replace" or not step["path"].startswith("KernelSU/"):
+        raise BuildPreparationError(f"{pack.module_id}: 无效的 Root 策略")
+    return step
+
+
 def apply_patchpacks(
     nyasu: Path | None, kernel: Path, packs: list[ModulePack], kernel_version: str,
     sublevel: str, worktree_root: Path, *, provider: Path | None = None, provider_pack: Path | None = None,
@@ -728,9 +741,12 @@ def apply_patchpacks(
                     children = []
                     before = sum(map(len, edits.values()))
                     if pack.declarative:
+                        policy = reviewed_policy(pack) if provider and not provider_module else None
                         for repo, action in patchpack.plan(pack.root, root, android, kernel_version, print):
                             if repo not in allowed_repos:
-                                continue
+                                if policy is None or action[1] != policy:
+                                    continue
+                                policy = None
                             if action[1]["op"] == "host":
                                 operation = action[1]["name"]
                                 if operation in operations:
@@ -740,6 +756,8 @@ def apply_patchpacks(
                             child = action[1].get("child")
                             if child and child not in children:
                                 children.append(child)
+                        if policy is not None:
+                            raise BuildPreparationError(f"{pack.module_id}: Root 策略缺失或内容不匹配")
                     for path in matching_patch_files(pack, kernel_version, sublevel):
                         edits.setdefault("common", []).append(path)
                     for path in module.patches_for(android, kernel_version):

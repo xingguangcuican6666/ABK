@@ -648,3 +648,11 @@ def test_validate_auto_dependencies(tmp_path, dep, extra, reason):
 def test_dependency_index_in_sync():
     overlay = (prepare.CATALOG / "overlay-v3.yaml").read_text()
     assert "# BEGIN module index\n" + prepare.overlay_index() + "# END module index" in overlay
+
+
+def test_provider_policy_requires_matching_reviewed_module(tmp_path):
+    other = dependency_fixture(tmp_path / "other", "other", "abkProviderPolicy=abk_fido_key")
+    with pytest.raises(prepare.BuildPreparationError, match="未审核"):
+        prepare.reviewed_policy(other)
+    fido = dependency_fixture(tmp_path / "fido", "abk_fido_key", "abkProviderPolicy=abk_fido_key")
+    assert prepare.reviewed_policy(fido)["path"] == "KernelSU/kernel/selinux/rules.c"
