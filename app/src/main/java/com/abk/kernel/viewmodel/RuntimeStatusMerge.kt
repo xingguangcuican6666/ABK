@@ -1,6 +1,5 @@
 package com.abk.kernel.viewmodel
 
-import com.abk.kernel.BuildConfig
 import com.abk.kernel.data.model.*
 import com.abk.kernel.utils.RootUtils
 import com.google.gson.Gson
@@ -46,8 +45,8 @@ internal fun mergeRuntimeStatus(
         )
     } ?: runtimeBackendInfo
     return (controlStatus ?: AbkRuntimeStatus()).copy(
-        schema = maxOf(controlStatus?.schema ?: 0, 4),
-        abkVersion = controlStatus?.abkVersion?.ifBlank { BuildConfig.VERSION_NAME } ?: BuildConfig.VERSION_NAME,
+        // Manager discovery alone does not establish a Control schema or kernel build version.
+        schema = controlStatus?.schema ?: 0,
         workMode = resolveRuntimeWorkMode(controlStatus?.workMode, manager),
         manager = managerInfo,
         runtimeBackend = runtimeBackendInfo,

@@ -150,7 +150,7 @@ jobs:
           commit="$(git -C "$source_dir" rev-parse HEAD)"
           python3 .github/scripts/patch-ksud-uapi-compat.py "$source_dir"
           python3 .github/scripts/patch-ksud-script-wait.py "$source_dir"
-          grep -q "ABK backward-compatible uapi check" "$source_dir/userspace/ksud/src/ksucalls.rs"
+          grep -q "ABK UAPI mismatch warning" "$source_dir/userspace/ksud/src/ksucalls.rs"
           mkdir -p "$target_dir" "$jni_target_dir"
 
           setup_rust_build() {
@@ -251,7 +251,7 @@ jobs:
             echo "ref=$SUKISU_ULTRA_REF"
             echo "commit=$commit"
             echo "abis=$SUKISU_KSUD_ABIS"
-            echo "patches=legacy_uapi_zero_compat"
+            echo "patches=uapi_mismatch_warning"
             echo "built_by=.github/workflows/build-abk-app-dev.yml"
           } > "$target_dir/source.properties"
 
@@ -325,7 +325,7 @@ jobs:
             echo "- ABIs: $SUKISU_KSUD_ABIS"
             echo "- Embedded ksuinit: aarch64-unknown-linux-musl, x86_64-unknown-linux-musl"
             echo "- magiskboot: removed upstream (ksud uses bootimg crate)"
-            echo "- Patch: allow legacy kernel uapi=0 for bundled ksud"
+            echo "- Patch: log UAPI mismatches without blocking bundled ksud"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cache LKM assets
