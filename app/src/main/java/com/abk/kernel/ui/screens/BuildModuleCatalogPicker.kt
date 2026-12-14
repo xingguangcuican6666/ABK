@@ -328,34 +328,56 @@ private fun CatalogList(
                 loading = false
             }
         }
-        val groups = groupModuleSetChildrenByRepository(children).filter { group ->
-            group.any { matches("${it.name} ${it.description} ${it.repoUrl}") }
+        val groups = remember(children) { groupModuleSetChildrenByRepository(children) }
+        val visible = groups.mapNotNull { group ->
+            val rows = group.filter { matches("${it.name} ${it.description} ${it.repoUrl}") }
+            if (rows.isEmpty()) null else group to rows
         }
-        val urls = groups.map { it.first().repoUrl }
+        val urls = visible.map { it.first.first().repoUrl }
         val keys = urls.map { it.moduleKey() }.toSet()
-        val count = keys.count { it in selected }
+        val count = visible.sumOf { (group, _) ->
+            if (group.first().repoUrl.moduleKey() in selected) group.size else 0
+        }
+        val total = visible.sumOf { it.first.size }
         when {
             loading -> AppSpinner(Modifier.padding(16.dp).size(24.dp))
             error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             children.isEmpty() -> Text(stringResource(R.string.build_external_modules_no_set_children))
-            groups.isEmpty() -> Text(stringResource(R.string.build_external_modules_empty))
+            visible.isEmpty() -> Text(stringResource(R.string.build_external_modules_empty))
             else -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.build_external_modules_set_count, count, keys.size), Modifier.weight(1f))
-                    val all = count == keys.size
+                    Text(stringResource(R.string.build_external_modules_set_count, count, total), Modifier.weight(1f))
+                    val all = count == total
                     AppTextButton(onClick = {
-                        change(if (all) selection.filterNot { it.moduleKey() in keys } else selection + urls)
+                        change(if (all) selection.filterNot { it.moduleKey() in keys } else selection + urls.filterNot { it.moduleKey() in selected })
                     }) {
                         Text(stringResource(if (all) R.string.build_external_modules_deselect_all
                             else R.string.build_external_modules_select_all))
                     }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(groups, key = { it.first().repoUrl.moduleKey() }) { group ->
+                    visible.forEach { (group, rows) ->
                         val url = group.first().repoUrl
-                        ModuleChoice(group.map { it.name }.distinct().joinToString(" · ").ifBlank { name(url) },
-                            group.map { it.description }.filter(String::isNotBlank).distinct().joinToString("\n").ifBlank { url },
-                            url.moduleKey() in selected) { toggle(url) }
+                        val key = url.moduleKey()
+                        if (group.size == 1) {
+                            val child = group.single()
+                            item(key = key) {
+                                ModuleChoice(child.name.ifBlank { name(url) }, child.description.ifBlank { url },
+                                    key in selected) { toggle(url) }
+                            }
+                        } else {
+                            item(key = key) {
+                                ModuleChoice(name(url), stringResource(R.string.module_set_linked, group.size),
+                                    key in selected) { toggle(url) }
+                            }
+                            items(rows, key = { child -> "$key#${child.id.ifBlank { child.name }}" }) { child ->
+                                AppListItem(
+                                    title = child.name.ifBlank { child.id },
+                                    subtitle = child.description,
+                                    leadingIcon = Icons.Default.Extension
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -390,7 +412,7 @@ private fun CatalogList(
                 val subtitle = listOf(item.author, item.version, source).filter(String::isNotBlank)
                     .joinToString(" · ") + if (item.description.isBlank()) "" else "\n" + item.description
                 if (item.kind == BUILD_MODULE_CATALOG_KIND_MODULE_SET) {
-                    val keys = item.children.map { it.repoUrl.moduleKey() }.toSet()
+                    val keys = item.children.map { it.repoUrl.moduleKey() }
                     val count = keys.count { it in selected }
                     val label = if (keys.isEmpty()) stringResource(R.string.build_external_modules_sets)
                         else stringResource(R.string.build_external_modules_set_count, count, keys.size)

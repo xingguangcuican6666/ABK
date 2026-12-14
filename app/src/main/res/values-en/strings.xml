@@ -192,6 +192,7 @@
     <string name="build_external_modules_deselect_all">Deselect all</string>
     <string name="build_external_modules_empty">No matching modules</string>
     <string name="build_external_modules_hint">One repository URL per line</string>
+    <string name="module_set_linked">All %1$d modules in this repository are toggled together</string>
     <string name="build_external_modules_set_count">%1$d of %2$d selected</string>
     <string name="build_external_modules_desc">Add build repositories that provide kernel patches or NyaSU SDK modules. Builds use the main branch for each repository. None applies matching Linux patches only. NyaSU also aggregates SDK patches from compatible modules.</string>
     <string name="build_external_modules_browse">Browse build module catalog · %1$d selected</string>
