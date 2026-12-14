@@ -51,7 +51,6 @@ pages:
         layout: tree
         direction: vertical
         interactive: true
-      - type: module_tree
       - type: module_picker
       - type: module_inactive
   options:

@@ -14,6 +14,8 @@ class OverlayV4Test {
             val snapshot = form.evaluate(c, "repo", "dev", c.toInputMap())
             assertEquals(c.toInputMap(), snapshot.inputs)
             assertEquals("构建模块", snapshot.routes.getValue("modules").stage.title)
+            assertEquals(listOf("module_graph", "module_picker", "module_inactive"),
+                snapshot.routes.getValue("modules").nodes.map { it.type })
             assertEquals(target != "oneplus", "options" in snapshot.routes)
             assertTrue(snapshot.errors.toString(), snapshot.errors.isEmpty())
         }

@@ -71,7 +71,7 @@ i18n:
 
 ## 原生组件与兼容
 
-[官方配置](../overlay-v4.yaml) 用 `module_tree`、`module_picker`、`module_inactive` 组合构建模块页。可自行调整顺序。内核选项编辑器 `kernel_options` 需要独占一个子页以保留搜索、导入和工具栏操作。设备、源码、GKI 版本选择和方案库留在向导步骤。维护内建模块后运行 `python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index` 同步 v3 和 v4。
+[官方配置](../overlay-v4.yaml) 用 `module_graph`、`module_picker`、`module_inactive` 组合构建模块页。如需缩进列表，可将 `module_graph` 替换为 `module_tree`。内核选项编辑器 `kernel_options` 需要独占一个子页以保留搜索、导入和工具栏操作。设备、源码、GKI 版本选择和方案库留在向导步骤。维护内建模块后运行 `python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index` 同步 v3 和 v4。
 
 需要兼容旧版时，保留 [入口文件](../overlay.yaml) 前两行 v2、v3 标记，在第三行加 `# abk-overlay-v4: overlay-v4.yaml`。三个文件与入口在同一仓库分支。新版优先读取 v4，缺失或解析失败时显示错误。
 

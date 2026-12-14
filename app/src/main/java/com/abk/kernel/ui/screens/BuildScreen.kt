@@ -324,7 +324,7 @@ fun BuildScreen(
     }
     val summaries = form?.routes.orEmpty().mapValues { (_, page) ->
         when {
-            page.nodes.any { it.type == "module_tree" } ->
+            page.nodes.any { it.type == "module_graph" || it.type == "module_tree" } ->
                 stringResource(R.string.build_modules_counts, builtinCount, config.nyasuModules.size)
             page.nodes.singleOrNull()?.type == "kernel_options" -> buildCustomKernelOptionSummaryText(kernelOptionSummary)
             else -> ""
