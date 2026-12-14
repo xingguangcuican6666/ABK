@@ -139,6 +139,7 @@ fun StatusScreen(
                         )
                         BuildRepositorySwitch(state, vm, showBanner = false)
                     }
+                    state.health.overlayError?.let { StatusRow(Icons.Default.Warning, it, true) }
                     if (state.behindBy > 0) {
                         StatusRow(Icons.Default.Warning, stringResource(R.string.status_fork_behind, state.behindBy), true)
                     }

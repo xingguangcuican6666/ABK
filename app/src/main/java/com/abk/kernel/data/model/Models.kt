@@ -50,11 +50,14 @@ data class SyncForkResponse(
     @SerializedName("base_branch") val baseBranch: String?
 )
 
+data class ChangedFile(val filename: String)
+data class ActionsPolicy(val enabled: Boolean)
 data class CompareResult(
     val status: String,
     @SerializedName("ahead_by") val aheadBy: Int,
     @SerializedName("behind_by") val behindBy: Int,
-    @SerializedName("total_commits") val totalCommits: Int
+    @SerializedName("total_commits") val totalCommits: Int,
+    val files: List<ChangedFile>? = null
 )
 
 data class WorkflowDispatchRequest(

@@ -130,6 +130,7 @@ data class MainUiState(
     val repositoryError: String? = null,
     val attemptedRepository: String? = null,
     val attemptedBranch: String? = null,
+    val health: WorkspaceHealth = WorkspaceHealth(),
     val behindBy: Int = 0,
     val workspaceOrigin: WorkspaceOrigin = WorkspaceOrigin.UNVERIFIED,
     val originCheckedAt: Long = 0L,
@@ -335,7 +336,6 @@ class MainViewModel @JvmOverloads constructor(
     private val ghostPersistMutex = Mutex()
     private var appUpdateDownloadJob: Job? = null
     private val cancelledArtifactDownloadKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
-    private var hasCheckedWorkflowEnablementThisLaunch = false
     private var hasRefreshedGitHubSessionThisLaunch = false
     private var appMainUiEnteredAtMs: Long = 0L
     private var forkI18nGateOpenedAtMs: Long = 0L
@@ -605,7 +605,6 @@ class MainViewModel @JvmOverloads constructor(
                     }
                 } else {
                     github.updateToken(null)
-                    hasCheckedWorkflowEnablementThisLaunch = false
                     hasRefreshedGitHubSessionThisLaunch = false
                     _uiState.update {
                         it.copy(
@@ -615,7 +614,7 @@ class MainViewModel @JvmOverloads constructor(
                             prebuiltGkiAssetsByReleaseId = emptyMap(), loadingPrebuiltGkiAssetReleaseIds = emptySet(),
                             recentRuns = emptyList(), sessionGhostFailedRuns = emptyMap(), dismissedFailedRunIds = emptySet(),
                             forkRepo = null, branchOverride = null, buildOverlay = null, repositoryLoading = false, repositoryError = null, buildQueue = emptyList(),
-                            behindBy = 0,
+                            health = WorkspaceHealth(), behindBy = 0,
                             showSyncPrompt = false,
                             autoDownload = autoDl,
                             notifyBuild = notify
@@ -1113,7 +1112,6 @@ class MainViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             prefs.clearAuth()
             github.updateToken(null)
-            hasCheckedWorkflowEnablementThisLaunch = false
             hasRefreshedGitHubSessionThisLaunch = false
             _uiState.update {
                 MainUiState(
@@ -1291,30 +1289,46 @@ class MainViewModel @JvmOverloads constructor(
 
     private val sourceFullName get() = "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
 
-    private suspend fun compareWorkspace(repo: GitHubRepo, branch: String): CompareResult? {
-        if (!repo.isSourceFork() || repo.fullName.equals(sourceFullName, true)) return null
-        val base = repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH
-        suspend fun compare(ref: String) = github.checkBehind(
-            BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME, ref, repo.ownerLogin, branch
-        )
-        // Prefer the corresponding upstream branch. A fork-only branch may have no counterpart.
-        val result = compare(branch)
-        val resolved = if (result is Result.Error && result.code == 404 && branch != base) compare(base) else result
-        return (resolved as? Result.Success)?.data
-    }
+    private suspend fun inspectWorkspace(repo: GitHubRepo, branch: String, overlayError: String?): Pair<CompareResult?, WorkspaceHealth> =
+        coroutineScope {
+            val actions = async { github.actionsEnabled(repo) }
+            val parent = repo.parent
+            val comparison = parent?.let {
+                github.checkBehind(it.ownerLogin, it.name, branch, repo.ownerLogin, branch)
+            }
+            val diff = (comparison as? Result.Success)?.data
+            val incoming = if (parent != null && (diff?.behindBy ?: 0) > 0)
+                (github.checkBehind(repo.ownerLogin, repo.name, branch, parent.ownerLogin, branch) as? Result.Success)?.data
+            else null
+            val available = parent != null && overlayError != null && diff != null &&
+                github.buildOverlay(parent, branch) is Result.Success
+            diff to WorkspaceHealth(overlayError, available, (comparison as? Result.Error)?.message,
+                diff?.aheadBy ?: 0, incoming?.files.orEmpty().map { it.filename }.filter {
+                    it.startsWith("overlay") || it.startsWith(".github/") || it.contains("modules/")
+                }, actionsEnabled = actions.await())
+        }
 
-    suspend fun refreshWorkspaceOrigin() {
+    suspend fun refreshWorkspaceOrigin(force: Boolean = false) {
         val snapshot = _uiState.value
         val repo = snapshot.forkRepo ?: return
         val branch = snapshot.buildBranch ?: return
-        if (!repo.isSourceFork() || snapshot.repositoryLoading ||
-            SystemClock.elapsedRealtime() - snapshot.originCheckedAt < 30_000L) return
-        val origin = repo.workspaceOrigin(sourceFullName, compareWorkspace(repo, branch))
+        if (snapshot.repositoryLoading || (!force &&
+            SystemClock.elapsedRealtime() - snapshot.originCheckedAt < 300_000L)) return
+        val (diff, health) = inspectWorkspace(repo, branch, snapshot.health.overlayError)
         _uiState.update {
             if (it.forkRepo?.id != repo.id || it.buildBranch != branch || it.repositoryLoading ||
-                it.originCheckedAt != snapshot.originCheckedAt) it
-            else it.copy(workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime())
+                it.user?.login != snapshot.user?.login || it.originCheckedAt != snapshot.originCheckedAt) it
+            else it.copy(workspaceOrigin = repo.workspaceOrigin(sourceFullName, diff),
+                behindBy = diff?.behindBy ?: it.behindBy,
+                health = health.copy(workflowError = it.health.workflowError, registrationError = it.health.registrationError,
+                    actionsEnabled = health.actionsEnabled ?: it.health.actionsEnabled,
+                    changes = if (diff == null) it.health.changes else health.changes),
+                originCheckedAt = SystemClock.elapsedRealtime())
         }
+    }
+
+    fun checkWorkspaceUpdates() {
+        viewModelScope.launch { refreshWorkspaceOrigin(true) }
     }
 
     private fun resolveBuildRepository(input: String?, prompt: Boolean, close: Boolean, requestedBranch: String? = null, workspaceName: String? = null) {
@@ -1363,28 +1377,27 @@ class MainViewModel @JvmOverloads constructor(
                 val selectedBranch = requested ?: repo.defaultBranch.takeIf { workspaceName != null }
                 val branch = selectedBranch ?: repo.defaultBranch
                 _uiState.update { it.copy(attemptedRepository = repo.fullName, attemptedBranch = selectedBranch) }
+                var overlayError: String? = null
                 val overlay = when (val loaded = github.buildOverlay(repo, branch)) {
                     is Result.Success -> loaded.data
                     is Result.Error -> {
                         val message = when {
+                            "unsupported overlay version" in loaded.message -> text(R.string.ws_new)
                             loaded.code != 404 -> loaded.message
                             "/overlay.yaml" in loaded.message -> text(R.string.repository_missing_overlay, "${repo.fullName}@$branch")
                             else -> text(R.string.repository_missing_branch, "${repo.fullName}@$branch")
                         }
-                        return@launch fail(message, input == null ||
-                            (repo.id == state.forkRepo?.id && branch == state.buildBranch))
+                        if (!loaded.message.startsWith("${repo.fullName}@$branch/overlay.yaml")) return@launch fail(message)
+                        if (loaded.code !in listOf(404, -1, 426)) return@launch fail(message, false)
+                        overlayError = message
+                        null
                     }
                     Result.Loading -> return@launch
                 }
                 val official = repo.belongsTo(state.user) && repo.isSourceFork()
-                val comparison = compareWorkspace(repo, branch)
+                val (comparison, health) = inspectWorkspace(repo, branch, overlayError)
                 val origin = repo.workspaceOrigin(sourceFullName, comparison)
-                val behind = if (official && branch == repo.defaultBranch) {
-                    if (branch == repo.parent?.defaultBranch) comparison?.behindBy ?: 0
-                    else (github.checkBehind(BuildConfig.SOURCE_REPO_OWNER, BuildConfig.SOURCE_REPO_NAME,
-                        repo.parent?.defaultBranch ?: BuildConfig.SOURCE_REPO_DEFAULT_BRANCH,
-                        repo.ownerLogin, branch) as? Result.Success)?.data?.behindBy ?: 0
-                } else 0
+                val behind = comparison?.behindBy ?: 0
                 if (readStateUserLogin() != owner) return@launch
                 recentRunsRefreshJob?.cancel()
                 workflowArtifacts.cancelWorkspaceLoads()
@@ -1395,12 +1408,11 @@ class MainViewModel @JvmOverloads constructor(
                 }
                 hasSavedBuildConfig = restoredConfig != null
                 if (readStateUserLogin() != owner) return@launch
-                hasCheckedWorkflowEnablementThisLaunch = false
                 preparedMirrorArtifacts.clear()
                 _uiState.update {
                     it.copy(forkRepo = repo, branchOverride = selectedBranch, buildOverlay = overlay, repositoryError = null,
                         attemptedRepository = null, attemptedBranch = null,
-                        behindBy = behind, showSyncPrompt = prompt && behind > 0,
+                        health = health, behindBy = behind, showSyncPrompt = prompt && behind > 0 && official && health.ahead == 0,
                         workspaceOrigin = origin, originCheckedAt = SystemClock.elapsedRealtime(),
                         buildQueue = parseBuildQueue(queue), customSourceSecretConfigured = false,
                         buildConfig = restoredConfig ?: it.recommendedBuildConfig ?: KernelBuildConfig(),
@@ -1420,7 +1432,7 @@ class MainViewModel @JvmOverloads constructor(
                 }
                 kernelRunnerSettingsCoordinator.contextChanged(force = true)
                 // Selecting an independent repository must not create releases or secrets there.
-                if (official) ensureForkArtifactSigningReady(repo.ownerLogin, repo)
+                if (official && overlay != null) ensureForkArtifactSigningReady(repo.ownerLogin, repo)
                 if (readStateUserLogin() != owner) return@launch
                 authOobe.completeIfRequested(close)
                 if (behind <= 0) maybeOpenForkI18nGate()
@@ -1431,7 +1443,7 @@ class MainViewModel @JvmOverloads constructor(
             } finally {
                 if (readStateUserLogin() == owner) {
                     _uiState.update { it.copy(repositoryLoading = false, isLoading = false) }
-                    if (_uiState.value.buildOverlay != null && _uiState.value.repositoryError == null) onForkContextReady()
+                    if (_uiState.value.repositoryError == null && _uiState.value.forkRepo != null) onForkContextReady()
                 }
             }
         }
@@ -1462,20 +1474,29 @@ class MainViewModel @JvmOverloads constructor(
 
     fun syncFork() {
         val state = _uiState.value
-        val username = state.buildOwner ?: return
         val fork = state.forkRepo ?: return
-        if (!state.ownsBuildRepository || !fork.isSourceFork() || state.buildBranch != fork.defaultBranch || state.repositoryLoading) return
+        val branch = state.buildBranch ?: return
+        if (!state.canSubmitBuild || fork.parent == null || state.repositoryLoading || state.behindBy <= 0 ||
+            state.health.upstreamError != null || state.buildQueueProcessing || state.isDownloading ||
+            state.activeBuildRuns.any { it.id in monitoredRunIds && it.isActive() }) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, showSyncPrompt = false) }
-            when (val r = github.syncFork(username, fork.name, fork.defaultBranch)) {
+            _uiState.update { it.copy(isLoading = true, repositoryLoading = true, showSyncPrompt = false) }
+            val result = github.syncFork(fork.ownerLogin, fork.name, branch)
+            if (readStateUserLogin() != state.user?.login || _uiState.value.buildRepositoryLabel != state.buildRepositoryLabel) return@launch
+            when (val r = result) {
                 is Result.Success -> {
-                    _uiState.update { it.copy(isLoading = false, behindBy = 0) }
+                    _uiState.update { it.copy(isLoading = false, repositoryLoading = false, behindBy = 0) }
+                    github.invalidateWorkspaceFiles()
+                    refreshAllBuildModuleRepositories()
                     forkSyncGeneration++
                     forkI18nGateOpenedAtMs = SystemClock.elapsedRealtime()
                     checkFork(showSyncPrompt = false)
                     scheduleWorkflowStepI18nRefresh(WorkflowStepI18nRefreshReason.SYNC_GATE)
                 }
-                is Result.Error -> _uiState.update { it.copy(isLoading = false, error = r.message) }
+                is Result.Error -> _uiState.update {
+                    it.copy(isLoading = false, repositoryLoading = false,
+                        error = if (r.code == 409) text(R.string.ws_conflict) + "\n" + r.message else r.message)
+                }
                 else -> {}
             }
         }
@@ -1487,7 +1508,7 @@ class MainViewModel @JvmOverloads constructor(
 
     private fun onForkContextReady() {
         loadRecentRuns()
-        if (_uiState.value.ownsBuildRepository && _uiState.value.forkRepo?.isSourceFork() == true) ensureBuildWorkflowEnabled()
+        if (_uiState.value.buildOverlay == null) return
         processBuildQueue()
     }
 
@@ -1989,15 +2010,20 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun ensureBuildWorkflowEnabled() {
-        if (hasCheckedWorkflowEnablementThisLaunch) return
-        val state = _uiState.value
-        val owner = state.buildOwner?.takeIf { state.ownsBuildRepository } ?: return
-        val repo = state.forkRepo ?: return
-        val workflow = state.buildOverlay?.workflows?.get(BUILD_TARGET_GKI) ?: return
-        hasCheckedWorkflowEnablementThisLaunch = true
-        viewModelScope.launch {
-            ensureBuildWorkflowEnabled(owner, repo.name, workflow, reportError = false)
+    suspend fun inspectBuildWorkflow(file: String) {
+        val snapshot = _uiState.value
+        val repo = snapshot.forkRepo ?: return
+        if (snapshot.repositoryLoading || file !in snapshot.buildOverlay?.workflows?.values.orEmpty()) return
+        val message = when (val result = github.getWorkflow(repo.ownerLogin, repo.name, file)) {
+            is Result.Success -> if (result.data.state == "active") null
+                else "$file · " + text(R.string.vm_workflow_still_disabled, result.data.state)
+            is Result.Error -> "$file · " + workflowProblem(result)
+            Result.Loading -> return
+        }
+        _uiState.update {
+            if (it.buildRepositoryLabel != snapshot.buildRepositoryLabel || it.user?.login != snapshot.user?.login ||
+                it.originCheckedAt != snapshot.originCheckedAt || it.repositoryLoading) it
+            else it.copy(health = it.health.copy(registrationError = message))
         }
     }
 
@@ -2038,7 +2064,7 @@ class MainViewModel @JvmOverloads constructor(
                         }
                         is Result.Error -> {
                             if (reportError) {
-                                showWorkflowEnablementPrompt(enabled.message, actionUrl)
+                                showWorkflowEnablementPrompt(workflowProblem(enabled), actionUrl)
                             }
                             return null
                         }
@@ -2049,12 +2075,30 @@ class MainViewModel @JvmOverloads constructor(
             }
             is Result.Error -> {
                 if (reportError) {
-                    showWorkflowEnablementPrompt(workflow.message, actionUrl)
+                    showWorkflowEnablementPrompt(workflowProblem(workflow), actionUrl)
                 }
                 null
             }
             Result.Loading -> null
         }
+    }
+
+    private fun workflowProblem(error: Result.Error): String {
+        val hint = when (error.code) {
+            401 -> R.string.ws_login
+            403 -> R.string.ws_denied
+            404 -> R.string.ws_not_found
+            422 -> when {
+                error.message.contains("No ref", true) -> R.string.ws_ref
+                error.message.contains("workflow_dispatch", true) -> R.string.ws_manual
+                error.message.contains("disabled", true) -> R.string.ws_disabled
+                error.message.contains("input", true) || error.message.contains(" · choice") ||
+                    error.message.contains(" · boolean") || error.message.contains(" · number") -> R.string.ws_inputs
+                else -> R.string.ws_rejected
+            }
+            else -> R.string.build_workflow_required
+        }
+        return text(hint) + "\n" + error.message
     }
 
     private fun showWorkflowEnablementPrompt(reason: String, actionUrl: String) {
@@ -2084,6 +2128,11 @@ class MainViewModel @JvmOverloads constructor(
         val state = _uiState.value
         if (!state.isLoggedIn || state.user == null || state.forkRepo == null) {
             _uiState.update { it.copy(error = text(R.string.vm_build_login_required)) }
+            return
+        }
+        if (state.health.actionsEnabled == false) {
+            showWorkflowEnablementPrompt(text(R.string.ws_disabled), "https://github.com/${state.forkRepo.fullName}/actions")
+            checkWorkspaceUpdates()
             return
         }
         if (!state.canSubmitBuild) {
@@ -2296,7 +2345,7 @@ class MainViewModel @JvmOverloads constructor(
         val next = snapshot.buildQueue.firstOrNull { it.status == BuildQueueItemStatus.PENDING } ?: return
         val username = snapshot.forkRepo.ownerLogin
         val overlay = snapshot.buildOverlay ?: return
-        if (snapshot.repositoryLoading || !snapshot.canSubmitBuild) return
+        if (snapshot.repositoryLoading || !snapshot.canSubmitBuild || snapshot.health.actionsEnabled == false) return
         val repoName = snapshot.forkRepo.name
         val ref = snapshot.buildBranch ?: return
 
@@ -2306,7 +2355,8 @@ class MainViewModel @JvmOverloads constructor(
                 val current = github.buildOverlay(snapshot.forkRepo, ref)
                 if (current !is Result.Success || current.data != overlay) {
                     val reason = (current as? Result.Error)?.message ?: text(R.string.repository_overlay_changed)
-                    _uiState.update { it.copy(buildOverlay = null, repositoryError = reason, error = reason) }
+                    _uiState.update { it.copy(buildOverlay = if (current is Result.Error && current.code != 404)
+                        it.buildOverlay else null, repositoryError = reason, error = reason) }
                     markBuildQueueItemFailed(next.id, reason)
                     return@launch
                 }
@@ -2326,12 +2376,28 @@ class MainViewModel @JvmOverloads constructor(
                     markBuildQueueItemFailed(next.id, text(R.string.repository_overlay_required))
                     return@launch
                 }
+                val inputs = form?.inputs ?: baseInputs
+                val preflight = github.preflight(snapshot.forkRepo, ref, workflowFile, inputs)
+                if (preflight is Result.Error) {
+                    val labels = overlay.form?.localized(java.util.Locale.getDefault())?.strings.orEmpty()
+                    val reason = workflowProblem(preflight) + Regex("[A-Za-z_][A-Za-z_0-9-]*")
+                        .findAll(preflight.message).map { it.value }.distinct().mapNotNull { key ->
+                            labels["input.$key"]?.let { "\n$it ($key)" }
+                        }.joinToString("")
+                    markBuildQueueItemFailed(next.id, reason)
+                    _uiState.update { it.copy(health = it.health.copy(workflowError = reason), error = reason) }
+                    return@launch
+                }
+                _uiState.update { it.copy(health = it.health.copy(workflowError = null)) }
                 val wfId = ensureBuildWorkflowEnabled(username, repoName, workflowFile, reportError = true)
                 if (wfId == null) {
-                    markBuildQueueItemFailed(next.id, text(R.string.build_workflow_required))
+                    val reason = _uiState.value.workflowEnablementPrompt?.message ?: text(R.string.build_workflow_required)
+                    markBuildQueueItemFailed(next.id, reason)
+                    _uiState.update { it.copy(health = it.health.copy(workflowError = reason)) }
                     return@launch
                 }
 
+                _uiState.update { it.copy(health = it.health.copy(registrationError = null)) }
                 updateBuildQueueItem(next.id) {
                     it.copy(
                         status = BuildQueueItemStatus.DISPATCHING,
@@ -2354,7 +2420,7 @@ class MainViewModel @JvmOverloads constructor(
                     is Result.Success -> prior.data.firstOrNull()?.id
                     else -> null
                 }
-                when (val r = github.dispatchWorkflow(username, repoName, wfId, form?.inputs ?: baseInputs, ref)) {
+                when (val r = github.dispatchWorkflow(username, repoName, wfId, inputs, ref)) {
                     is Result.Success -> {
                         _uiState.update {
                             it.copy(
@@ -2371,21 +2437,14 @@ class MainViewModel @JvmOverloads constructor(
                         findAndMonitorLatestRun(username, repoName, wfId, previousRunId, ref, next.id)
                     }
                     is Result.Error -> {
-                        markBuildQueueItemFailed(next.id, r.message)
-                        if (r.code == 403 || r.code == 404) {
-                            showWorkflowEnablementPrompt(
-                                text(R.string.vm_workflow_dispatch_failed, r.message),
-                                workflowActionsUrl(username, repoName, workflowFile)
-                            )
-                        } else {
-                            _uiState.update {
-                                it.copy(
-                                    error = r.message,
-                                    buildStatus = BuildStatus.FAILURE,
-                                    kernelBuildStatus = BuildStatus.FAILURE,
-                                    kernelBuildProgress = BuildProgress()
-                                )
-                            }
+                        val reason = workflowProblem(r)
+                        markBuildQueueItemFailed(next.id, reason)
+                        _uiState.update { it.copy(health = it.health.copy(workflowError = reason),
+                            error = reason, buildStatus = BuildStatus.FAILURE,
+                            kernelBuildStatus = BuildStatus.FAILURE, kernelBuildProgress = BuildProgress()) }
+                        if (r.code == 422) {
+                            github.invalidateWorkspaceFiles()
+                            checkWorkspaceUpdates()
                         }
                     }
                     Result.Loading -> {

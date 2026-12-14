@@ -80,7 +80,7 @@
 
     <!-- Fork -->
     <string name="fork_title">Форкнуть репозиторий</string>
-    <string name="fork_desc">Создайте форк ABK или выберите свой репозиторий. В корне выбранной ветки нужен overlay.yaml.</string>
+    <string name="fork_desc">Для сборки нужен overlay.yaml в корне ветки. Рабочую область можно сохранить.</string>
     <string name="fork_action">Создать форк ABK</string>
     <string name="fork_checking_title">Проверка репозитория</string>
     <string name="fork_checking_desc">ABK проверяет состояние вашего репозитория, workflow и синхронизации с upstream.</string>
@@ -112,7 +112,7 @@
     <string name="build_login_required_title">Войдите в GitHub перед сборкой</string>
     <string name="build_login_required_desc">ABK больше не требует вход в GitHub при запуске. Откройте мастер настройки здесь, когда будете готовы собирать.</string>
     <string name="build_fork_required_title">Пространство не выбрано</string>
-    <string name="build_fork_required_desc">Выберите сохранённое пространство или добавьте репозиторий и ветку с overlay.yaml.</string>
+    <string name="build_fork_required_desc">Для сборки нужен overlay.yaml в корне ветки. Рабочую область можно сохранить.</string>
     <string name="build_target_title">Цель сборки</string>
     <string name="build_target_desc">Стандартная сборка GKI или сборка под устройство OnePlus/Oplus.</string>
     <string name="build_target_gki">GKI</string>
@@ -1333,7 +1333,7 @@
     <string name="wizard_stamp">Версия и время</string>
     <string name="wizard_defaults">По умолчанию</string>
     <string name="repository_switch">Сменить репозиторий сборки</string>
-    <string name="repository_help">В корне ветки нужен overlay.yaml</string>
+    <string name="repository_help">Для сборки нужен overlay.yaml в корне ветки. Рабочую область можно сохранить.</string>
     <string name="repository_read_only">Доступ только для чтения. Запустить сборку нельзя.</string>
     <string name="repository_private_owner">Данные доступа к частному исходному коду доступны только для вашего репозитория.</string>
     <string name="repository_input">Имя или URL репозитория</string>
@@ -1386,4 +1386,21 @@
     <string name="graph_compatibility">Совместимость</string>
     <string name="graph_available">Доступные модули (%1$d)</string>
     <string name="graph_expand">Развернуть граф зависимостей</string>
+    <string name="ws_conflict">Конфликт синхронизации. Объедините ветки на GitHub.</string>
+    <string name="ws_login">Войдите снова.</string>
+    <string name="ws_denied">Проверьте разрешения Actions, политику и лимиты запросов.</string>
+    <string name="ws_not_found">Проверьте доступ к ветке и наличие процесса в основной ветке.</string>
+    <string name="ws_ref">Выберите существующую ветку.</string>
+    <string name="ws_manual">Проверьте наличие workflow_dispatch.</string>
+    <string name="ws_disabled">Включите Actions или процесс на GitHub.</string>
+    <string name="ws_inputs">Проверьте параметры или обновите рабочую область.</string>
+    <string name="ws_available">В соответствующей ветке есть Overlay.</string>
+    <string name="ws_changes">Изменения в исходном репозитории</string>
+    <string name="ws_diverged">В форке есть свои коммиты (%1$d). Проверьте изменения.</string>
+    <string name="ws_check">Проверить обновления</string>
+    <string name="ws_unknown">Не удалось сравнить одноимённые ветки</string>
+    <string name="ws_new">Обновите ABK для этой версии Overlay.</string>
+    <string name="ws_ok">Конфигурация загружена</string>
+    <string name="ws_sync_confirm">Синхронизировать %1$s и обновить конфигурацию?</string>
+    <string name="ws_rejected">GitHub отклонил запрос на сборку. Подробности ниже.</string>
 </resources>

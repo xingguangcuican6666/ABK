@@ -80,7 +80,7 @@
 
     <!-- Fork -->
     <string name="fork_title">Build repository</string>
-    <string name="fork_desc">Fork ABK or choose a repository you own. The selected branch must contain overlay.yaml at the root.</string>
+    <string name="fork_desc">Builds require overlay.yaml at the branch root. You can save the workspace now.</string>
     <string name="fork_action">Fork ABK</string>
     <string name="fork_checking_title">Checking build repository</string>
     <string name="fork_checking_desc">ABK is verifying your repository, workflow, and upstream sync state.</string>
@@ -112,7 +112,7 @@
     <string name="build_login_required_title">Sign in to GitHub before building</string>
     <string name="build_login_required_desc">ABK no longer forces GitHub sign-in at startup. Enter OOBE here when you are ready to build.</string>
     <string name="build_fork_required_title">No workspace selected</string>
-    <string name="build_fork_required_desc">Open a saved workspace or add a repository and branch containing overlay.yaml.</string>
+    <string name="build_fork_required_desc">Builds require overlay.yaml at the branch root. You can save the workspace now.</string>
     <string name="build_target_title">Build target</string>
     <string name="build_target_desc">Choose the standard GKI build or a OnePlus/Oplus device build.</string>
     <string name="build_target_gki">GKI</string>
@@ -1406,7 +1406,7 @@
     <string name="wizard_stamp">Version and time</string>
     <string name="wizard_defaults">Use defaults</string>
     <string name="repository_switch">Switch build repository</string>
-    <string name="repository_help">Branch root must contain overlay.yaml</string>
+    <string name="repository_help">Builds require overlay.yaml at the branch root. You can save the workspace now.</string>
     <string name="repository_read_only">This repository is read-only for your account. You cannot submit builds.</string>
     <string name="repository_private_owner">Private source credentials require a repository you own.</string>
     <string name="repository_input">Repository name or URL</string>
@@ -1459,4 +1459,21 @@
     <string name="graph_compatibility">Compatibility</string>
     <string name="graph_available">Available modules (%1$d)</string>
     <string name="graph_expand">Expand module graph</string>
+    <string name="ws_conflict">Sync conflict. Resolve the branch on GitHub.</string>
+    <string name="ws_login">Sign in again to renew authorization.</string>
+    <string name="ws_denied">Check Actions permissions, repository policy and rate limits.</string>
+    <string name="ws_not_found">Check branch access and workflow registration on the default branch.</string>
+    <string name="ws_ref">Select an existing branch.</string>
+    <string name="ws_manual">Manual dispatch is unavailable. Check workflow_dispatch.</string>
+    <string name="ws_disabled">Enable Actions or the workflow on GitHub.</string>
+    <string name="ws_inputs">Check workflow inputs or reload the workspace.</string>
+    <string name="ws_available">The matching upstream branch has a valid Overlay.</string>
+    <string name="ws_changes">View upstream changes</string>
+    <string name="ws_diverged">This fork has %1$d commits of its own. Review the changes first.</string>
+    <string name="ws_check">Check for updates</string>
+    <string name="ws_unknown">Could not compare the matching upstream branch</string>
+    <string name="ws_new">Update ABK to use this Overlay version.</string>
+    <string name="ws_ok">Build configuration loaded</string>
+    <string name="ws_sync_confirm">Sync upstream into %1$s and reload the build configuration?</string>
+    <string name="ws_rejected">GitHub rejected the build request. See the details below.</string>
 </resources>
