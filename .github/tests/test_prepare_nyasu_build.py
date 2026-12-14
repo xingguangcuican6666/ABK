@@ -543,3 +543,27 @@ def test_module_constraints_apply_to_external_and_builtin(tmp_path):
                     "depends=missing", "abkMinVersions=abk_bbg:101", "id=other", "abkSchema=8"):
         with pytest.raises(prepare.BuildPreparationError):
             resolve(invalid)
+
+
+def test_bakasu_control_manifest_and_access_scope(tmp_path):
+    sdk = SCRIPT.parents[3] / "NyaSU"
+    catalog = prepare.CATALOG / "root-providers/bakasu"
+    metadata = prepare.read_manifest(catalog).props
+    if not (sdk / ".git").exists():
+        pytest.skip("Requires a sibling NyaSU checkout")
+    provider = tmp_path / "BakaSU"
+    (provider / "kernel").mkdir(parents=True)
+    prepare.stage_provider_control(provider, sdk, metadata["abkControlCommit"])
+    feature, = prepare.discover_packs(prepare.CATALOG / "build-modules/ntsync", "local")
+    prepare.prepare_control(provider, [(feature, [])], "6.1", "118", tmp_path / "work",
+                            variant="BakaSU", branch=metadata["rootCommit"])
+    control = provider / "kernel/abk_control"
+    manifest = (control / "build_manifest.c").read_text()
+    assert '.kernelsu_variant = "BakaSU"' in manifest
+    assert metadata["rootCommit"] in manifest and "abk_ntsync" in manifest
+    assert "abk_root_bakasu" not in manifest
+    assert "do_abk_control_get_status" in (control / "bridge.h").read_text()
+    patch = (catalog / "patchpack.json").read_text()
+    assert patch.count(".perm_check = abk_control_allowed") == 2
+    assert "ksu_get_manager_signature_index_by_appid((u16)appid) == 1" in patch
+    assert "abk ? 1 : 0" in patch

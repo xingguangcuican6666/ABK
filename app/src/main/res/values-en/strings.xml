@@ -1344,7 +1344,7 @@
     <string name="susfs_feature_flags_count">%1$d flags</string>
     <string name="susfs_value_unavailable">Unavailable</string>
     <string name="susfs_no_output">No output yet</string>
-    <string name="ru_diag_control_no_response">ABK control did not respond; the kernel may not have CONFIG_ABK_CONTROL enabled, or the ABK Control external module is missing the before_build stage.</string>
+    <string name="ru_diag_control_no_response">This kernel did not return ABK Control status. Native management is still available.</string>
     <string name="ru_log_invoke_libksud">[ABK] Invoking bundled libksud.so via root shell</string>
     <string name="ru_log_ksud_path">[ABK] ksud path: %1$s</string>
     <string name="ru_log_local_boot_patch">[ABK] Using APK-bundled SukiSU-Ultra ksud for local boot patching</string>

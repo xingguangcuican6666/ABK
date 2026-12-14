@@ -756,7 +756,35 @@ def apply_patchpacks(
     return applied
 
 
-def prepare_control(nyasu, applied, kernel_version, sublevel, work):
+def stage_provider_control(provider: Path, sdk_root: Path, commit: str) -> None:
+    """Use only the control implementation pinned by the local provider catalog."""
+    if not re.fullmatch(r"[a-f0-9]{40}", commit):
+        raise BuildPreparationError("ABK Control 提交无效")
+    if run(["git", "-C", str(sdk_root), "cat-file", "-e", f"{commit}^{{commit}}"],
+           check=False).returncode:
+        git(sdk_root, "fetch", "--depth=1", "--no-tags", NYASU_REPOSITORY, commit)
+
+    def source(path):
+        return subprocess.run(["git", "-C", str(sdk_root), "show", f"{commit}:kernel/{path}"],
+                              check=True, text=True, stdout=subprocess.PIPE).stdout
+
+    kernel = provider / "kernel"
+    control = kernel / "abk_control"
+    control.mkdir()
+    header = kernel / "include/linux/abk_control.h"
+    header.parent.mkdir(parents=True, exist_ok=True)
+    header.write_text(source("include/linux/abk_control.h"), encoding="utf-8")
+    for name in ("core.c", "manifest.sh"):
+        (control / name).write_text(source(f"abk_control/{name}"), encoding="utf-8")
+    dispatch = source("supercall/dispatch.c")
+    marker = "/* ABK_CONTROL_SUPERCALL_BRIDGE */"
+    bridge, end, _ = dispatch.partition(marker)[2].partition("\n#endif")
+    if dispatch.count(marker) != 1 or not end or bridge.count("static int do_abk_control_") != 2:
+        raise BuildPreparationError("ABK Control 接口与固定版本不匹配")
+    (control / "bridge.h").write_text("// SPDX-License-Identifier: GPL-2.0\n" + bridge + "\n", encoding="utf-8")
+
+
+def prepare_control(nyasu, applied, kernel_version, sublevel, work, *, variant="NyaSU", branch="main"):
     """Freeze metadata before Kleaf or a clean build strips the runner environment."""
     work.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -783,7 +811,7 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
             rows.append("\t".join(values) + "\n")
     manifest = work / "control.tsv"
     env = dict(os.environ, CUSTOM_EXTERNAL_MODULES_MANIFEST=str(manifest),
-               ABK_BUILD_KSU_VARIANT="NyaSU", ABK_BUILD_KSU_BRANCH="main",
+               ABK_BUILD_KSU_VARIANT=variant, ABK_BUILD_KSU_BRANCH=branch,
                ABK_BUILD_KERNEL_VERSION=kernel_version, ABK_BUILD_SUB_LEVEL=sublevel,
                ABK_BUILD_ANDROID_VERSION=os.getenv("ABK_INPUT_ANDROID_VERSION") or os.getenv("ANDROID_VERSION", ""),
                ABK_BUILD_OS_PATCH_LEVEL=os.getenv("ABK_INPUT_OS_PATCH_LEVEL", ""))
@@ -792,12 +820,18 @@ def prepare_control(nyasu, applied, kernel_version, sublevel, work):
     if not env.get("ABK_BUILD_BUILD_TIME"):
         from datetime import datetime, timezone
         env["ABK_BUILD_BUILD_TIME"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if variant != "NyaSU" and not env.get("ABK_BUILD_TIME"):
+        env["ABK_BUILD_TIME"] = env["ABK_BUILD_BUILD_TIME"]
     for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
         env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
     manifest.write_text("".join(rows), encoding="utf-8")
     control = nyasu / "kernel/abk_control"
     generated = control / "build_manifest.c"
     subprocess.run(["bash", str(control / "manifest.sh"), str(generated)], env=env, check=True)
+    if variant != "NyaSU":
+        # Provider Kbuild compiles the frozen manifest directly.
+        print(f"{variant} ABK Control 清单已生成，共 {len(rows)} 条记录")
+        return
     # Use the precomputed source even when the kernel build runs in a sandbox.
     kbuild = nyasu / "kernel/Kbuild"
     text = kbuild.read_text(encoding="utf-8")
@@ -878,8 +912,14 @@ def prepare_build(
     if provider is not None:
         if not any(pack.root == provider_pack for pack, _ in applied):
             raise BuildPreparationError(f"{root_solution} 未应用管理器兼容模块")
+        metadata = read_manifest(provider_pack).props
+        if "abkControlCommit" in metadata:
+            stage_provider_control(provider, worktree_root / "sdk-only", metadata["abkControlCommit"])
+            features = [(pack, children) for pack, children in applied if pack.root != provider_pack]
+            prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
+                            variant=root_solution, branch=metadata["rootCommit"])
         integrate_nyasu(kernel_repo, provider)
-        print(f"{root_solution} 已接入 {kernel_repo}，仅使用 SDK 工具，不集成 NyaSU 内核")
+        print(f"{root_solution} 已接入 {kernel_repo}，未集成 NyaSU Root 实现")
     elif active_nyasu_root is not None:
         prepare_control(active_nyasu_root, applied, kernel_version, current_sublevel, worktree_root)
         integrate_nyasu(kernel_repo, active_nyasu_root)

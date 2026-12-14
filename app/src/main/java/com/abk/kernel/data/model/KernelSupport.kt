@@ -503,6 +503,8 @@ object KernelSupport {
             // older kernel version strings; it is not covered by the longer aliases.
             "resuki" in lower -> KSU_VARIANT_BAKASU
             "sukisu" in lower -> KSU_VARIANT_SUKISU
+            // The first pinned BakaSU pack reported just the tag and commit (no repository).
+            lower.substringBefore(" · ").removeSuffix("-dirty") == "v4.2.0-rc3-ee6f4c6d" -> KSU_VARIANT_BAKASU
             else -> null
         }
     }

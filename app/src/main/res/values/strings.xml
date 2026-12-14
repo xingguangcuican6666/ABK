@@ -1414,7 +1414,7 @@
     <string name="susfs_feature_flags_count">%1$d 个 flags</string>
     <string name="susfs_value_unavailable">不可用</string>
     <string name="susfs_no_output">暂无输出</string>
-    <string name="ru_diag_control_no_response">ABK control 未响应；内核可能没有启用 CONFIG_ABK_CONTROL，或 ABK Control 外部模块缺少 before_build 阶段。</string>
+    <string name="ru_diag_control_no_response">此内核未返回 ABK Control 状态。原生管理功能仍可使用。</string>
     <string name="ru_log_invoke_libksud">[ABK] 通过 Root shell 调用内置 libksud.so</string>
     <string name="ru_log_ksud_path">[ABK] ksud 路径: %1$s</string>
     <string name="ru_log_local_boot_patch">[ABK] 使用 APK 内置 SukiSU-Ultra ksud 进行本地 boot 修补</string>

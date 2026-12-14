@@ -145,6 +145,10 @@ class KernelSupportTest {
         assertNull(KernelSupport.inferRuntimeKsuFamily(""))
         assertNull(KernelSupport.inferRuntimeKsuFamily("KernelSU"))
         assertNull(KernelSupport.inferRuntimeKsuFamily("31500"))
+        assertEquals(KSU_VARIANT_BAKASU, KernelSupport.inferRuntimeKsuFamily(
+            "v4.2.0-rc3-ee6f4c6d-dirty · kernel 35308 · Tracepoint"))
+        assertNull(KernelSupport.inferRuntimeKsuFamily("v4.2.0-rc3-deadbeef · kernel 35308"))
+        assertNull(KernelSupport.inferRuntimeKsuFamily("kernel 35308"))
     }
 
     @Test

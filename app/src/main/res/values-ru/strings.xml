@@ -1271,7 +1271,7 @@
     <string name="ru_diag_compat_shell_only">Сейчас работа идёт только через слой совместимости ksud/root shell — ABK ещё не распознан ядром как нативный менеджер, политикой авторизации root управлять нельзя.</string>
     <string name="ru_diag_generic_su_only">Доступен только обычный su shell — нативный интерфейс менеджера KernelSU/BakaSU не обнаружен.</string>
     <string name="ru_diag_native_not_manager">Нативный интерфейс KernelSU/BakaSU доступен, но текущий APK ABK не распознан как менеджер. Убедитесь, что установлен официально подписанный APK com.abk.kernel, чья подпись соответствует ABK_MANAGER_CERT_SHA256, заданному при сборке ядра.</string>
-    <string name="ru_diag_control_no_response">ABK control не отвечает — возможно, в ядре не включён CONFIG_ABK_CONTROL или у внешнего модуля ABK Control нет этапа before_build.</string>
+    <string name="ru_diag_control_no_response">Ядро не вернуло статус ABK Control. Встроенное управление по-прежнему доступно.</string>
     <string name="ru_log_invoke_libksud">[ABK] Вызов встроенной libksud.so через root shell</string>
     <string name="ru_log_ksud_path">[ABK] Путь к ksud: %1$s</string>
     <string name="ru_log_local_boot_patch">[ABK] Используется встроенный в APK SukiSU-Ultra ksud для локального патча boot</string>

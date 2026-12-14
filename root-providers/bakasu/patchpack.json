@@ -42,6 +42,30 @@
       "path": "KernelSU/kernel/manager/apk_sign.c",
       "old": "    return true;\n}\n\nstatic bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matched_index)\n{\n    u8 i;\n    apk_sign_key_t sign_key;\n    loff_t signers_end, signer_end, signed_data_end, digests_end, certificates_end;\n    bool signature_valid = false;\n    u32 certificate_size;\n\n    // v2 block: signers sequence -> first signer -> signed data -> digests\n",
       "new": "    return true;\n}\n\nstatic bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matched_index, bool abk)\n{\n\n    loff_t signers_end, signer_end, signed_data_end, digests_end, certificates_end;\n\n    u32 certificate_size;\n\n    // v2 block: signers sequence -> first signer -> signed data -> digests\n"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/Kconfig",
+      "old": "default \"%TAG_NAME%-%COMMIT_SHA%\"",
+      "new": "default \"%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%-ABK\""
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/Kbuild",
+      "old": "kernelsu-objs += supercall/dispatch.o",
+      "new": "kernelsu-objs += supercall/dispatch.o\nkernelsu-objs += abk_control/core.o abk_control/build_manifest.o"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/manager/manager.c",
+      "old": "            rcu_read_unlock();\n            return pos->signature_index;",
+      "new": "            int index = pos->signature_index;\n            rcu_read_unlock();\n            return index;"
+    },
+    {
+      "op": "replace",
+      "path": "KernelSU/kernel/supercall/dispatch.c",
+      "old": "static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {",
+      "new": "#include <linux/abk_control.h>\n#include \"abk_control/bridge.h\"\n\nstatic bool abk_control_allowed(void)\n{\n    u32 appid = ksu_get_uid_t(current_uid()) % 100000;\n\n    if (only_root())\n        return true;\n    /* Slot 1 is assigned only after the ABK package and release certificate match. */\n    return appid >= 10000 && appid < 20000 && is_manager() &&\n           ksu_get_manager_signature_index_by_appid((u16)appid) == 1;\n}\n\nstatic const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {\n    {\n        .cmd = ABK_CONTROL_IOCTL_GET_STATUS,\n        .name = \"ABK_CONTROL_GET_STATUS\",\n        .handler = do_abk_control_get_status,\n        .perm_check = abk_control_allowed,\n    },\n    {\n        .cmd = ABK_CONTROL_IOCTL_RUN_COMMAND,\n        .name = \"ABK_CONTROL_RUN_COMMAND\",\n        .handler = do_abk_control_run_command,\n        .perm_check = abk_control_allowed,\n    },"
     }
   ]
 }
