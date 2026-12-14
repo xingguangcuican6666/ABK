@@ -1,20 +1,20 @@
 {
   "stable": {
     "normal": {
-      "versionName": "1.2.9",
-      "versionCode": 10029,
-      "downloadUrl": "https://github.com/xingguangcuican6666/ABK/releases/download/app_v1.2.9/abk-app-abk-apks.zip"
+      "versionName": "2.0.0",
+      "versionCode": 20000,
+      "downloadUrl": "https://github.com/xingguangcuican6666/ABK/releases/download/app_v2.0.0/abk-app-abk-apks.zip"
     },
     "dev": {
-      "versionName": "1.2.9-dev",
-      "versionCode": 10029,
-      "downloadUrl": "https://github.com/xingguangcuican6666/ABK/releases/download/app_v1.2.9/abk-app-dev-abk-apks.zip"
+      "versionName": "2.0.0-dev",
+      "versionCode": 20000,
+      "downloadUrl": "https://github.com/xingguangcuican6666/ABK/releases/download/app_v2.0.0/abk-app-dev-abk-apks.zip"
     }
   },
   "unstable": {
     "normal": {
-      "versionName": "1.2.9",
-      "versionCode": 10029,
+      "versionName": "2.0.0",
+      "versionCode": 20000,
       "downloadUrl": "https://nightly.link/xingguangcuican6666/ABK/workflows/build-abk-app/dev/abk-apks.zip",
       "publishedAt": "2026-11-04T08:14:27Z",
       "buildTimestampEpochMillis": 1793780067000,
@@ -23,8 +23,8 @@
       "runId": 41797951435
     },
     "dev": {
-      "versionName": "1.2.9",
-      "versionCode": 10029,
+      "versionName": "2.0.0-dev",
+      "versionCode": 20000,
       "downloadUrl": "https://nightly.link/xingguangcuican6666/ABK/workflows/build-abk-app-dev/dev/abk-apks.zip",
       "publishedAt": "2026-11-04T08:14:26Z",
       "buildTimestampEpochMillis": 1793780066000,
