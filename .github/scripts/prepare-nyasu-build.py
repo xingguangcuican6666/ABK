@@ -1023,7 +1023,10 @@ def prepare_build(
         return
 
     kernel_repo = find_kernel_repo(kernel_root)
-    current_sublevel = sub_level or read_sublevel(kernel_root)
+    # GKI LTS uses X until the kernel source is checked out.
+    current_sublevel = read_sublevel(kernel_root) if not sub_level or sub_level == "X" else sub_level
+    if sub_level == "X":
+        print(f"LTS 模块补丁匹配使用源码版本: {kernel_version}.{current_sublevel}", flush=True)
     applied = []
     android = os.getenv("ABK_INPUT_ANDROID_VERSION") or os.getenv("ANDROID_VERSION", "")
     needs_sdk = any(p.sdk_enabled or (p.root / "patches" / f"{android}-{kernel_version}").is_dir()
