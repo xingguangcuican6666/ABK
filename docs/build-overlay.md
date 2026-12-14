@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 [Overlay v4 页面与事件](build-overlay-v4.md) · [官方示例](../overlay-v4.yaml)
 
 [Overlay v3 开发指南](build-overlay-v3.md) · [官方示例](../overlay-v3.yaml)
@@ -227,7 +229,7 @@ ABK_OVERLAY_FILE=/path/to/overlay.yaml gradle :app:testDebugUnitTest --rerun \
 3. 核对最终检查框中的仓库、分支、工作流文件。需要端到端验证时，再提交一项测试构建并在 GitHub Actions 查看实际分支和结果。
 4. 确认后将文件连同工作流依赖一起发布到目标分支。回滚时恢复上一份已验证配置和对应的工作流。删除文件会使该分支无法加载。
 
-App 会按仓库 ID 和实际分支隔离队列。读取失败不会把候选仓库保存为新选择。任务即将提交时会再次读取所选分支的配置。若解析结果与向导加载时不同，当前任务会失败，需要重新加载并检查。注释和空白不参与比较。
+App 会按仓库 ID 和实际分支隔离队列。仓库与分支可访问时，即使缺少 Overlay 或配置格式错误，仍可保存工作区。修复配置后才能构建。任务即将提交时会再次读取所选分支的配置。若解析结果与向导加载时不同，当前任务会失败，需要重新加载并检查。注释和空白不参与比较。
 
 ## 排错
 
@@ -304,3 +306,33 @@ Droidspaces 的配置与补丁参考
 三个新增实现分别使用 `root-providers/<实现名小写>/` 中的 SDK 模块。`module.prop` 固定上游仓库和提交，`patchpack.json` 为所选源码增加 ABK Release 管理器识别，保留原版管理器。更新源码时须同步核对签名和补丁上下文。补丁无法匹配时构建失败。
 
 这些实现只从外部模块接收 Linux 侧补丁，不接入 NyaSU 专属 Hook。KernelSU、BakaSU 和 SukiSU 自动依赖[公共 ABK Control 模块](module-manifest.md#公共-abk-control-模块)，接口仅供 ABK Release 和已有 root 调用。None 不接入 Control。管理器 APK 需自行安装，BakaSU 的 PR 调试包不属于正式版信任范围。NyaSU 仍沿用原有接入方式。
+
+## English
+
+### Legacy wizard
+
+For a new project start with the [v4 starter](templates.md#english). V1 configures the five built-in stages. The minimal example above enables only GKI. Commit overlay.yaml at the branch root and include every script and local action your workflows use. Register manual workflows on the default branch as well as the selected branch. Add owner/repo or its GitHub URL in Workspaces. A bare name uses your account. A blank branch follows the default. Review the target, five steps and workflow filename before dispatch.
+
+### File contract
+
+Use a single UTF-8 YAML document up to 65,536 bytes. The maximum nesting depth is ten. Avoid duplicate keys, collection aliases and unknown properties. Names are case sensitive. The only top-level keys are integer version 1, a nonempty workflows map and stages.
+
+| Target | Reference | Inputs |
+| --- | --- | --- |
+| gki | [kernel-custom.yml](../.github/workflows/kernel-custom.yml) | Android, kernel line, sublevel and security patch month |
+| custom_source | [kernel-source.yml](../.github/workflows/kernel-source.yml) | HTTPS source URL, ref, defconfigs including gki_defconfig, version overrides |
+| oneplus | [oneplus-custom.yml](../.github/workflows/oneplus-custom.yml) | CPU, device manifest and platform options |
+
+Use filenames only, matching `[A-Za-z0-9_][A-Za-z0-9_.-]*\.ya?ml`. Renaming a workflow does not change its inputs. Copy the reference workflow_dispatch declarations. The three field lists above include keys that may be sent even when empty.
+
+Each stage appears once. Keep target first for repository, target, preset and queue selection. Reorder version, root, features and extras as needed. Source validation follows version. Use nonblank title, hint, next and confirm strings up to 240 UTF-16 units or omit them for localized defaults. Quote YAML-sensitive strings. V1 cannot define arbitrary controls, scripts, network callbacks or extra workflow fields.
+
+In extras set oneplus to true to show that stage on OnePlus. The default is false. A nonempty unique sections list orders summary, kernel_options, modules and stamp. Hidden sections retain saved values. OnePlus sends module URLs but omits custom kernel options, version and build time. For OnePlus consider [modules, summary].
+
+### Wire format and recovery
+
+- ref selects the build branch. source_ref selects the source revision. Send version_overrides as a single JSON string. Overlay version and the build label named version have separate meanings.
+- Boolean strings are true or false. OnePlus uses ksu_variant and enable_susfs. The other targets use kernelsu_variant and the inverse cancel_susfs.
+- Separate nyasu_modules, defconfigs and custom_kernel_options entries with newlines. For Kconfig use CONFIG_EXAMPLE=y or # CONFIG_EXAMPLE is not set.
+- In features, modules replaces the default order. Do not duplicate entries. Older clients reject unknown fields. The table above maps directory names to workflow switches. Compatibility checks still apply. LTS uses X and lts together.
+- If the file is unavailable, check case, branch and access. If parsing fails, reduce to the minimal example and restore fields gradually. For submission failures compare the target inputs with the registered workflow and use the [recovery guide](templates.md#recovery). Deploy compatible clients before adding new keys.

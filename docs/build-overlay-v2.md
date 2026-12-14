@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 # ABK Overlay SDK v2
 
 在所选分支根目录创建 `overlay.yaml`，将下面的例子复制进去。把 `build-demo.yml` 改成同一仓库中实际存在的 workflow 文件名。工作流需要声明 `workflow_dispatch`，并接受示例中的输入。新增表单和步骤不需要重新编译 App。
@@ -137,3 +139,35 @@ i18n:
 - 首页按当前分支的工作流文件、工作流名称和内核产物识别构建。提交标题不参与判断。对名称不明确的工作流，完整刷新会额外检查最近最多五次成功运行的产物。可用 `artifact_prefixes` 补充特有的内核产物前缀。
 - `roots` 控制刷写页的 Root 筛选项。省略时从当前工作区的构建队列和已解析参数中收集。自定义表单可用 `root_input` 指向实际派发的字段名。缺少可识别参数的历史运行只在「全部」下展示。
 - `prebuilt: false` 隐藏预编译入口。默认读取当前仓库的 Releases，未指定 `tag_prefix` 时按内核附件和兼容的全功能包标签识别。GitHub Releases 属于整个仓库，同仓库的不同分支可配置不同标签前缀。访客未选工作区时使用 App 默认发布源。
+
+## English
+
+### Forms
+
+Copy the YAML above to the selected branch. In the sample, enter weekly, enable custom algorithms and select LZ4 and ZSTD. Disabling the option omits the two dependent fields, so the workflow must allow omission or define defaults.
+
+Define 1–32 steps with unique IDs. Keep step one visible. Use nonempty components or a single type. Optional fields include title, hint, next, confirm, spacing (0–48 dp), layout (flat or cards), validate (source) and oneplus. Templates can be overridden by field. Child lists are replaced together. IDs are unique within each step, including inside cards.
+
+Conditions use == and !=. Reference earlier fields by ID or step.id. visible_if hides fields from validation and submission. enabled_if disables editing and uses defaults. Hidden choices are excluded. Required booleans accept false. Quote YAML words such as on and off and formatted versions.
+
+| Control | Behavior |
+| --- | --- |
+| card, expandable, notice | Group children, collapse initially or display title and description. |
+| switch, checkbox | Boolean, false by default. |
+| text_input, number_input, slider | Up to 4096 characters, integers default to 0–100, slider span at most 10000. |
+| radio_card, select, multi_select | Scalar options or label/value pairs. Values must be unique and comma-free. |
+| review, summary | Preview dispatch values. Confirmation is generated automatically. |
+| target_picker, kernel_picker, source_picker | Native target, repository, plans, kernel version, source and device selection. |
+| root_picker, features, kernel_options, module_picker, stamp | Native Root, ordered features, kernel settings, modules and version information. |
+
+### Localization, dispatch and workspaces
+
+Use quoted @keys in titles, hints, next, confirm, descriptions and option labels. Lookup follows locale tag, language, default, en and first available translation. Display translations never change submitted values.
+
+Use workflow or dispatch.workflow for one workflow. Multiple workflows use gki, custom_source and oneplus with target_picker on the first step. Only .yml and .yaml filenames are accepted. The selected branch is the dispatch ref. Explicit inputs are the default. inherit copies native fields before overrides. Map constants, $step.id, native $inputs fields, build target, Root variant, kernel fields or repository branch. Multiple selections join in definition order with commas unless overridden. Missing native fields are omitted.
+
+Files are limited to 64 KiB, 160 expanded controls, depth six and 25 final fields. Values persist locally and in queues. Keep secrets out of ordinary fields. Use workflow environment variables for user input. Form state is scoped to repository, branch and YAML digest. Reload after changes.
+
+Save a repository, branch and optional name in Workspaces. Saving again renames the entry. Removing a favorite leaves data intact. Presets, module repositories, history and filters follow the workspace. Device settings and the download directory are shared. Wait for monitored tasks or downloads before switching. Remote tasks continue.
+
+The workspace example above configures roots and root_input for filtering, artifact_prefixes for kernel detection, release_repo and tag_prefix for releases. Set prebuilt to false to hide prebuilt images. Unknown variants appear under All. Full refresh may inspect artifacts of up to five recent successful runs. Commit titles are ignored.

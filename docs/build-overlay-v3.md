@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 [统一模块清单](module-manifest.md)
 
 # Overlay v3 开发指南
@@ -116,3 +118,23 @@ module_index:
 选择该仓库后，App 在模块选择器和确认页显示“示例模块 → 网络增强”。已经手动选择的功能不会重复显示为自动依赖。取消选择后重新计算，自动依赖不写回预设，也不增加工作流参数。
 
 input 指向工作流字段，values 默认为 true。还可使用 build.target、root.variant 或 always。targets 和 roots 限制适用范围。repository 用于匹配已选仓库地址。索引只负责预览，不授予下载或执行权限。未登记的外部仓库依赖会在工作流读取实际清单后解析，最终以构建日志为准。
+
+## English
+
+### Declarative forms and bindings
+
+Use the complete compile.yml example above with an overlay.yaml at the branch root. Standalone v3 does not downgrade automatically. For compatibility retain the two marker lines above. Newer clients recognize abk-overlay-v3-deps, abk-overlay-v3-ui and abk-overlay-v3. A declared extension must exist, match the version and parse successfully. Each file is limited to 64 KiB.
+
+Templates, expressions, translations and dispatch rules follow [v2](build-overlay-v2.md). Options may include descriptions. Hidden custom values are omitted. With inherit enabled, hidden controls do not remove inherited native fields. Prefer explicit mappings for custom workflows.
+
+Use bind for presets, queue integration and device compatibility. Bound values override defaults. See the control-to-bind table above for exact names. Multiple workflows require an always-visible build.target radio_card on the first step with options matching the workflow keys. Use root.variant for native choices, ordinary radio cards for custom providers. Available algorithms and virtualization options depend on the kernel. Passwords and arbitrary properties cannot be bound.
+
+Use plan_tools for plans, queue and status, gki_versions for kernel selection, source_editor with validate set to source for source inspection and defconfigs, device_picker for OnePlus, kernel_options for configuration and module_picker for external modules. The older target_picker, kernel_picker, source_picker, root_picker, features and stamp controls belong to previous protocols.
+
+### Presentation and dependencies
+
+Use [built-in icon names](../app/src/main/java/com/abk/kernel/data/model/OverlayIconNames.kt) such as memory or phone_android. Names are validated offline. The icon control accepts a title. Cards and expandable groups accept icons. Set expanded for initial visibility. Collapsing preserves field IDs, validation and submission. Use visible_if to omit values.
+
+Radio styles include icon_cards with optional per-choice icons and choice_panel with outlined selection. Multi-select chips wrap at three per row or earlier. Preview text fields bind to version or build_time and can supply the collapsed summary.
+
+In module_index, input references a workflow field, build.target, root.variant or always. Values default to true. Restrict by targets and roots. Match external sources by repository. Automatic dependencies are recalculated, deduplicated and excluded from saved presets and dispatch fields. The index previews relationships only. The build resolves actual manifests and reports the final graph.

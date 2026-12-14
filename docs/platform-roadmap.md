@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 # ABK 构建平台后续方案审阅稿
 
 本文记录待审阅的方向，不代表发布承诺。当前协议见 [Overlay v3](build-overlay-v3.md) 和 [模块清单 v1](module-manifest.md)。以下内容尚未作为完整功能交付。
@@ -77,3 +79,18 @@
 3. 工作流迁移顺序、缓存基准和 Runner 支持。
 4. 项目迁移方式和旧记录归属。
 5. 社区审核责任、版本晋级规则与拆仓条件。
+
+## English
+
+### Review draft
+
+These proposals are not release commitments. Begin with one known working project. Update one dependency, rebuild both revisions and compare inputs, cache hits and artifact provenance. Retain diagnostics for failed builds.
+
+1. **Plans and locks.** Generate a readable plan and abk.lock from one resolver. Record repository revisions, workflow and Overlay versions, module sources, configuration, patches, tools and packaging. Store references instead of secret material. Warn about private repository names on export. Prefer attaching locks to artifacts. Decide if users should also commit them. Provide rebuild, upgrade and export actions. Report missing inputs without falling back to latest. Timestamps, signatures and toolchains also affect reproducibility.
+2. **SDK and CLI.** Extract manifest parsing, graphs, constraints, planning, conflict detection, isolation and reporting. Keep provider-specific behavior with its provider. Compare old and new plans using shared fixtures. Implement validate, plan and lock before build. Support offline checks, indicate pending remote checks and document supported schema ranges. None should prepare without a NyaSU checkout.
+3. **Workflows.** Migrate GKI first, then custom sources and OnePlus. Use adapters for sources and packaging. Separate download, toolchain and object caches. Invalidate on architecture, compiler, configuration or source changes. Isolate untrusted caches and signing. Compare cold, warm and single-module rebuilds on hosted runners before tuning self-hosted environments.
+4. **Projects.** Use stable IDs and preserve favorites during migration. Keep branches, presets, module pins, history, queues and artifacts separate. Leave ambiguous records unassigned. Distinguish removing records, downloads and remote content. Test notifications and credentials across two branches and accounts. Device status follows the connected device.
+5. **Registry.** Record maintainers, provenance, compatibility, dependencies, changes and verification. Stable uses validated pins. Latest resolves a commit into the lock. Custom records an explicit revision and validation state. Check manifests and patches before representative builds. Retain the last stable version on failure. Bind review to content digests and repeat review when sources change.
+6. **Release boundaries.** Keep the app and default project in ABK. Split a generic SDK only after local and CI plans agree. Split official modules when release schedules require it. Keep NyaSU independent. Publish a compatible SDK first, then modules and finally project references. Roll back to a previously verified combination.
+
+Review privacy and lock storage first, followed by SDK compatibility, runner benchmarks, project migration and community review responsibilities.

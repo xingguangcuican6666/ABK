@@ -2,7 +2,9 @@
 
 Android ABK exposes a localhost-only HTTP API intended to be reached through `adb forward`.
 
-Default host and port:
+Android 端仅在本机回环地址提供 HTTP API，通过 adb forward 转发。下例先转发默认端口，再启动前台服务。
+
+默认地址和端口 / Default host and port:
 
 - Host: `127.0.0.1`
 - Port: `48765`
@@ -18,7 +20,7 @@ adb shell am start-foreground-service \
   --ei port 48765
 ```
 
-## Read endpoints
+## 读取接口 / Read endpoints
 
 - `GET /api/v1/health`
 - `GET /api/v1/session`
@@ -32,30 +34,32 @@ adb shell am start-foreground-service \
 - `GET /api/v1/tasks/{taskId}`
 - `GET /api/v1/tasks/{taskId}/download`
 
-## Write endpoints
+## 写入接口 / Write endpoints
 
 - `POST /api/v1/root-grants/{packageName}/allow`
-  - Body: `{ "allowed": true|false }`
+  - 请求体 / Body: `{ "allowed": true|false }`
 - `POST /api/v1/susfs/apply`
-  - Body: `SusfsConfig` JSON
+  - 请求体 / Body: `SusfsConfig` JSON
 - `POST /api/v1/runtime/modules/{moduleId}/enable`
-  - Body: `{ "enabled": true|false }`
+  - 请求体 / Body: `{ "enabled": true|false }`
 - `POST /api/v1/runtime/modules/{moduleId}/pending-uninstall`
-  - Body: `{ "pending": true|false }`
+  - 请求体 / Body: `{ "pending": true|false }`
 - `POST /api/v1/runtime/modules/{moduleId}/action`
 - `POST /api/v1/runtime/modules/{moduleId}/webui/exec`
-  - Body: `{ "command": "sh line", "options": { "cwd": "...", "env": { "KEY": "VALUE" } } }`
+  - 请求体 / Body: `{ "command": "sh line", "options": { "cwd": "...", "env": { "KEY": "VALUE" } } }`
 - `POST /api/v1/runtime/modules/{moduleId}/webui/spawn`
-  - Body: `{ "command": "binary", "args": ["--flag"], "options": { "cwd": "...", "env": { "KEY": "VALUE" } } }`
+  - 请求体 / Body: `{ "command": "binary", "args": ["--flag"], "options": { "cwd": "...", "env": { "KEY": "VALUE" } } }`
 - `POST /api/v1/install/module`
-  - Body: `{ "zipPath": "/path/on/device" }`
+  - 请求体 / Body: `{ "zipPath": "/path/on/device" }`
 - `POST /api/v1/install/apk`
-  - Body: `{ "apkPath": "/path/on/device" }`
+  - 请求体 / Body: `{ "apkPath": "/path/on/device" }`
 - `POST /api/v1/flash/image`
-  - Body: `{ "imagePath": "/path/on/device", "partition": "boot" }`
+  - 请求体 / Body: `{ "imagePath": "/path/on/device", "partition": "boot" }`
 - `POST /api/v1/diagnostics/export`
 
-## Task model
+## 任务模型 / Task model
+
+耗时写入返回 HTTP 202 和任务快照。按任务 ID 轮询下列接口，直到 state 为 succeeded 或 failed。若提供下载产物，在任务路径末尾追加 /download。
 
 Long-running writes return HTTP `202 Accepted` with a task snapshot:
 

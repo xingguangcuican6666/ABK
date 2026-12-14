@@ -1,5 +1,7 @@
 # ABK CLI
 
+[English guide](#english-guide) · [工作区与模块 / Workspaces and modules](../docs/templates.md)
+
 用于非Android设备快速触发ABK内核编译的命令行工具。
 
 A command-line tool to trigger ABK kernel builds from non-Android devices.
@@ -537,3 +539,37 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s cli/tests -v
 ## 许可证 / License
 
 GPL-3.0
+
+## English guide
+
+### Installation and account
+
+Use Python 3.10 or later. Run the script directly or link it into a directory on PATH as shown under Installation. Install cli/requirements.txt for signing and verification. PyNaCl and an RSA backend are required. The recommended backend is cryptography. The CLI also accepts pycryptodome and pycryptodomex.
+
+Start with `abk login` for browser authorization. Linux stores configuration under XDG_CONFIG_HOME or ~/.config/abk/config.json. Windows uses %APPDATA%\abk\config.json. Use `abk whoami` to check the current account. Fork and sync commands operate on the GitHub copy. Enable Actions in that repository before dispatch.
+
+### Choosing a build
+
+The examples above use shared command lines. Run `abk list` for kernel combinations or `abk list --oneplus` for device IDs. The CLI option set may differ from the app's Overlay.
+
+| Command options | Purpose |
+| --- | --- |
+| --sub-level and --os-patch-level | Custom build. Use numbers and YYYY-MM, or pair X with lts. Match Android and kernel lines. |
+| --matrix a14 | Build the Android 14 matrix. Other supported Android targets follow the same form. |
+| --matrix both, full or all-roots | Cross-version, full-feature or cross-provider workflows respectively. |
+| --oneplus --device oneplus_12_b | Use the OnePlus manifest for this device. |
+| --source-repo, --source-ref, --os-patch-level | Select an HTTPS source repository, branch or commit and security patch level. |
+| --ksu None, NyaSU or all | Choose no Root, NyaSU main or separate runs for both in the CLI. |
+| --build-module-repositories | Supply one URL per line. Legacy aliases are --nyasu-modules and --module-repositories. |
+
+Use the Kconfig examples above for assignments and unset lines. Preview the build plan before dispatch. Keep private source credentials separate from public build arguments. The CLI validates version strings, build times, algorithm names and device identifiers. Revision is accepted by custom 5.10, full and all-roots.
+
+Feature switches in the table above default to disabled for custom and single-target builds. Full-feature matrices have different defaults. Use the matching --no-* switch where available. Virtualization defaults to off. The on setting maps to 678 on older kernels. Use the numbered alternatives only for compatible targets.
+
+### Results and automation
+
+Use `abk status` and then `abk artifacts --run-id 12345 --download` with the actual run ID. Follow the signing section above to manage keys and verify downloads. Prefix commands with --json to obtain one stdout document containing schemaVersion 1 and cliVersion. This mode does not read stdin or open a browser. Help remains plain text. The packaged CLI provides `abk --json self-test` to check RSA, PyNaCl and CA data offline.
+
+### Contributing translations
+
+Add a lowercase JSON filename in cli/i18n, copy the keys from zh-cn.json and translate values. Register the canonical tag in LANGUAGE_CATALOGS, add legacy aliases as necessary and update the language table. Keep API names and device identifiers unchanged. Add new keys to Chinese first and synchronize all catalogs. Use the validation and offline test commands above. The CLI is licensed under GPL-3.0.

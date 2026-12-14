@@ -16,6 +16,20 @@
 
 </div>
 
+## 从这里开始
+
+- **编译内核**：Fork [ABK](https://github.com/xingguangcuican6666/ABK)，启用 Actions，在 App 添加工作区，选择[支持的版本](KERNEL_VERSION_SUPPORT.md)。
+- **开发自己的工作区**：用 [Overlay v4](docs/build-overlay-v4.md) 定义页面、事件和工作流参数。模板只生成参数回执。
+- **发布模块**：[模块清单](docs/module-manifest.md)定义版本和依赖，[示例教程](https://github.com/xingguangcuican6666/ABK_module_template/blob/main/GUIDE.md)演示 SDK 和 Linux 原生补丁。
+
+[开发指南与故障排查](docs/templates.md#中文) · [文档索引](docs/README.md)
+
+| GitHub 模板 | 入口文件 | 创建仓库 |
+| --- | --- | --- |
+| [ABK_template](https://github.com/xingguangcuican6666/ABK_template) | overlay.yaml + demo.yml | [使用模板](https://github.com/xingguangcuican6666/ABK_template/generate) |
+| [ABK_module_template](https://github.com/xingguangcuican6666/ABK_module_template) | module.prop + patchpack.json + patches/ | [使用模板](https://github.com/xingguangcuican6666/ABK_module_template/generate) |
+| [ABK_repo_template](https://github.com/xingguangcuican6666/ABK_repo_template) | abk-modules.json | [使用模板](https://github.com/xingguangcuican6666/ABK_repo_template/generate) |
+
 ## 支持我的工作
 
 如果你喜欢这个项目，欢迎在 Ko-fi 上为我点一杯咖啡喵
@@ -30,7 +44,7 @@ ABK 的目标是把手动 fork、启用 Actions、填写 GKI 或 OnePlus/Oplus �
 
 ## 快速入口
 
-- [Overlay v1 开发者指南](docs/build-overlay.md) · [构建向导配置模板](overlay.yaml)
+- [Overlay v4 开发者指南](docs/build-overlay-v4.md) · [构建向导配置模板](overlay.yaml)
 - 仓库主页：https://github.com/xingguangcuican6666/ABK
 - Releases：https://github.com/xingguangcuican6666/ABK/releases
 - Actions：https://github.com/xingguangcuican6666/ABK/actions
@@ -107,7 +121,7 @@ OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`an
 - 刷写内核属于高风险操作，可能导致无法开机、数据损坏或需要恢复出厂 boot 镜像。
 - 不建议在不确定设备分区、内核版本、Android 版本和安全补丁级别时强行构建或刷写。
 - 一加 ColorOS/OxygenOS 13 / 14 / 15 / 16 等设备兼容性仍需自行验证，异常情况下可能需要清除数据。
-- 外部构建模块可提供 NyaSU SDK 源码包和按内核版本组织的 Linux 补丁。None 构建只读取 Linux 补丁。构建前请审查源码与补丁。
+- 外部构建模块可提供 NyaSU SDK 源码包和按内核版本组织的 Linux 补丁。None 可应用兼容的 Linux 侧声明式步骤及原生补丁。构建前请审查源码与补丁。
 - ABK 仅面向合法授权设备和合法研究/自用场景。禁止用于灰黑产、未授权访问、绕过风控、作弊、窃取数据、破坏服务或其他违法违规用途。
 
 ## Stock Config
@@ -118,9 +132,9 @@ OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`an
 
 ## 外部构建模块
 
-在构建页的外部模块区域添加仓库。ABK 从 `main` 克隆每个仓库。None 构建应用模块里的 Linux 补丁。NyaSU 构建会克隆 `main` 并读取兼容的 SDK 模块包。还未迁移到 SDK 的仓库仍可贡献符合目录规则的 Linux 补丁。
+从模块配置选择目录条目或填写模块仓库地址。ABK 从 main 读取模块。根目录已有模块时优先使用根模块，否则扫描直接子目录。新模块推荐 module.prop 与 patchpack.json，按需添加 files/。NyaSU 源码扩展可使用 hooks.toml 与 src/。同仓库独立选择需[声明模块集](docs/templates.md#中文)。
 
-一个仓库可以在根目录放一个模块，也可以在直接子目录中放多个模块。NyaSU SDK 模块包含 `module.prop`、`hooks.toml` 和 `src/*.c`。所有 SDK 模块会一起校验，并由 NyaSU SDK 生成一份汇总补丁。SDK 模块和仅含 Linux 补丁的模块会分别应用在干净工作树中，最后再合并各树。补丁目录按以下顺序累加应用：
+以下三个目录的原生补丁依次累加。Android 专属路由目录（如 patches/android14-6.1/）另用带 common/ 前缀的路径。
 
 ```text
 patches/common/
@@ -136,7 +150,7 @@ ABK App 使用 Material 3 Expressive 风格设计，面向手机端完成完整�
 
 - 启动后检查 Root 权限。
 - 使用 GitHub Device Flow 登录并请求用户确认授权。
-- 选择构建仓库和分支，读取根目录的 [overlay.yaml](docs/build-overlay.md) 生成构建向导。
+- 选择构建仓库和分支，读取根目录的 [overlay.yaml](docs/build-overlay-v4.md) 生成构建向导。
 - 检查 fork 是否落后上游，并提示同步。
 - 根据当前内核版本生成推荐构建参数。
 - 触发 GitHub Actions 工作流并同步进度。

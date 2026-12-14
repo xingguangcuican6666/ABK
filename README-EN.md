@@ -16,6 +16,20 @@ An automation repository and Android app for building GKI, LOS-like source, and 
 
 </div>
 
+## Start here
+
+- **Build a kernel** — Fork [ABK](https://github.com/xingguangcuican6666/ABK), enable Actions, add a workspace in the app and choose a [supported version](KERNEL_VERSION_SUPPORT.md).
+- **Create a workspace** — Define pages, events and workflow inputs with [Overlay v4](docs/build-overlay-v4.md). The starter emits an input receipt.
+- **Publish a module** — Declare versions and dependencies in the [manifest](docs/module-manifest.md). Follow the [SDK and native Linux patch walkthrough](https://github.com/xingguangcuican6666/ABK_module_template/blob/main/GUIDE.md).
+
+[Developer guide and troubleshooting](docs/templates.md#english) · [Documentation](docs/README.md)
+
+| GitHub template | Entry files | Create repository |
+| --- | --- | --- |
+| [ABK_template](https://github.com/xingguangcuican6666/ABK_template) | overlay.yaml + demo.yml | [Use template](https://github.com/xingguangcuican6666/ABK_template/generate) |
+| [ABK_module_template](https://github.com/xingguangcuican6666/ABK_module_template) | module.prop + patchpack.json + patches/ | [Use template](https://github.com/xingguangcuican6666/ABK_module_template/generate) |
+| [ABK_repo_template](https://github.com/xingguangcuican6666/ABK_repo_template) | abk-modules.json | [Use template](https://github.com/xingguangcuican6666/ABK_repo_template/generate) |
+
 ## Support My Work
 
 If you like this project, please consider buying me a coffee to support its ongoing development!
@@ -30,7 +44,7 @@ The repository provides GitHub Actions kernel build workflows. The Android app h
 
 ## Quick Links
 
-- [Overlay v1 developer guide (Chinese)](docs/build-overlay.md) · [Build wizard template](overlay.yaml)
+- [Overlay v4 developer guide](docs/build-overlay-v4.md) · [Build wizard template](overlay.yaml)
 - Repository: https://github.com/xingguangcuican6666/ABK
 - Releases: https://github.com/xingguangcuican6666/ABK/releases
 - Actions: https://github.com/xingguangcuican6666/ABK/actions
@@ -108,7 +122,7 @@ The patches and the required defconfig list come from upstream [`ravindu644/Droi
 - Flashing kernels is high-risk and may cause boot failure, data loss, or require restoring a stock boot image.
 - Do not build or flash if you are unsure about the target partition, kernel version, Android version, or security patch level.
 - OnePlus ColorOS/OxygenOS 13 / 14 / 15 / 16 compatibility still needs device-side validation and may require data wiping in failure cases.
-- External build module repositories can contribute NyaSU SDK source packs and version-specific Linux patches. None builds use the Linux patches only. Review their source and patches before building.
+- External build module repositories can contribute NyaSU SDK source packs and version-specific Linux patches. None supports compatible Linux-side declarative steps and native patches. Review their source and patches before building.
 - ABK is intended only for devices and repositories you own or are explicitly authorized to use. Do not use it for unauthorized access, fraud, abuse, anti-risk bypassing, cheating, data theft, service disruption, or other illegal purposes.
 
 ## Stock Config
@@ -119,9 +133,9 @@ The build workflow auto-detects and applies this file. If the file is absent, th
 
 ## External Build Modules
 
-Add repositories in the build page's external module section. ABK clones each repository from `main`. None builds apply Linux patches from selected modules. NyaSU builds clone `main` and read compatible SDK module packs. Repositories that have not migrated to the SDK can still contribute Linux patches.
+Select a catalog entry or add a module URL. ABK reads main. A root module takes precedence over immediate subdirectories. Start with module.prop and patchpack.json, adding files/ as needed. NyaSU source extensions can use hooks.toml and src/. For independent selections within one repository, [declare a module set](docs/templates.md#english).
 
-A repository can contain one module at its root or several modules in immediate child directories. NyaSU SDK modules contain `module.prop`, `hooks.toml`, and `src/*.c`. ABK validates all SDK modules together and asks the NyaSU SDK to generate one aggregate patch. Linux patches from SDK and patch-only modules are applied in separate clean worktrees, then the trees are merged. Patch directories are cumulative and applied in this order:
+The three native patch directories below apply cumulatively. Android-specific routed diffs such as patches/android14-6.1/ add a common/ path prefix.
 
 ```text
 patches/common/
@@ -137,7 +151,7 @@ The ABK app follows a Material 3 Expressive design direction and targets an end-
 
 - Check root permission on startup.
 - Use GitHub Device Flow and ask the user to confirm authorization.
-- Select a repository and branch. The app loads [overlay.yaml](docs/build-overlay.md) from the branch root to configure the wizard.
+- Select a repository and branch. The app loads [overlay.yaml](docs/build-overlay-v4.md) from the branch root to configure the wizard.
 - Check whether the fork is behind upstream and prompt for sync.
 - Detect the current kernel version and prefill recommended build parameters.
 - Dispatch GitHub Actions workflows and sync progress.
