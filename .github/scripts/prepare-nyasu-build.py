@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -143,14 +144,85 @@ PROVIDERS = provider_catalog()
 ROOT_SOLUTIONS = ("None", "NyaSU", *PROVIDERS)
 
 
-def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: str,
-                    provider_pack: Path | None = None) -> list[Manifest]:
-    """Validate before staging edits. Only checked-in adapters may own build stages."""
-    selected = []
+def builtin_index() -> dict[str, Path]:
+    """Index trusted local modules by manifest id, not by directory or URL."""
+    index = {}
+    for group in ("build-modules", "control-modules"):
+        for path in sorted((CATALOG / group).glob("*/module.prop")):
+            meta = read_manifest(path.parent)
+            if meta.module_id in index:
+                raise BuildPreparationError(f"内建模块 id 重复: {meta.module_id}")
+            index[meta.module_id] = path.parent
+    return index
+
+
+def stage_manifests(target: str, variant: str):
     for path in sorted((CATALOG / "build-catalog").glob("*/module.prop")):
         meta = read_manifest(path.parent)
         if meta.accepts("abkTargets", target) and meta.props.get("abkVariant", variant) == variant:
-            selected.append(meta)
+            yield meta
+
+
+def builtin_url(directory: Path) -> str:
+    repo = os.getenv("GITHUB_REPOSITORY", "NawaMochi/ABK")
+    revision = os.getenv("GITHUB_SHA", "codex/abk-ui-build-flow")
+    return f"https://github.com/{repo}/tree/{revision}/{directory.relative_to(CATALOG)}"
+
+
+def resolve_dependencies(packs: list[ModulePack], target: str, variant: str) -> list[ModulePack]:
+    """Expand explicit roots and stage dependencies without fetching unselected repositories."""
+    index = builtin_index()
+    available = {}
+    for pack in packs:
+        if pack.module_id in available:
+            raise BuildPreparationError(f"模块 id 重复: {pack.module_id}")
+        available[pack.module_id] = pack
+    ordered = []
+    done = set()
+    stack = []
+
+    def visit(module_id):
+        if module_id in done:
+            return
+        chain = " → ".join([*stack, module_id])
+        if module_id in stack:
+            raise BuildPreparationError(f"模块依赖成环: {chain}")
+        if len(stack) >= 128:
+            raise BuildPreparationError(f"模块依赖过深: {chain}")
+        pack = available.get(module_id)
+        if pack is None:
+            directory = index.get(module_id)
+            if directory is None:
+                raise BuildPreparationError(f"缺少补丁依赖: {chain}")
+            found = discover_packs(directory, builtin_url(directory), root_solution=variant)
+            if len(found) != 1 or found[0].module_id != module_id:
+                raise BuildPreparationError(f"依赖模块不可用: {chain}")
+            pack = available[module_id] = found[0]
+            print(f"自动依赖: {chain}")
+        meta = read_manifest(pack.root)
+        if stack and meta.kind not in {"feature", "fix"}:
+            raise BuildPreparationError(f"依赖不能替换构建阶段: {chain}")
+        stack.append(module_id)
+        for dep in meta.items("depends"):
+            visit(dep)
+        stack.pop()
+        done.add(module_id)
+        ordered.append(pack)
+
+    for stage in stage_manifests(target, variant):
+        stack.append(stage.module_id)
+        for dep in stage.items("depends"):
+            visit(dep)
+        stack.pop()
+    for pack in packs:
+        visit(pack.module_id)
+    return ordered
+
+
+def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: str,
+                    provider_pack: Path | None = None) -> list[Manifest]:
+    """Validate before staging edits. Only checked-in adapters may own build stages."""
+    selected = list(stage_manifests(target, variant))
     for pack in packs:
         meta = read_manifest(pack.root)
         if meta.module_id == "abk_control" and (pack.root != CONTROL_PACK or provider_pack is None):
@@ -509,19 +581,18 @@ def prepare_module_worktrees(
 
 def builtin_repositories():
     """Select sources only. Both origins go through discover_packs and SDK planning."""
-    root = Path(__file__).resolve().parents[2] / "build-modules"
-    repo = os.getenv("GITHUB_REPOSITORY", "NawaMochi/ABK")
-    revision = os.getenv("GITHUB_SHA", "codex/abk-ui-build-flow")
-    for directory in sorted(root.iterdir()):
+    for directory in sorted((CATALOG / "build-modules").iterdir()):
         key = directory.name
         if not (directory / "module.prop").is_file():
             continue
         meta = read_manifest(directory)
+        if "abkFlag" not in meta.props and "abkInput" not in meta.props:
+            continue  # Dependency-only module, no direct workflow switch.
         flag = meta.props.get("abkFlag", "")
         if not re.fullmatch(r"ABK_(FEATURE|BUILD)_[A-Z0-9_]+", flag):
             raise BuildPreparationError(f"{key}: 缺少有效的 abkFlag")
         if os.getenv(flag, "").lower() in (meta.items("abkValues") or ("true",)):
-            yield directory, f"https://github.com/{repo}/tree/{revision}/build-modules/{key}"
+            yield directory, builtin_url(directory)
 
 
 def host_operations(android, kernel, sublevel, operations, workspace):
@@ -832,6 +903,16 @@ def prepare_control(root_source, applied, kernel_version, sublevel, work, *, var
         env["ABK_BUILD_TIME"] = env["ABK_BUILD_BUILD_TIME"]
     for key in ("USE_BBG", "ENABLE_SUSFS", "USE_KPM"):
         env.setdefault("ABK_FEATURE_" + key, os.getenv(key, "false"))
+    # Record effective built-in flags, including modules pulled in only by dependencies.
+    for pack, _ in applied:
+        if pack.root.parent != CATALOG / "build-modules":
+            continue
+        meta = read_manifest(pack.root)
+        flag = meta.props.get("abkFlag", "")
+        if flag.startswith("ABK_FEATURE_"):
+            env[flag] = "true"
+        elif flag == "ABK_BUILD_VIRTUALIZATION_SUPPORT" and env.get(flag) not in meta.items("abkValues"):
+            env[flag] = "on"
     manifest.write_text("".join(rows), encoding="utf-8")
     control = root_source / "kernel/abk_control"
     generated = control / "build_manifest.c"
@@ -885,7 +966,6 @@ def prepare_build(
     if root_solution in PROVIDERS:
         provider = kernel_root / "KernelSU"
         provider_pack, url = checkout_provider(root_solution, provider)
-        module_repositories.append((CONTROL_PACK, "builtin:abk_control"))
         module_repositories.append((provider_pack, url))
     module_repositories.extend(builtin_repositories())
     packs = [
@@ -894,6 +974,7 @@ def prepare_build(
         for pack in discover_packs(repository_root, url, root_solution=root_solution)
     ]
     target = os.getenv("ABK_TARGET", "gki")
+    packs = resolve_dependencies(packs, target, root_solution)
     catalog = resolve_catalog(packs, target, root_solution, kernel_version, provider_pack)
     print("构建模块:", ", ".join(f"{m.kind}/{m.module_id}" for m in catalog))
 
@@ -921,14 +1002,15 @@ def prepare_build(
     if provider is not None:
         if not any(pack.root == provider_pack for pack, _ in applied):
             raise BuildPreparationError(f"{root_solution} 未应用管理器兼容模块")
-        metadata = read_manifest(provider_pack).props
-        if not any(pack.root == CONTROL_PACK for pack, _ in applied):
-            raise BuildPreparationError(f"{root_solution} 未应用 ABK Control")
-        stage_provider_control(provider, worktree_root / "sdk-only", metadata["abkControlAdapter"])
-        features = [(pack, children) for pack, children in applied
-                    if pack.root not in (provider_pack, CONTROL_PACK)]
-        prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
-                        variant=root_solution, branch=metadata["rootCommit"])
+        if any(pack.root == CONTROL_PACK for pack in packs):
+            metadata = read_manifest(provider_pack).props
+            if not any(pack.root == CONTROL_PACK for pack, _ in applied):
+                raise BuildPreparationError(f"{root_solution} 未应用 ABK Control")
+            stage_provider_control(provider, worktree_root / "sdk-only", metadata["abkControlAdapter"])
+            features = [(pack, children) for pack, children in applied
+                        if pack.root not in (provider_pack, CONTROL_PACK)]
+            prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
+                            variant=root_solution, branch=metadata["rootCommit"])
         integrate_nyasu(kernel_repo, provider)
         print(f"{root_solution} 已接入 {kernel_repo}，未集成 NyaSU Root 实现")
     elif active_nyasu_root is not None:
@@ -941,6 +1023,31 @@ def prepare_build(
         )
     else:
         print(f"None Root 方案已应用 {len(packs)} 个模块的 Linux 补丁; kernel={kernel_version}.{current_sublevel}")
+
+
+def overlay_index() -> str:
+    """Publish only display metadata. Execution always reads the actual module.prop files."""
+    directories = list(builtin_index().values())
+    for group in ("root-providers", "build-catalog"):
+        directories.extend(p.parent for p in sorted((CATALOG / group).glob("*/module.prop")))
+    rows = []
+    for path in directories:
+        m = read_manifest(path)
+        row = {"id": m.module_id, "name": m.props.get("name", m.module_id)}
+        if m.kind == "root":
+            row.update(input="root.variant", values=[m.props["abkVariant"]])
+        elif m.kind in ("kernel", "packager"):
+            row.update(input="build.target", values=m.items("abkTargets"))
+        elif "abkInput" in m.props:
+            row.update(input=m.props["abkInput"], values=m.items("abkValues") or ["true"])
+        if m.items("abkTargets"):
+            row["targets"] = m.items("abkTargets")
+        if m.items("abkRoots"):
+            row["roots"] = m.items("abkRoots")
+        if m.items("depends"):
+            row["depends"] = m.items("depends")
+        rows.append("  - " + json.dumps(row, ensure_ascii=False))
+    return "module_index:\n" + "\n".join(rows) + "\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -956,6 +1063,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if (sys.argv[1:] if argv is None else argv) == ["--sync-overlay-index"]:
+        path = CATALOG / "overlay-v3.yaml"
+        body = path.read_text(encoding="utf-8")
+        start, end = "# BEGIN module index\n", "# END module index\n"
+        if body.count(start) != 1 or body.count(end) != 1 or body.index(start) >= body.index(end):
+            raise BuildPreparationError("overlay-v3.yaml 缺少唯一的模块索引区间")
+        body = body.partition(start)[0] + start + overlay_index() + end + body.partition(end)[2]
+        if len(body.encode()) > 65536:
+            raise BuildPreparationError("overlay-v3.yaml 超出 64 KiB")
+        path.write_text(body, encoding="utf-8")
+        return 0
     args = build_parser().parse_args(argv)
     try:
         prepare_build(

@@ -30,7 +30,7 @@ conflicts=example_legacy
 | abkKernels | 内核版本线，精确匹配。补丁级别、日期范围由 patchpack 继续检查 |
 | abkRoots | 允许的工作流 Root 值，KernelSU 使用 Official |
 | abkExcludeCpuPrefix | 禁用的 CPU 前缀 |
-| depends | 必须同时选择的补丁模块 ID。依赖顺序和环检测交给 SDK |
+| depends | 递归加载的补丁模块 ID，多个 ID 用逗号分隔 |
 | abkMinVersions | 每项写作 ID:整数。要求相应模块存在，若有顺序依赖还需填写 depends |
 | conflicts | 不允许同时存在的 ID，任意一方声明即生效 |
 
@@ -46,7 +46,26 @@ conflicts=example_legacy
 
 内核和打包清单描述现有工作流阶段，具体下载、编译和打包命令仍在工作流内。新增此类适配器还需要实现相应工作流。外部补丁仓库不能注册阶段处理器。仅受信任的内建功能目录读取 abkFlag 和 abkValues，默认启用值为 true。abkInput 标注 Overlay 对应字段，always 表示随目标启用。应用测试检查目标与字段的一致性。外部仓库按用户选择接入，不读取这些开关。
 
-未声明 abkSchema 的旧版 SDK 模块默认归为 feature，只有 patches 目录的旧式仓库按 fix 处理。声明式模块仍需通过 SDK 操作校验。重复 ID、重复键、未知协议、目标不匹配和冲突都会报错。构建不会自动下载依赖或擅自改选其他实现。
+未声明 abkSchema 的旧版 SDK 模块默认归为 feature，只有 patches 目录的旧式仓库按 fix 处理。声明式模块仍需通过 SDK 操作校验。重复 ID、重复键、未知协议、目标不匹配和冲突都会报错。构建不会根据缺失的 ID 猜测远端仓库地址或切换 Root 实现。
+
+## 自动加载依赖
+
+构建从当前目标、打包器、Root 实现、已开启功能和用户选定的外部仓库开始。解析器先复用已选择的模块，再按 ID 从 build-modules 和 control-modules 查找缺失项。仅 feature 和 fix 可作为补丁依赖。内建模块可以省略 abkFlag 和 abkInput，仅由其他模块引用。
+
+例如在 module.prop 中写入以下内容，即使用户没有手动打开网络增强，也会将它加入构建。
+
+```properties
+depends=abk_networking
+abkMinVersions=abk_networking:100
+```
+
+共享依赖只加载一次。解析器会报告缺失路径或循环链，再对完整集合检查版本、冲突、构建目标和 Root 约束。SDK 负责执行分组和补丁排序。abkMinVersions 单独使用不会触发加载。外部依赖若不在内建目录内，需由用户选择相应仓库。构建日志中的“自动依赖”列出实际补入的路径。
+
+修改清单后，在仓库根目录运行以下命令并一并提交更新的 Overlay。测试会检查生成区与清单是否同步。
+
+```sh
+python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index
+```
 
 ## 公共 ABK Control 模块
 

@@ -293,6 +293,7 @@ class BuildWizardTest {
         snapshot("overlay-target")
         compose.runOnIdle { page.value = "root" }
         compose.onNodeWithText("BakaSU").performClick()
+        compose.onNodeWithText("BakaSU → ABK Control").assertExists()
         compose.runOnIdle { assertEquals("BakaSU", config.value.kernelsuVariant) }
         snapshot("overlay-root")
         compose.runOnIdle { page.value = "features" }

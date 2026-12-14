@@ -14,7 +14,8 @@ data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List
 data class FormSnapshot(
     val pages: List<FormPage>, val values: Map<String, String>, val disabled: Set<String>,
     val errors: Map<String, String>, val inputs: Map<String, String>, val review: List<ReviewItem>,
-    val bindings: Map<String, String> = emptyMap()
+    val bindings: Map<String, String> = emptyMap(),
+    val automatic: Map<String, ReviewItem> = emptyMap()
 )
 
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
@@ -50,7 +51,8 @@ data class OverlayForm(
     val translations: Map<String, Map<String, String>>,
     val workspace: WorkspaceRules,
     val strings: Map<String, String> = emptyMap(),
-    val schema: Int = 2
+    val schema: Int = 2,
+    val modules: List<OverlayModule> = emptyList()
 ) {
     fun localized(locale: java.util.Locale): OverlayForm {
         val labels = translations.mapValues { (_, variants) ->
@@ -63,7 +65,7 @@ data class OverlayForm(
             options = node.options.map { it.copy(label = text(it.label), description = text(it.description)) },
             children = node.children.map(::render)
         )
-        return copy(strings = labels, pages = pages.map { page ->
+        return copy(strings = labels, modules = modules.map { it.copy(name = text(it.name)) }, pages = pages.map { page ->
             val stage = page.stage
             page.copy(stage = stage.copy(title = stage.title?.let(::text), hint = stage.hint?.let(::text),
                 next = stage.next?.let(::text), confirm = stage.confirm?.let(::text)), nodes = page.nodes.map(::render))
@@ -166,13 +168,19 @@ data class OverlayForm(
                 raw.toBooleanStrictOrNull() else null
             ReviewItem(label, display ?: raw, boolean)
         }
-        return FormSnapshot(shown, values, disabled, errors, inputs, review, bindings)
+        val automatic = modules.automaticDependencies(config, inputs) { path ->
+            val label = strings["modules.incompatible"] ?: "Incompatible dependency"
+            errors.putIfAbsent(shown.last().stage.id, "$label · $path")
+        }.mapValues { (_, paths) ->
+            ReviewItem(strings["modules.automatic"] ?: "Automatic dependencies", paths.joinToString("\n"))
+        }
+        return FormSnapshot(shown, values, disabled, errors, inputs, review + automatic.values, bindings, automatic)
     }
 
     companion object {
         fun parse(root: Map<*, *>, source: String): BuildOverlay {
             val doc = root.obj("overlay")
-            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace")
+            doc.only("version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace", "module_index")
             val rules = doc["workspace"]?.obj("workspace").orEmpty()
             rules.only("roots", "root_input", "prebuilt", "release_repo", "tag_prefix", "artifact_prefixes")
             fun tokens(key: String): List<String> {
@@ -205,6 +213,27 @@ data class OverlayForm(
             val ids = mutableSetOf<String>()
             val types = mutableMapOf<String, String>()
             val v3 = doc["version"] == 3
+            val modules = if ("module_index" !in doc) emptyList() else {
+                val rows = doc["module_index"]
+                require(v3 && rows is List<*> && rows.size <= 128) { "module_index" }
+                rows.map { item ->
+                    val row = item.obj("module_index")
+                    row.only("id", "name", "input", "values", "targets", "roots", "depends", "repository")
+                    fun list(key: String): List<String> {
+                        if (key !in row) return emptyList()
+                        val entries = row[key]
+                        require(entries is List<*>) { "module_index.$key" }
+                        return entries.map { it.scalar() }
+                    }
+                    val id = row["id"].scalar()
+                    require(id.matches(Regex("[A-Za-z0-9_.-]+")))
+                    val repo = row["repository"]?.scalar().orEmpty()
+                    val input = row["input"]?.scalar() ?: if (repo.isNotEmpty()) "module_picker" else ""
+                    require((input == "module_picker") == repo.isNotEmpty())
+                    OverlayModule(id, row["name"]?.scalar() ?: id, input,
+                        list("values").ifEmpty { listOf("true") }, list("targets"), list("roots"), list("depends"), repo)
+                }.also { it.checkDependencies() }
+            }
             fun iconName(value: Any?, where: String) = value?.scalar()?.also {
                 require(it in overlayIconNames) { "$where.icon: unknown icon $it" }
             }
@@ -333,7 +362,7 @@ data class OverlayForm(
                 FormInput(name, join, literal)
             }
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace, schema = if (v3) 3 else 2))
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace, schema = if (v3) 3 else 2, modules = modules))
         }
     }
 }

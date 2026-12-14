@@ -6,7 +6,7 @@
 
 ```yaml
 # abk-overlay-v2: overlay-v2.yaml
-# abk-overlay-v3-ui: overlay-v3.yaml
+# abk-overlay-v3-deps: overlay-v3.yaml
 ```
 
 新版优先请求同分支的 v3。声明了 v3 但文件缺失、版本不符或解析失败时终止加载。每份文件上限为 64 KiB。
@@ -61,7 +61,7 @@ v3 将旧版整页控件拆开。按需放置 plan_tools（方案、队列和状
 
 ## 图标、折叠块和选项样式
 
-使用本节属性的仓库建议采用页首的双入口。支持组件样式的客户端识别 `abk-overlay-v3-ui`。只认识旧标记的客户端继续读取 v2。新版仍支持原来的 `abk-overlay-v3`。独立 v3 文件也可以直接放在 overlay.yaml 中，此时旧客户端不会自动降级。
+使用本节属性的仓库建议采用页首的双入口。支持依赖预览的客户端识别 `abk-overlay-v3-deps`，也支持此前的 `abk-overlay-v3-ui`。只认识旧标记的客户端继续读取 v2。新版仍支持原来的 `abk-overlay-v3`。独立 v3 文件也可以直接放在 overlay.yaml 中，此时旧客户端不会自动降级。
 
 下面的片段可以放入任意步骤的 components 列表。折叠只控制展示，已选值仍参与校验和提交。需要排除参数时请用 visible_if。标题和说明可替换成翻译键。
 
@@ -99,3 +99,20 @@ v3 将旧版整页控件拆开。按需放置 plan_tools（方案、队列和状
 | text_input | style 为 preview 时需绑定 version 或 build_time，复用实际版本和时间预览。放在折叠块中时已填写的预览字段会替代默认摘要 |
 
 步骤标题和以上组件共用[图标名称表](../app/src/main/java/com/abk/kernel/data/model/OverlayIconNames.kt)。使用小写下划线名称，如 memory、code、phone_android、shield。加载时会校验名称，图标来自 App 内置的 Material Icons，无需联网。
+
+## 依赖预览
+
+`module_index` 最多包含 128 项。内建模块由[清单生成命令](module-manifest.md#自动加载依赖)同步。自定义外部仓库的条目可放在生成区结束注释之后，继续缩进为同一列表的元素。下面是独立示例。
+
+```yaml
+module_index:
+  - {id: network, name: 网络增强, input: use_networking}
+  - id: example
+    name: 示例模块
+    repository: https://github.com/example/module
+    depends: [network]
+```
+
+选择该仓库后，App 在模块选择器和确认页显示“示例模块 → 网络增强”。已经手动选择的功能不会重复显示为自动依赖。取消选择后重新计算，自动依赖不写回预设，也不增加工作流参数。
+
+input 指向工作流字段，values 默认为 true。还可使用 build.target、root.variant 或 always。targets 和 roots 限制适用范围。repository 用于匹配已选仓库地址。索引只负责预览，不授予下载或执行权限。未登记的外部仓库依赖会在工作流读取实际清单后解析，最终以构建日志为准。

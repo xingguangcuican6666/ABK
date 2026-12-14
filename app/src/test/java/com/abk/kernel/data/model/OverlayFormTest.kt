@@ -105,7 +105,7 @@ class OverlayFormTest {
             val config = KernelSupport.normalize(KernelBuildConfig(buildTarget = target))
             val page = form.evaluate(config, repository, "dev", config.toInputMap())
             for (module in modules) {
-                val input = module.getProperty("abkInput")
+                val input = module.getProperty("abkInput") ?: continue
                 if (input == "always") continue
                 assertEquals(input, target in module.getProperty("abkTargets").split(","),
                     input in page.bindings.values)
@@ -125,5 +125,46 @@ class OverlayFormTest {
         val next = config.updateOverlayField(page, form.scope(repository), "options.debug", "true")
         assertEquals(mapOf("debug" to "true", "build_tag" to "saved"),
             form.evaluate(next, repository, "dev", next.toInputMap()).inputs)
+    }
+
+    @Test fun providerDependenciesAreTransientAndAppearInReview() {
+        val form = requireNotNull(BuildOverlay.parse(root.resolve("overlay-v3.yaml").readText()).form)
+            .localized(java.util.Locale.CHINA)
+        for (variant in listOf("BakaSU", "Official", "SukiSU", "None", "NyaSU")) {
+            val config = KernelSupport.normalize(KernelBuildConfig(kernelsuVariant = variant))
+            val state = form.evaluate(config, repository, "dev", config.toInputMap())
+            assertEquals(config.toInputMap(), state.inputs)
+            assertTrue(state.errors.isEmpty())
+            val automatic = state.review.filter { it.label == "自动依赖" }
+            if (variant in setOf("None", "NyaSU")) {
+                assertTrue(automatic.isEmpty())
+            } else {
+                val name = if (variant == "Official") "KernelSU" else variant
+                assertEquals("$name → ABK Control", automatic.single().value)
+                assertEquals(automatic.single(), state.automatic["root.variant"])
+            }
+        }
+    }
+
+    @Test fun repositoryPreviewExpandsKnownTransitiveDependencies() {
+        val source = """
+            version: 3
+            workflow: demo.yml
+            module_index:
+              - {id: a, repository: https://github.com/example/a, depends: [b, c]}
+              - {id: b, depends: [c]}
+              - {id: c, roots: [NyaSU]}
+            steps:
+              - {id: pick, type: module_picker}
+        """.trimIndent()
+        val form = requireNotNull(BuildOverlay.parse(source).form)
+        val config = KernelBuildConfig(kernelsuVariant = "NyaSU", nyasuModules = listOf("https://github.com/example/a.git"))
+        val state = form.evaluate(config, repository, "dev", emptyMap())
+        assertEquals("a → b\na → b → c", state.automatic["module_picker"]?.value)
+        assertTrue(form.evaluate(config.copy(nyasuModules = emptyList()), repository, "dev", emptyMap()).automatic.isEmpty())
+        assertTrue(form.evaluate(config.copy(kernelsuVariant = "None"), repository, "dev", emptyMap()).errors.isNotEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            BuildOverlay.parse(source.replace("roots: [NyaSU]", "depends: [a]"))
+        }
     }
 }

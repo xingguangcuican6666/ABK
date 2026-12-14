@@ -518,7 +518,7 @@ def test_stage_catalog(target, variant):
     if variant in prepare.PROVIDERS:
         root = prepare.CATALOG / "root-providers" / prepare.PROVIDERS[variant]
         packs = prepare.discover_packs(root, "local", root_solution=variant)
-        packs += prepare.discover_packs(prepare.CONTROL_PACK, "builtin", root_solution=variant)
+    packs = prepare.resolve_dependencies(packs, target, variant)
     plan = prepare.resolve_catalog(packs, target, variant, "6.1", root)
     kinds = {m.kind: m.module_id for m in plan}
     assert kinds["kernel"] == f"abk_kernel_{target}"
@@ -597,3 +597,54 @@ def test_none_does_not_prepare_control(tmp_path, monkeypatch):
     prepare.prepare_build(root_solution="None", kernel_root=tmp_path, nyasu_root=tmp_path / "unused",
                           modules_input="", kernel_version="6.1", sub_level="118", worktree_root=tmp_path / "work")
     assert not list(tmp_path.iterdir())
+
+
+def dependency_fixture(directory, module_id, props=""):
+    directory.mkdir(parents=True)
+    (directory / "module.prop").write_text(f"id={module_id}\nversionCode=20\n{props}\n")
+    (directory / "patchpack.json").write_text('{"format":1,"steps":[]}')
+    return prepare.discover_packs(directory, "local")[0]
+
+
+def test_recursive_dependencies_and_explicit_selection(tmp_path, monkeypatch):
+    monkeypatch.setattr(prepare, "CATALOG", tmp_path)
+    root = dependency_fixture(tmp_path / "external", "root_module", "depends=a,b")
+    builtins = tmp_path / "build-modules"
+    dependency_fixture(builtins / "one", "a", "depends=shared")
+    dependency_fixture(builtins / "two", "b", "depends=shared")
+    leaf = dependency_fixture(builtins / "three", "shared")
+    assert list(prepare.builtin_repositories()) == []
+    for initial in [[root], [root, leaf], [leaf, root]]:
+        result = prepare.resolve_dependencies(initial, "gki", "None")
+        assert [p.module_id for p in result] == ["shared", "a", "b", "root_module"]
+    dependency_fixture(builtins / "duplicate", "shared")
+    with pytest.raises(prepare.BuildPreparationError, match="id 重复"):
+        prepare.resolve_dependencies([root], "gki", "None")
+
+
+def test_cycle_and_missing_dependency_show_chain(tmp_path):
+    a = dependency_fixture(tmp_path / "one", "a", "depends=b")
+    b = dependency_fixture(tmp_path / "two", "b", "depends=c")
+    with pytest.raises(prepare.BuildPreparationError, match="a → b → c"):
+        prepare.resolve_dependencies([a, b], "gki", "None")
+    c = dependency_fixture(tmp_path / "three", "c", "depends=a")
+    with pytest.raises(prepare.BuildPreparationError, match="a → b → c → a"):
+        prepare.resolve_dependencies([a, b, c], "gki", "None")
+
+
+@pytest.mark.parametrize("dep,extra,reason", [
+    ("abk_control", "", "保留"),
+    ("abk_oplus_bbr", "", "abkTargets"),
+    ("abk_networking", "conflicts=abk_networking", "冲突"),
+    ("abk_networking", "abkMinVersions=abk_networking:101", "versionCode"),
+])
+def test_validate_auto_dependencies(tmp_path, dep, extra, reason):
+    pack = dependency_fixture(tmp_path / "external", "example", f"depends={dep}\n{extra}")
+    result = prepare.resolve_dependencies([pack], "gki", "None")
+    with pytest.raises(prepare.BuildPreparationError, match=reason):
+        prepare.resolve_catalog(result, "gki", "None", "6.1")
+
+
+def test_dependency_index_in_sync():
+    overlay = (prepare.CATALOG / "overlay-v3.yaml").read_text()
+    assert "# BEGIN module index\n" + prepare.overlay_index() + "# END module index" in overlay

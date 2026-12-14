@@ -315,6 +315,7 @@ open class GitHubRepository(
                 val entry = it.string()
                 val headers = entry.lineSequence().take(2).map { it.trim() }.toList()
                 val extension = when {
+                    "# abk-overlay-v3-deps: overlay-v3.yaml" in headers -> 3
                     "# abk-overlay-v3-ui: overlay-v3.yaml" in headers -> 3
                     "# abk-overlay-v3: overlay-v3.yaml" in headers -> 3
                     "# abk-overlay-v2: overlay-v2.yaml" in headers -> 2
