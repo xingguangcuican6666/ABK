@@ -441,7 +441,7 @@ private fun AbkMainScaffold(
     var selectedTab by rememberSaveable { mutableStateOf(AbkTab.Status) }
     var flashDetailPageVisible by rememberSaveable { mutableStateOf(false) }
     var settingsChildPageVisible by rememberSaveable { mutableStateOf(false) }
-    var buildPlanPageVisible by rememberSaveable { mutableStateOf(false) }
+    var buildPlanPageVisible by remember { mutableStateOf(false) }
     var moduleRepositoryPageVisible by rememberSaveable { mutableStateOf(false) }
     var rootAuthDetailPageVisible by rememberSaveable { mutableStateOf(false) }
     var managerPatchPageVisible by rememberSaveable { mutableStateOf(false) }

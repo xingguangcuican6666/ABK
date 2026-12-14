@@ -108,7 +108,6 @@ import com.abk.kernel.ui.components.AppSwitchItem
 import com.abk.kernel.ui.components.AppTextButton
 import com.abk.kernel.ui.components.AppTonalButton
 import com.abk.kernel.ui.components.AppTopBar
-import com.abk.kernel.ui.components.ObserveChildPageVisibility
 import com.abk.kernel.ui.components.ShimmerLinearProgress
 import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
@@ -168,22 +167,31 @@ fun BuildScreen(
     var showBuildSubmittedDialog by rememberSaveable { mutableStateOf(false) }
     var showSavePlanDialog by remember { mutableStateOf(false) }
     var showImportPlanDialog by remember { mutableStateOf(false) }
-    var showPlanLibraryPage by rememberSaveable { mutableStateOf(false) }
-    var showBuildQueuePage by rememberSaveable { mutableStateOf(false) }
-    var routeStack by rememberSaveable(repository, state.buildBranch, definition?.revision) { mutableStateOf(listOf<String>()) }
-    val route = routeStack.lastOrNull()?.let { form?.routes?.get(it) }
-    val kernelRoute = route?.nodes?.singleOrNull()?.type == "kernel_options"
-    LaunchedEffect(routeStack, form?.routes?.keys) {
-        if (routeStack.isNotEmpty() && route == null) routeStack = emptyList()
+    // Native destinations use a prefix forbidden in Overlay route identifiers.
+    var routeStack by rememberSaveable(repository, state.buildBranch, definition?.revision) {
+        mutableStateOf(listOf<String>())
     }
-    var showModulesPage by rememberSaveable(repository) { mutableStateOf(false) }
+    val currentPage = routeStack.lastOrNull()
+    val graphTitle = currentPage?.takeIf { it.startsWith(":graph:") }?.removePrefix(":graph:")
+    val route = currentPage?.let { form?.routes?.get(it) }
+    val kernelRoute = route?.nodes?.singleOrNull()?.type == "kernel_options"
+    val showModulesPage = currentPage == ":modules"
+    val showBuildQueuePage = currentPage == ":queue"
+    val showKernelOptionsPage = currentPage == ":options"
+    val showDefconfigEditorPage = currentPage == ":defconfig"
+    val workspaceReady = state.isLoggedIn && state.forkRepo != null && state.buildOverlay != null
+    val validStack = if (!workspaceReady) emptyList() else routeStack.takeWhile {
+        if (it.startsWith(":")) !it.startsWith(":graph:") || form != null
+        else form?.routes?.containsKey(it) == true
+    }
+    LaunchedEffect(routeStack, validStack) {
+        if (validStack != routeStack) routeStack = validStack
+    }
     val moduleTree = remember(definition, config, form) {
         val modules = definition?.modules.orEmpty()
         modules.moduleTree(modules.selectedModules(config, form?.inputs.orEmpty()))
     }
     val builtinCount = moduleTree.filter { it.module.repository.isBlank() }.distinctBy { it.module.id }.size
-    var showKernelOptionsPage by rememberSaveable { mutableStateOf(false) }
-    var showDefconfigEditorPage by rememberSaveable { mutableStateOf(false) }
     var planToolsExpanded by rememberSaveable { mutableStateOf(false) }
     var savePlanName by remember { mutableStateOf("") }
     var importPlanCode by remember { mutableStateOf("") }
@@ -242,11 +250,10 @@ fun BuildScreen(
     val canToggleKernelOptionClearAll = kernelOptionSearchQuery.isNotBlank() &&
         filteredKernelOptions.size != config.customKernelOptions.size
     val clearAllKernelOptionsTarget = !canToggleKernelOptionClearAll || clearAllKernelOptions
-    var graphTitle by rememberSaveable(repository, state.buildBranch, definition?.revision) { mutableStateOf<String?>(null) }
     var graphReset by remember { mutableIntStateOf(0) }
-    val expandGraph: (String) -> Unit = { graphReset = 0; graphTitle = it }
+    val expandGraph: (String) -> Unit = { graphReset = 0; routeStack = routeStack.navigateOverlay(":graph:$it") }
     val routeState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    val childPageVisible = graphTitle != null || route != null || showModulesPage || showPlanLibraryPage || showBuildQueuePage || showKernelOptionsPage || showDefconfigEditorPage
+    val childPageVisible = validStack.isNotEmpty()
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = childPageVisible,
         label = "build-child-page"
@@ -272,48 +279,25 @@ fun BuildScreen(
     }
 
     fun closeChildPage() {
-        if (graphTitle != null) {
-            graphTitle = null
-            return
-        }
-        if (routeStack.isNotEmpty()) routeStack = routeStack.navigateOverlay("")
-        showModulesPage = false
-        showPlanLibraryPage = false
-        showBuildQueuePage = false
-        showKernelOptionsPage = false
-        showDefconfigEditorPage = false
+        routeStack = routeStack.navigateOverlay("")
         kernelOptionSearchQuery = ""
         showKernelOptionActionMenu = false
         showClearKernelOptionsDialog = false
         clearAllKernelOptions = false
     }
 
-    val childPageBack = rememberChildPageBackController(
-        enabled = childPageVisible,
-        predictiveBackEnabled = state.predictiveBackEnabled,
-        onBack = ::closeChildPage,
-    )
+    val childPageBack = rememberBuildChildBack(validStack, state.predictiveBackEnabled,
+        onPlanPageVisibleChange, ::closeChildPage)
 
     fun openPlanLibraryPage() {
-        childPageBack.resetProgress()
-        showBuildQueuePage = false
-        showKernelOptionsPage = false
-        showDefconfigEditorPage = false
-        showPlanLibraryPage = true
+        routeStack = listOf(":plans")
     }
 
     fun openBuildQueuePage() {
-        childPageBack.resetProgress()
-        showPlanLibraryPage = false
-        showKernelOptionsPage = false
-        showDefconfigEditorPage = false
         kernelOptionSearchQuery = ""
-        showBuildQueuePage = true
+        routeStack = listOf(":queue")
     }
 
-    LaunchedEffect(routeStack, graphTitle) {
-        if (routeStack.isNotEmpty()) childPageBack.resetProgress()
-    }
     val eventHandler: (FormNode, String?) -> Unit = { node, value ->
         if (definition != null && form != null) {
             val result = definition.handleEvent(config, repository, state.buildBranch.orEmpty(),
@@ -324,7 +308,6 @@ fun BuildScreen(
                 if (destination.isEmpty()) {
                     if (route != null) childPageBack.requestDismiss()
                 } else {
-                    childPageBack.resetProgress()
                     routeStack = routeStack.navigateOverlay(destination)
                 }
             }
@@ -414,44 +397,23 @@ fun BuildScreen(
             title = stringResource(R.string.build_modules_page),
             summary = stringResource(R.string.build_modules_counts, builtinCount, config.nyasuModules.size),
             icon = "extension",
-            open = {
-                childPageBack.resetProgress()
-                showModulesPage = true
-            }
+            open = { routeStack = listOf(":modules") }
         )
     }
 
     fun openKernelOptionsPage() {
-        childPageBack.resetProgress()
-        showPlanLibraryPage = false
-        showBuildQueuePage = false
-        showDefconfigEditorPage = false
         kernelOptionSearchQuery = ""
-        showKernelOptionsPage = true
+        routeStack = listOf(":options")
     }
 
     fun openDefconfigEditorPage() {
-        childPageBack.resetProgress()
-        showPlanLibraryPage = false
-        showBuildQueuePage = false
-        showKernelOptionsPage = false
-        showDefconfigEditorPage = true
+        routeStack = listOf(":defconfig")
     }
 
     LaunchedEffect(isOnePlusBuild, showKernelOptionsPage) {
         if (isOnePlusBuild && showKernelOptionsPage) {
             closeChildPage()
         }
-    }
-
-    ObserveChildPageVisibility(
-        transition = childPageTransition,
-        onVisibleChange = onPlanPageVisibleChange,
-        onAfterExitAnimation = { childPageBack.resetProgress() }
-    )
-
-    DisposableEffect(Unit) {
-        onDispose { onPlanPageVisibleChange(false) }
     }
 
     if (showBuildSubmittedDialog) {
@@ -1478,6 +1440,24 @@ fun BuildScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun rememberBuildChildBack(
+    stack: List<String>,
+    predictive: Boolean,
+    onVisibleChange: (Boolean) -> Unit,
+    onBack: () -> Unit
+): com.abk.kernel.ui.components.ChildPageBackController {
+    // Navigation owns visibility. An interrupted animation must never keep the bar hidden.
+    val notify by rememberUpdatedState(onVisibleChange)
+    val visible = stack.isNotEmpty()
+    LaunchedEffect(visible) { notify(visible) }
+    DisposableEffect(Unit) { onDispose { notify(false) } }
+    // A completed swipe translates its page off screen. Never reuse that progress for its parent.
+    return key(stack) {
+        rememberChildPageBackController(visible, predictive, onBack)
     }
 }
 

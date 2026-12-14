@@ -301,6 +301,47 @@ class BuildWizardTest {
         compose.onNodeWithText("高级设置").assertExists()
     }
 
+    @Test fun moduleBackRestoresBottomBar() = checkModuleBack(false)
+    @Test fun predictiveModuleBackRestoresBottomBar() = checkModuleBack(true)
+
+    private fun checkModuleBack(predictive: Boolean) {
+        var stack by mutableStateOf(emptyList<String>())
+        var hidden by mutableStateOf(false)
+        var wizardBacks = 0
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                val child = rememberBuildChildBack(stack, predictive, { hidden = it }) {
+                    stack = stack.navigateOverlay("")
+                }
+                androidx.activity.compose.BackHandler(stack.isEmpty()) { wizardBacks++ }
+                Column {
+                    if (!hidden) Text("bottom bar")
+                    if (stack.isNotEmpty()) {
+                        androidx.compose.material3.Button(onClick = child::requestDismiss) { Text("return") }
+                    }
+                }
+            }
+        }
+        fun systemBack() {
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+        }
+        repeat(2) {
+            compose.runOnIdle { stack = listOf("modules") }
+            compose.onNodeWithText("bottom bar").assertDoesNotExist()
+            compose.runOnIdle { stack = stack.navigateOverlay(":graph:modules") }
+            compose.onNodeWithText("return").performClick()
+            compose.waitForIdle()
+            compose.runOnIdle { assertEquals(listOf("modules"), stack) }
+            compose.onNodeWithText("bottom bar").assertDoesNotExist()
+            if (it == 0) systemBack() else compose.onNodeWithText("return").performClick()
+            compose.onNodeWithText("bottom bar").assertExists()
+            compose.runOnIdle { assertEquals(emptyList<String>(), stack) }
+        }
+        systemBack()
+        compose.runOnIdle { assertEquals(1, wizardBacks) }
+    }
+
     @Test fun moduleGraphShowsSharedEdgesAndOpensDetails() {
         val definition = BuildOverlay.parse(java.io.File("../overlay-v4.yaml").readText()).form!!.localized(java.util.Locale.CHINA)
         val config = KernelBuildConfig(kernelsuVariant = "BakaSU", useZram = true, useNtsync = true)
