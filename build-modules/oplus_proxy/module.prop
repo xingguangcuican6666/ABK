@@ -6,3 +6,7 @@ versionCode=100
 priority=50
 abkTargets=oneplus
 abkExcludeCpuPrefix=mt
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_OPLUS_PROXY
+abkInput=use_proxy_optimization

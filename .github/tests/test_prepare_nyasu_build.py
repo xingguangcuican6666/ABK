@@ -508,3 +508,38 @@ def test_provider_catalog(variant):
     changes = "\n".join(s["new"] for s in steps)
     assert "com.abk.kernel" in changes
     assert "34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16" in changes
+
+
+@pytest.mark.parametrize("target", ["gki", "custom_source", "oneplus"])
+@pytest.mark.parametrize("variant", prepare.ROOT_SOLUTIONS)
+def test_stage_catalog(target, variant):
+    root = None
+    packs = []
+    if variant in prepare.PROVIDERS:
+        root = prepare.CATALOG / "root-providers" / prepare.PROVIDERS[variant]
+        packs = prepare.discover_packs(root, "local", root_solution=variant)
+    plan = prepare.resolve_catalog(packs, target, variant, "6.1", root)
+    kinds = {m.kind: m.module_id for m in plan}
+    assert kinds["kernel"] == f"abk_kernel_{target}"
+    assert kinds["packager"] == ("abk_packager_anykernel3" if target == "oneplus" else "abk_packager_bundle")
+    assert ("root" in kinds) == (variant != "None")
+
+
+def test_module_constraints_apply_to_external_and_builtin(tmp_path):
+    pack = tmp_path / "fix"
+    pack.mkdir()
+    (pack / "patchpack.json").write_text('{"format":1,"steps":[]}')
+    base = "id=test_fix\nname=fix\nversion=1\nversionCode=1\nabkSchema=1\n"
+    local = prepare.discover_packs(prepare.CATALOG / "build-modules" / "bbg", "local")
+
+    def resolve(properties):
+        (pack / "module.prop").write_text(base + properties)
+        external = prepare.discover_packs(pack, "external")
+        return prepare.resolve_catalog(local + external, "gki", "None", "6.1")
+
+    assert resolve("abkType=fix\ndepends=abk_bbg\nabkMinVersions=abk_bbg:100")[-1].kind == "fix"
+    for invalid in ("abkType=root", "abkType=packager", "abkType=kernel", "abkType=unknown",
+                    "abkKernels=5.10", "abkTargets=oneplus", "abkRoots=NyaSU", "conflicts=abk_bbg",
+                    "depends=missing", "abkMinVersions=abk_bbg:101", "id=other", "abkSchema=8"):
+        with pytest.raises(prepare.BuildPreparationError):
+            resolve(invalid)

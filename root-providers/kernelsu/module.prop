@@ -5,3 +5,6 @@ versionCode=1
 priority=100
 rootRepository=https://github.com/tiann/KernelSU.git
 rootCommit=64b69190d1afabf23262391cb55149ce078904ff
+abkSchema=1
+abkType=root
+abkVariant=Official

@@ -5,3 +5,6 @@ versionCode=1
 priority=100
 rootRepository=https://github.com/Baka-SU/BakaSU.git
 rootCommit=ee6f4c6d95aceb355856382e933b796e32df47d1
+abkSchema=1
+abkType=root
+abkVariant=BakaSU

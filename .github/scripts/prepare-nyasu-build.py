@@ -17,8 +17,6 @@ from urllib.parse import urlparse
 
 
 NYASU_REPOSITORY = "https://github.com/xingguangcuican6666/NyaSU.git"
-PROVIDERS = {"Official": "kernelsu", "BakaSU": "bakasu", "SukiSU": "sukisu"}
-ROOT_SOLUTIONS = ("None", "NyaSU", *PROVIDERS)
 GIT_NAME = "ABK build orchestrator"
 GIT_EMAIL = "abk-build@localhost"
 
@@ -85,11 +83,104 @@ def safe_name(value: str) -> str:
     return name[:64] or "module"
 
 
-def read_module_id(pack: Path) -> str:
-    for line in (pack / "module.prop").read_text(encoding="utf-8").splitlines():
-        if line.strip().startswith("id="):
-            return line.partition("=")[2].strip()
-    raise BuildPreparationError(f"缺少 module.prop 的 id 字段: {pack}")
+CATALOG = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class Manifest:
+    module_id: str
+    kind: str
+    props: dict[str, str]
+
+    def items(self, name: str) -> tuple[str, ...]:
+        return tuple(v.strip() for v in self.props.get(name, "").split(",") if v.strip())
+
+    def accepts(self, key: str, value: str) -> bool:
+        allowed = self.items(key)
+        return not allowed or value in allowed
+
+
+def read_manifest(directory: Path) -> Manifest:
+    path = directory / "module.prop"
+    if not path.exists():
+        return Manifest(safe_name(directory.name), "fix", {})
+    props = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key = key.strip()
+        if key in props:
+            raise BuildPreparationError(f"{path}: 重复字段 {key}")
+        props[key] = value.strip()
+    module_id = props.get("id", "")
+    kind = props.get("abkType", "feature")
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]+", module_id):
+        raise BuildPreparationError(f"{path}: 缺少或无效的 id")
+    if props.get("abkSchema", "1") != "1" or kind not in {"kernel", "root", "feature", "fix", "packager"}:
+        raise BuildPreparationError(f"{path}: 不支持的模块协议或类型")
+    if "abkSchema" in props and not (props.get("name") and props.get("version") and
+                                      re.fullmatch("[0-9]+", props.get("versionCode", ""))):
+        raise BuildPreparationError(f"{path}: 需要 name、version 和整数 versionCode")
+    return Manifest(module_id, kind, props)
+
+
+def provider_catalog():
+    providers = {}
+    for path in sorted((CATALOG / "root-providers").glob("*/module.prop")):
+        meta = read_manifest(path.parent)
+        variant = meta.props.get("abkVariant")
+        if meta.kind != "root" or not variant or variant in (*providers, "NyaSU", "None"):
+            raise BuildPreparationError(f"{path}: Root 实现声明无效或重复")
+        providers[variant] = path.parent.name
+    return providers
+
+
+PROVIDERS = provider_catalog()
+ROOT_SOLUTIONS = ("None", "NyaSU", *PROVIDERS)
+
+
+def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: str,
+                    provider_pack: Path | None = None) -> list[Manifest]:
+    """Validate before staging edits. Only checked-in adapters may own build stages."""
+    selected = []
+    for path in sorted((CATALOG / "build-catalog").glob("*/module.prop")):
+        meta = read_manifest(path.parent)
+        if meta.accepts("abkTargets", target) and meta.props.get("abkVariant", variant) == variant:
+            selected.append(meta)
+    for pack in packs:
+        meta = read_manifest(pack.root)
+        if meta.kind not in {"feature", "fix"} and not (
+            meta.kind == "root" and provider_pack == pack.root and meta.props.get("abkVariant") == variant
+        ):
+            raise BuildPreparationError(f"{pack.module_id}: 不能从补丁模块替换构建阶段")
+        selected.append(meta)
+    by_id = {m.module_id: m for m in selected}
+    if len(by_id) != len(selected):
+        raise BuildPreparationError("模块 id 重复")
+    for kind, expected in (("kernel", 1), ("packager", 1), ("root", int(variant != "None"))):
+        if sum(m.kind == kind for m in selected) != expected:
+            raise BuildPreparationError(f"{target}/{variant}: 需要 {expected} 个 {kind} 模块")
+    for m in selected:
+        for field, value in (("abkTargets", target), ("abkKernels", kernel), ("abkRoots", variant)):
+            if not m.accepts(field, value):
+                raise BuildPreparationError(f"{m.module_id}: {field} 不支持 {value}")
+        if any(os.getenv("CPU", "").startswith(prefix) for prefix in m.items("abkExcludeCpuPrefix")):
+            raise BuildPreparationError(f"{m.module_id}: 不支持当前 CPU")
+        conflicts = set(m.items("conflicts")).intersection(by_id)
+        if conflicts:
+            raise BuildPreparationError(f"{m.module_id}: 模块冲突 {sorted(conflicts)}")
+        for dep in m.items("depends"):
+            if dep not in by_id or by_id[dep].kind not in {"feature", "fix"}:
+                raise BuildPreparationError(f"{m.module_id}: 缺少补丁依赖 {dep}")
+        for rule in m.items("abkMinVersions"):
+            dep, _, minimum = rule.partition(":")
+            actual = by_id[dep].props.get("versionCode", "") if dep in by_id else ""
+            if not (minimum.isdecimal() and actual.isdecimal() and int(actual) >= int(minimum)):
+                raise BuildPreparationError(f"{m.module_id}: 需要 {dep} versionCode >= {minimum}")
+    return selected
 
 
 def discover_packs(
@@ -136,7 +227,7 @@ def discover_packs(
         if root_solution == "None" and not has_patches:
             continue
         if sdk_enabled:
-            module_id = read_module_id(root)
+            module_id = read_manifest(root).module_id
         else:
             module_id = safe_name(root.name)
         packs.append(ModulePack(
@@ -420,11 +511,13 @@ def builtin_repositories():
     revision = os.getenv("GITHUB_SHA", "codex/abk-ui-build-flow")
     for directory in sorted(root.iterdir()):
         key = directory.name
-        flag = "ABK_FEATURE_SUPP_OP" if key == "oneplus_8e" else "ABK_FEATURE_USE_" + key.upper()
-        enabled = os.getenv(flag, "false").lower() == "true"
-        if key == "virtualization":
-            enabled = os.getenv("ABK_BUILD_VIRTUALIZATION_SUPPORT") in {"678", "345", "123", "on"}
-        if enabled:
+        if not (directory / "module.prop").is_file():
+            continue
+        meta = read_manifest(directory)
+        flag = meta.props.get("abkFlag", "")
+        if not re.fullmatch(r"ABK_(FEATURE|BUILD)_[A-Z0-9_]+", flag):
+            raise BuildPreparationError(f"{key}: 缺少有效的 abkFlag")
+        if os.getenv(flag, "").lower() in (meta.items("abkValues") or ("true",)):
             yield directory, f"https://github.com/{repo}/tree/{revision}/build-modules/{key}"
 
 
@@ -491,7 +584,7 @@ def host_operations(android, kernel, sublevel, operations, workspace):
 def checkout_provider(variant: str, destination: Path) -> tuple[Path, str]:
     # Only the checked-in catalog may choose an upstream or a manager patch.
     pack = Path(__file__).resolve().parents[2] / "root-providers" / PROVIDERS[variant]
-    props = dict(line.split("=", 1) for line in (pack / "module.prop").read_text().splitlines() if "=" in line)
+    props = read_manifest(pack).props
     url, commit = props["rootRepository"], props["rootCommit"]
     if not url.startswith("https://") or not re.fullmatch("[a-f0-9]{40}", commit):
         raise BuildPreparationError(f"{variant} 源码地址或提交无效")
@@ -758,20 +851,8 @@ def prepare_build(
         for pack in discover_packs(repository_root, url, root_solution=root_solution)
     ]
     target = os.getenv("ABK_TARGET", "gki")
-    for pack in packs:
-        if not pack.sdk_enabled:
-            continue
-        props = dict(line.split("=", 1) for line in (pack.root / "module.prop").read_text().splitlines()
-                     if "=" in line and not line.startswith("#"))
-        if "abkTargets" in props and target not in props["abkTargets"].split(","):
-            raise BuildPreparationError(f"{pack.module_id} 不适用于 {target}")
-        excluded = props.get("abkExcludeCpuPrefix")
-        if excluded and os.getenv("CPU", "").startswith(excluded):
-            raise BuildPreparationError(f"{pack.module_id} 不支持 {excluded} 系列 CPU")
-    ids = [pack.module_id for pack in packs]
-    duplicates = sorted({module_id for module_id in ids if ids.count(module_id) > 1})
-    if duplicates:
-        raise BuildPreparationError(f"NyaSU 模块 id 重复: {', '.join(duplicates)}")
+    catalog = resolve_catalog(packs, target, root_solution, kernel_version, provider_pack)
+    print("构建模块:", ", ".join(f"{m.kind}/{m.module_id}" for m in catalog))
 
     if not packs and active_nyasu_root is None:
         print("None Root 方案未选择外部模块，跳过模块补丁准备")

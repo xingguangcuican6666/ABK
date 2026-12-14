@@ -5,3 +5,7 @@ description=LZ4KD、LZ4K Oplus 和 ZRAM 写回
 versionCode=100
 priority=50
 abkTargets=oneplus
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_OPLUS_LZ4KD
+abkInput=use_lz4kd

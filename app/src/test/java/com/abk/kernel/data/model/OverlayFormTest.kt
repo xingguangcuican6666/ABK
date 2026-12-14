@@ -94,4 +94,36 @@ class OverlayFormTest {
             }
         }
     }
+
+    @Test fun officialCatalogMatchesVisibleBindingsAndRootOptions() {
+        val overlay = BuildOverlay.parse(root.resolve("overlay-v3.yaml").readText())
+        val form = requireNotNull(overlay.form)
+        val modules = root.resolve("build-modules").listFiles()!!.filter { it.isDirectory }.map {
+            java.util.Properties().apply { it.resolve("module.prop").reader().use { stream -> load(stream) } }
+        }
+        for (target in overlay.workflows.keys) {
+            val config = KernelSupport.normalize(KernelBuildConfig(buildTarget = target))
+            val page = form.evaluate(config, repository, "dev", config.toInputMap())
+            for (module in modules) {
+                val input = module.getProperty("abkInput")
+                if (input == "always") continue
+                assertEquals(input, target in module.getProperty("abkTargets").split(","),
+                    input in page.bindings.values)
+            }
+            val choices = page.pages.flatMap { it.nodes }.single { it.bind == "root.variant" }.options
+            assertEquals(form.workspace.roots.toSet(), choices.map { it.value }.toSet())
+        }
+    }
+
+    @Test fun v3GuideIsStandaloneAndHiddenFieldsAreOmitted() {
+        val source = root.resolve("docs/build-overlay-v3.md").readText().replace("\r\n", "\n")
+            .substringAfter("version: 3\n").substringBefore("\n```")
+        val form = requireNotNull(BuildOverlay.parse("version: 3\n$source").form)
+        val config = KernelBuildConfig(overlayScope = form.scope(repository), overlayValues = mapOf("options.tag" to "saved"))
+        val page = form.evaluate(config, repository, "dev", config.toInputMap())
+        assertEquals(mapOf("debug" to "false"), page.inputs)
+        val next = config.updateOverlayField(page, form.scope(repository), "options.debug", "true")
+        assertEquals(mapOf("debug" to "true", "build_tag" to "saved"),
+            form.evaluate(next, repository, "dev", next.toInputMap()).inputs)
+    }
 }

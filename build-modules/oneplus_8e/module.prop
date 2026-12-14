@@ -5,3 +5,7 @@ description=GKI 一加 8E 支持
 versionCode=100
 priority=50
 abkTargets=gki
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_SUPP_OP
+abkInput=supp_op

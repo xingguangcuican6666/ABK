@@ -5,3 +5,7 @@ description=应用 NTsync 补丁
 versionCode=100
 priority=50
 abkTargets=gki,custom_source
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_NTSYNC
+abkInput=use_ntsync

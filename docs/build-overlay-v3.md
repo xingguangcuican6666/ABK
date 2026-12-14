@@ -1,3 +1,5 @@
+[统一模块清单](module-manifest.md)
+
 # Overlay v3 开发指南
 
 [完整示例](../overlay-v3.yaml)覆盖 GKI、类 LOS 和 OnePlus。入口仍为所选分支根目录的 `overlay.yaml`。可以直接写入 v3，或像本仓库一样在前两行分别写入以下注释，让旧版客户端继续使用原格式。
