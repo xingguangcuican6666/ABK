@@ -19,13 +19,14 @@ steps:
     icon: build
     components:
       - type: radio_card
+        style: icon_cards
         id: platform
         bind: build.target
         title: ""
         options:
-          - {value: gki, label: GKI}
-          - {value: custom_source, label: "@target.source"}
-          - {value: oneplus, label: OnePlus}
+          - {value: gki, label: GKI, icon: memory, description: "@ui.wizard_gki"}
+          - {value: custom_source, label: "@target.source", icon: code, description: "@ui.wizard_source"}
+          - {value: oneplus, label: OnePlus, icon: phone_android, description: "@ui.wizard_oneplus"}
       - type: plan_tools
   - id: version
     title: "@step.version"
@@ -40,6 +41,7 @@ steps:
     icon: shield
     components:
       - type: radio_card
+        style: choice_panel
         id: provider
         bind: root.variant
         title: ""
@@ -53,19 +55,22 @@ steps:
     title: "@step.features"
     icon: tune
     components:
-      - {type: switch, id: use_zram, title: "@input.use_zram", bind: use_zram, visible_if: "build.target != oneplus"}
-      - {type: switch, id: zram_full_algo, title: "@input.zram_full_algo", bind: zram_full_algo, visible_if: "use_zram == true"}
-      - {type: multi_select, id: zram_extra_algos, title: "@input.zram_extra_algos", bind: zram_extra_algos, visible_if: "zram_full_algo == false"}
-      - {type: switch, id: use_bbg, title: "@input.use_bbg", bind: use_bbg}
-      - {type: switch, id: use_ntsync, title: "@input.use_ntsync", bind: use_ntsync, visible_if: "build.target != oneplus"}
-      - {type: switch, id: use_networking, title: "@input.use_networking", bind: use_networking, visible_if: "build.target != oneplus"}
-      - {type: switch, id: use_rekernel, title: "@input.use_rekernel", bind: use_rekernel, visible_if: "build.target != oneplus"}
-      - {type: select, id: virtualization_support, title: "@input.virtualization_support", bind: virtualization_support, visible_if: "build.target != oneplus"}
-      - {type: switch, id: supp_op, title: "@input.supp_op", bind: supp_op, visible_if: "build.target == gki"}
-      - {type: switch, id: use_lz4kd, title: "@input.use_lz4kd", bind: use_lz4kd, visible_if: "build.target == oneplus"}
-      - {type: switch, id: use_bbr, title: "@input.use_bbr", bind: use_bbr, visible_if: "build.target == oneplus"}
-      - {type: switch, id: use_proxy_optimization, title: "@input.use_proxy_optimization", bind: use_proxy_optimization, visible_if: "build.target == oneplus"}
-      - {type: switch, id: use_unicode_bypass, title: "@input.use_unicode_bypass", bind: use_unicode_bypass, visible_if: "build.target == oneplus"}
+      - type: card
+        title: ""
+        children:
+          - {type: switch, id: use_zram, title: "@input.use_zram", bind: use_zram, visible_if: "build.target != oneplus"}
+          - {type: switch, id: zram_full_algo, title: "@ui.build_zram_full_algo", bind: zram_full_algo, visible_if: "use_zram == true"}
+          - {type: multi_select, style: chips, id: zram_extra_algos, title: "@ui.build_zram_custom_algo", bind: zram_extra_algos, visible_if: "zram_full_algo == false"}
+          - {type: switch, id: use_bbg, title: "@input.use_bbg", bind: use_bbg}
+          - {type: switch, id: use_ntsync, title: "@input.use_ntsync", bind: use_ntsync, visible_if: "build.target != oneplus"}
+          - {type: switch, id: use_networking, title: "@input.use_networking", bind: use_networking, visible_if: "build.target != oneplus"}
+          - {type: switch, id: use_rekernel, title: "@input.use_rekernel", bind: use_rekernel, visible_if: "build.target != oneplus"}
+          - {type: select, id: virtualization_support, title: "@input.virtualization_support", bind: virtualization_support, visible_if: "build.target != oneplus"}
+          - {type: switch, id: supp_op, title: "@input.supp_op", bind: supp_op, visible_if: "build.target == gki"}
+          - {type: switch, id: use_lz4kd, title: "@input.use_lz4kd", bind: use_lz4kd, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_bbr, title: "@input.use_bbr", bind: use_bbr, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_proxy_optimization, title: "@input.use_proxy_optimization", bind: use_proxy_optimization, visible_if: "build.target == oneplus"}
+          - {type: switch, id: use_unicode_bypass, title: "@input.use_unicode_bypass", bind: use_unicode_bypass, visible_if: "build.target == oneplus"}
       - template: extensions
         visible_if: build.target == oneplus
   - id: extras
@@ -75,8 +80,13 @@ steps:
     components:
       - type: kernel_options
       - template: extensions
-      - {type: text_input, id: version, title: "@input.version", bind: version}
-      - {type: text_input, id: build_time, title: "@input.build_time", bind: build_time}
+      - type: expandable
+        title: "@ui.wizard_stamp"
+        description: "@ui.wizard_defaults"
+        expanded: false
+        children:
+          - {type: text_input, style: preview, id: version, title: "@ui.build_custom_version_optional", bind: version}
+          - {type: text_input, style: preview, id: build_time, title: "@ui.build_custom_time_optional", bind: build_time}
 
 # Keep each target's existing input contract. Explicit bindings override defaults.
 dispatch:
@@ -154,3 +164,12 @@ i18n:
   input.version_overrides.os_patch_level: {zh: 安全补丁级别, en: Security patch level, ru: Уровень исправлений}
   input.version_overrides.kernel_version_override: {zh: 内核版本, en: Kernel version, ru: Версия ядра}
   error.required: {zh: 必填, en: Required, ru: Обязательное поле}
+  ui.wizard_gki: {"zh": "适用于通用内核设备", "en": "For generic kernel devices", "ru": "Для устройств с общим ядром"}
+  ui.wizard_source: {"zh": "从指定仓库和分支编译", "en": "Build from a repository and branch", "ru": "Сборка из репозитория и ветки"}
+  ui.wizard_oneplus: {"zh": "按一加或 Oplus 机型编译", "en": "Build for a OnePlus or Oplus model", "ru": "Сборка для модели OnePlus или Oplus"}
+  ui.build_zram_full_algo: {"zh": "启用完整算法支持 (LZO/LZ4/ZSTD 等)", "en": "Enable full algorithm support (LZO/LZ4/ZSTD, etc.)", "ru": "Полный набор алгоритмов (LZO/LZ4/ZSTD…)"}
+  ui.build_zram_custom_algo: {"zh": "自定义 ZRAM 算法", "en": "Custom ZRAM algorithms", "ru": "Свои алгоритмы ZRAM"}
+  ui.wizard_stamp: {"zh": "版本与时间", "en": "Version and time", "ru": "Версия и время"}
+  ui.wizard_defaults: {"zh": "跟随默认设置", "en": "Use defaults", "ru": "По умолчанию"}
+  ui.build_custom_version_optional: {"zh": "自定义版本名 (可选)", "en": "Custom version name (optional)", "ru": "Своё название версии (необязательно)"}
+  ui.build_custom_time_optional: {"zh": "自定义构建时间 (可选)", "en": "Custom build time (optional)", "ru": "Своё время сборки (необязательно)"}

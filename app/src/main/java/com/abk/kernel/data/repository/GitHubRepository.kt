@@ -314,7 +314,12 @@ open class GitHubRepository(
                 require(!it.source().request(65537L)) { "64 KiB" }
                 val entry = it.string()
                 val headers = entry.lineSequence().take(2).map { it.trim() }.toList()
-                val extension = listOf(3, 2).firstOrNull { "# abk-overlay-v$it: overlay-v$it.yaml" in headers }
+                val extension = when {
+                    "# abk-overlay-v3-ui: overlay-v3.yaml" in headers -> 3
+                    "# abk-overlay-v3: overlay-v3.yaml" in headers -> 3
+                    "# abk-overlay-v2: overlay-v2.yaml" in headers -> 2
+                    else -> null
+                }
                 val overlayPath = "overlay-v$extension.yaml"
                 val yaml = if (extension != null) {
                     val next = apiService.getFileRaw(owner, repo.name, overlayPath, branch)

@@ -57,6 +57,7 @@ class GitHubRepositoryNetworkTest {
         server.enqueue(MockResponse().setBody(java.io.File("../overlay-v3.yaml").readText()))
         assertTrue(repository.buildOverlay(repo) is Result.Success)
         assertEquals("/repos/NewLogin/Renamed/contents/overlay.yaml?ref=dev", server.takeRequest().path)
+        assertEquals("/repos/NewLogin/Renamed/contents/overlay-v3.yaml?ref=dev", server.takeRequest().path)
     }
 
     @Test

@@ -1112,7 +1112,7 @@ fun BuildScreen(
                     nativeControl(BuildStage.ids[index])
                 } else {
                     val page = form.pages.first { it.stage.id == stage?.id }
-                    OverlayControls(page.nodes, form, { id, value ->
+                    OverlayControls(page.nodes, form, config, { id, value ->
                         vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                     }) { type ->
                         when (type) {
@@ -2298,7 +2298,7 @@ private fun DeleteBuildPlanDialog(
 }
 
 @Composable
-private fun ConfigPreviewText(preview: String) {
+internal fun ConfigPreviewText(preview: String) {
     AppListItem(
         title = stringResource(R.string.build_config_preview),
         subtitle = preview,
@@ -2371,15 +2371,7 @@ internal fun BuildWizard(
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
             stage.icon?.let { name ->
-                val image = when (name) {
-                    "memory" -> Icons.Default.Memory
-                    "shield" -> Icons.Default.Shield
-                    "tune" -> Icons.Default.Tune
-                    "check" -> Icons.Default.Check
-                    "settings" -> Icons.Default.Settings
-                    "extension" -> Icons.Default.Extension
-                    else -> Icons.Default.Build
-                }
+                val image = overlayIcon(name)
                 Icon(image, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
             }
@@ -2446,26 +2438,32 @@ internal fun BuildTargetSelector(
             BUILD_TARGET_ONEPLUS -> Icons.Default.PhoneAndroid
             else -> Icons.Default.Code
         }
-        val tint by androidx.compose.animation.animateColorAsState(
-            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "target")
-        val shape = RoundedCornerShape(20.dp)
-        val base = if (LocalWizardStage.current?.flat == true) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
-        Row(Modifier.fillMaxWidth().clip(shape).background(base)
-            .background(tint.copy(alpha = if (active) .06f else 0f))
-            .border(1.dp, if (active) tint else Color.Transparent, shape)
-            .selectable(active, role = androidx.compose.ui.semantics.Role.RadioButton) {
-                if (!active) onSelect(target)
-            }.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(icon, null, Modifier.size(24.dp), tint = tint)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(buildTargetLabel(target), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold)
-                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (active) Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = tint)
+        WizardIconChoice(buildTargetLabel(target), stringResource(hint), icon, active, true) { onSelect(target) }
+    }
+}
+
+@Composable
+internal fun WizardIconChoice(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                              active: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "target")
+    val shape = RoundedCornerShape(20.dp)
+    val base = if (LocalWizardStage.current?.flat == true) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+    Row(Modifier.fillMaxWidth().clip(shape).background(base)
+        .background(tint.copy(alpha = if (active) .06f else 0f))
+        .border(1.dp, if (active) tint else Color.Transparent, shape)
+        .selectable(active, enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton) {
+            if (!active) onSelect()
+        }.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(icon, null, Modifier.size(24.dp), tint = tint)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (active) Icon(Icons.Default.CheckCircle, null, Modifier.size(20.dp), tint = tint)
     }
 }
 
@@ -2636,7 +2634,7 @@ private fun virtualizationSupportLabel(value: String): String = when (value) {
     else -> value
 }
 
-private fun buildVersionPreview(context: Context, config: KernelBuildConfig): String {
+internal fun buildVersionPreview(context: Context, config: KernelBuildConfig): String {
     val compact = config.version.filterNot { it.isWhitespace() }
     if (compact.isBlank()) {
         return context.getString(R.string.build_preview_default_version)
@@ -2646,7 +2644,7 @@ private fun buildVersionPreview(context: Context, config: KernelBuildConfig): St
     return context.getString(R.string.build_preview_value, preview)
 }
 
-private fun buildTimePreview(context: Context, buildTime: String): String {
+internal fun buildTimePreview(context: Context, buildTime: String): String {
     val input = buildTime.trim()
     if (input.isBlank() || input.equals("N", ignoreCase = true)) {
         val sample = ZonedDateTime.now(ZoneOffset.UTC).format(BUILD_TIME_FORMATTER)
@@ -3090,18 +3088,19 @@ internal fun WizardRoot(
 }
 
 @Composable
-private fun WizardRootChoice(
+internal fun WizardRootChoice(
     title: String,
     description: String,
     selected: Boolean,
     testTag: String,
+    enabled: Boolean = true,
     onSelect: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val background = if (selected) colors.primaryContainer.copy(alpha = 0.72f) else colors.surfaceContainerHigh
     Card(
         modifier = Modifier.fillMaxWidth().testTag(testTag).selectable(
-            selected = selected,
+            selected = selected, enabled = enabled,
             role = androidx.compose.ui.semantics.Role.RadioButton,
             onClick = onSelect
         ),
@@ -3454,12 +3453,17 @@ private fun wizardFeatureSummary(config: KernelBuildConfig): String {
 
 @Composable
 internal fun WizardDisclosure(title: String, summary: String? = null, open: (() -> Unit)? = null,
+    icon: String? = null, initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {}) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().clickable { if (open != null) open() else expanded = !expanded }
             .heightIn(min = 56.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(overlayIcon(icon), null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,

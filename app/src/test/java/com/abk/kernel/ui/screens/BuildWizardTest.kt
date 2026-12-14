@@ -19,6 +19,9 @@ import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.theme.AbkTheme
 import com.abk.kernel.viewmodel.MainUiState
+import com.abk.kernel.viewmodel.toInputMap
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -263,5 +266,66 @@ class BuildWizardTest {
         compose.onNodeWithText("5 / 5").assertExists()
         click(R.string.wizard_review)
         assertEquals(1, reviews)
+    }
+
+    @Test fun v3StyledControlsKeepBindingsAndPreviews() {
+        val yaml = java.io.File("../overlay-v3.yaml").readText()
+        val form = requireNotNull(BuildOverlay.parse(yaml).form).localized(java.util.Locale.CHINA)
+        val page = mutableStateOf("target")
+        val config = mutableStateOf(KernelSupport.normalize(KernelBuildConfig(useZram = true)))
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                val current = config.value
+                val state = form.evaluate(current, "repo", "dev", current.toInputMap())
+                key(page.value) {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OverlayControls(state.pages.single { it.stage.id == page.value }.nodes, state, current,
+                                { id, value -> config.value = KernelSupport.normalize(
+                                    current.updateOverlayField(state, form.scope("repo"), id, value)) }) {}
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("适用于通用内核设备").assertExists()
+        snapshot("overlay-target")
+        compose.runOnIdle { page.value = "root" }
+        compose.onNodeWithText("BakaSU").performClick()
+        compose.runOnIdle { assertEquals("BakaSU", config.value.kernelsuVariant) }
+        snapshot("overlay-root")
+        compose.runOnIdle { page.value = "features" }
+        compose.onNodeWithText("lz4").performClick()
+        compose.runOnIdle { assertEquals("lz4", config.value.zramExtraAlgos) }
+        snapshot("overlay-features")
+        compose.runOnIdle { page.value = "extras" }
+        compose.onNodeWithText("版本与时间").performClick()
+        compose.onAllNodesWithText("配置预览").assertCountEquals(2)
+        snapshot("overlay-preview")
+    }
+
+    @Test fun overlayIconRegistryAndDisclosure() {
+        overlayIconNames.forEach { overlayIcon(it) }
+        val yaml = """
+            version: 3
+            workflow: demo.yml
+            steps:
+              - id: demo
+                icon: terminal
+                components:
+                  - type: expandable
+                    title: Options
+                    icon: settings
+                    expanded: true
+                    children:
+                      - {type: icon, icon: memory, title: CPU}
+        """.trimIndent()
+        val block = BuildOverlay.parse(yaml).form!!.pages.single().nodes.single()
+        assertEquals(true, block.expanded)
+        assertEquals("memory", block.children.single().icon)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BuildOverlay.parse(yaml.replace("memory", "missing_icon"))
+        }
     }
 }

@@ -6,7 +6,7 @@
 
 ```yaml
 # abk-overlay-v2: overlay-v2.yaml
-# abk-overlay-v3: overlay-v3.yaml
+# abk-overlay-v3-ui: overlay-v3.yaml
 ```
 
 新版优先请求同分支的 v3。声明了 v3 但文件缺失、版本不符或解析失败时终止加载。每份文件上限为 64 KiB。
@@ -58,3 +58,44 @@ i18n:
 多工作流项目第一步须声明始终可见的 build.target 单选卡，其选项与 workflows 键一致。root.variant 绑定现有 Root 实现。第三方自定义方案可使用普通单选卡并显式映射。算法和虚拟化选项由当前内核能力提供。不可绑定任意对象属性或密码。
 
 v3 将旧版整页控件拆开。按需放置 plan_tools（方案、队列和状态）、gki_versions（GKI 版本）、source_editor（源码探测和 defconfig）、device_picker（OnePlus 设备）、kernel_options、module_picker。需要检测源码的步骤声明 validate 为 source。旧版 target_picker、kernel_picker、source_picker、root_picker、features、stamp 仅适用于旧协议。新增业务字段请优先使用无绑定通用控件。
+
+## 图标、折叠块和选项样式
+
+使用本节属性的仓库建议采用页首的双入口。支持组件样式的客户端识别 `abk-overlay-v3-ui`。只认识旧标记的客户端继续读取 v2。新版仍支持原来的 `abk-overlay-v3`。独立 v3 文件也可以直接放在 overlay.yaml 中，此时旧客户端不会自动降级。
+
+下面的片段可以放入任意步骤的 components 列表。折叠只控制展示，已选值仍参与校验和提交。需要排除参数时请用 visible_if。标题和说明可替换成翻译键。
+
+```yaml
+- type: icon
+  icon: info
+  title: 请选择适合设备的配置
+- type: expandable
+  title: 高级选项
+  description: 按需调整压缩算法
+  icon: tune
+  expanded: false
+  children:
+    - type: multi_select
+      style: chips
+      id: algorithms
+      title: 压缩算法
+      options: [lz4, zstd, lzo]
+- type: radio_card
+  id: machine
+  title: 设备类型
+  style: icon_cards
+  default: phone
+  options:
+    - {value: phone, icon: phone_android, label: 手机, description: 手持设备}
+    - {value: desktop, icon: computer, label: 电脑}
+```
+
+| 控件 | 配置方式 |
+| --- | --- |
+| icon | 用 icon 指定图标名，可带 title |
+| card、expandable | 可为标题添加 icon。折叠块用 expanded 控制初始展开，默认收起。children 中的字段仍沿用所在步骤的 ID 前缀 |
+| radio_card | style 为 icon_cards 时显示左侧图标和右侧选中标记，每项可独立指定 icon，缺省为 build。choice_panel 将选项放在同一面板，选中项高亮描边 |
+| multi_select | style 为 chips 时显示多选标签，每行最多三个，宽度不足自动换行 |
+| text_input | style 为 preview 时需绑定 version 或 build_time，复用实际版本和时间预览。放在折叠块中时已填写的预览字段会替代默认摘要 |
+
+步骤标题和以上组件共用[图标名称表](../app/src/main/java/com/abk/kernel/data/model/OverlayIconNames.kt)。使用小写下划线名称，如 memory、code、phone_android、shield。加载时会校验名称，图标来自 App 内置的 Material Icons，无需联网。

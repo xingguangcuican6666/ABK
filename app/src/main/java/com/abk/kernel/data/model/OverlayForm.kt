@@ -2,11 +2,12 @@ package com.abk.kernel.data.model
 
 import java.security.MessageDigest
 
-data class FormOption(val label: String, val value: String, val visible: String?, val description: String = "")
+data class FormOption(val label: String, val value: String, val visible: String?, val description: String = "", val icon: String? = null)
 data class FormNode(
     val type: String, val id: String, val title: String, val description: String,
     val initial: String, val options: List<FormOption>, val children: List<FormNode>,
-    val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int, val bind: String? = null
+    val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int, val bind: String? = null,
+    val style: String? = null, val icon: String? = null, val expanded: Boolean = false
 )
 data class FormInput(val source: String, val separator: String?, val literal: Boolean)
 data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
@@ -204,6 +205,9 @@ data class OverlayForm(
             val ids = mutableSetOf<String>()
             val types = mutableMapOf<String, String>()
             val v3 = doc["version"] == 3
+            fun iconName(value: Any?, where: String) = value?.scalar()?.also {
+                require(it in overlayIconNames) { "$where.icon: unknown icon $it" }
+            }
             var count = 0
             fun ref(key: String, page: String): String {
                 val qualified = if ('.' in key) key else "$page.$key"
@@ -225,12 +229,23 @@ data class OverlayForm(
                     val row = item.obj(page)
                     val c = row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
                     c.only("type","template","id","title","description","default","options","children",
-                        "visible_if","enabled_if","required","min","max","bind")
+                        "visible_if","enabled_if","required","min","max","bind","style","icon","expanded")
                     val type = c["type"].scalar()
                     val bind = c["bind"]?.scalar()
+                    val style = c["style"]?.scalar()
+                    val icon = iconName(c["icon"], "$page.$type")
+                    require(style == null || v3 && when (type) {
+                        "radio_card" -> style in setOf("icon_cards", "choice_panel")
+                        "multi_select" -> style == "chips"
+                        "text_input" -> style == "preview" && bind in setOf("version", "build_time")
+                        else -> false
+                    }) { "$page.$type: invalid style $style" }
+                    require(icon == null || v3 && type in setOf("icon", "expandable", "card"))
+                    require(type != "icon" || icon != null) { "$page.icon: missing icon" }
+                    require("expanded" !in c || v3 && type == "expandable")
                     require(bind == null || (v3 && overlayBindings[bind] == type)) { "Invalid binding: $bind" }
                     require(!v3 || type !in setOf("features", "root_picker", "stamp", "target_picker", "kernel_picker", "source_picker")) { "Use bound fields in v3" }
-                    require(type in fields || (v3 && type in setOf("plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
+                    require(type in fields || (v3 && type in setOf("icon", "plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
                     val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
                     val title = c["title"]?.scalar() ?: readableKey(id)
                     val visible = expression(c["visible_if"], page)
@@ -239,8 +254,10 @@ data class OverlayForm(
                     val options = (c["options"] as? List<*>).orEmpty().map { entry ->
                         if (entry is Map<*, *>) {
                             val o = entry.obj("option")
-                            o.only("label","value","visible_if","description")
-                            FormOption(o["label"].scalar(), o["value"].scalar(), expression(o["visible_if"], page), o["description"]?.scalar().orEmpty())
+                            o.only("label","value","visible_if","description","icon")
+                            require("icon" !in o || style == "icon_cards")
+                            FormOption(o["label"].scalar(), o["value"].scalar(), expression(o["visible_if"], page), o["description"]?.scalar().orEmpty(),
+                                iconName(o["icon"], "$id.options"))
                         } else FormOption(entry.scalar(), entry.scalar(), null)
                     }
                     val choices = options.map { it.value }
@@ -267,7 +284,7 @@ data class OverlayForm(
                     val children = if (type in setOf("card","expandable")) nodes(c["children"], page, depth + 1)
                         else emptyList()
                     FormNode(type,id,title,c["description"]?.scalar().orEmpty(),initial,options,children,
-                        visible,enabled,c.flag("required"),min,max,bind)
+                        visible,enabled,c.flag("required"),min,max,bind,style,icon,c.flag("expanded"))
                 }
             }
             val steps = doc["steps"]
@@ -285,8 +302,8 @@ data class OverlayForm(
                 require(row["layout"] in listOf(null,"flat","cards"))
                 val modules = (row["modules"] as? List<*>)?.map { it.scalar() } ?: BuildStage.defaultModules
                 require(modules.distinct() == modules && modules.all { it in BuildStage.defaultModules })
-                val icon = row["icon"]?.scalar()
-                require(icon in listOf(null, "memory", "shield", "tune", "build", "check", "settings", "extension"))
+                val icon = iconName(row["icon"], id)
+                require(v3 || icon in listOf(null, "memory", "shield", "tune", "build", "check", "settings", "extension"))
                 val stage = BuildStage(id, row["title"]?.scalar() ?: id.takeUnless { it in BuildStage.ids },
                     row["hint"]?.scalar(), row["next"]?.scalar(), gap, row["validate"] == "source",
                     onePlus, flat = row["layout"] == "flat", confirm = row["confirm"]?.scalar(), modules = modules, icon = icon)
