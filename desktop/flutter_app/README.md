@@ -24,3 +24,9 @@ flutter run -d linux    # or: -d windows
 - Windows bundle: `pwsh desktop/scripts/package-windows-bundle.ps1`
 
 CI builds both in `.github/workflows/build-abk-desktop.yml`.
+
+## 简体中文
+
+ABK 桌面端支持 Windows 和 Linux。Flutter 界面使用 Material 3 Expressive，配合 Rust 进程 abk_sidecar，通过 adb 连接手机端的 [ABK Agent](../../docs/agent-protocol.md)。
+
+在仓库根目录运行上面的 run-dev.sh 启动开发环境。若 sidecar 已经运行，可进入 desktop/flutter_app 单独执行 flutter run，按平台指定 linux 或 windows。上方 Package 中第一条命令打包 Linux AppImage，第二条生成 Windows 包。CI 工作流为 .github/workflows/build-abk-desktop.yml。

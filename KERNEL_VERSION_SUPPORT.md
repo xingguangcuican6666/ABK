@@ -11,6 +11,10 @@
 - LTS 构建统一填写：`sub_level=X`，`os_patch_level=lts`。只有表中列出 `X/lts` 的内核线才在自动构建矩阵中启用。
 - Android 12 / 5.10 需要填写 `revision`，其它内核线 `revision` 留空即可。
 
+## English · Kernel support matrix
+
+Use the Android version, kernel line, sublevel and security patch month from the same row. See main.yml for the entry point, kernel-a*.yml for individual matrices, kernel-custom.yml for custom builds and build.yml for validation under .github/workflows/. Pair X with lts only on lines listing that combination. Android 12 / 5.10 also requires revision. Leave revision blank on other lines.
+
 ## Android 12 / 5.10
 
 | sub_level | os_patch_level | revision |
@@ -108,6 +112,8 @@
 | 102 | 2025-10 |
 | 118 | 2026-01 |
 | X | lts |
+
+Note: 6.6.77 maps to 2025-03. Use 6.6.118 for 2026-01.
 
 注意：`6.6.77` 对应 `2025-03`，不是 `2026-01`；`2026-01` 对应 `6.6.118`。
 

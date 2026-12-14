@@ -1,8 +1,10 @@
 # Third-Party and Open Source Notices
 
+本文列出 ABK 引用的开源项目、内置代码、生成的二进制文件、下载来源和依赖。许可文本及额外义务以上游原文为准。各表按组件、引用和许可证排列。
+
 This document records the open source projects, embedded code, generated binaries, download sources, and package dependencies referenced by ABK. License texts and extra obligations from upstream projects remain authoritative.
 
-## ABK Repository
+## ABK Repository / 仓库代码
 
 | Component | Source | License |
 | --- | --- | --- |
@@ -13,7 +15,7 @@ This document records the open source projects, embedded code, generated binarie
 | ZRAM LZ4 kernel glue | `zram/lz4/Makefile` | GPL-2.0-only |
 | LZ4 sources and headers | `zram/lz4`, `zram/include/linux/lz4.h` | BSD-2-Clause |
 
-## Upstream Repositories and Workflow References
+## Upstream Repositories and Workflow References / 上游项目和工作流引用
 
 | Project | Reference | License |
 | --- | --- | --- |
@@ -49,7 +51,9 @@ This document records the open source projects, embedded code, generated binarie
 | Android GKI certified boot images | <https://dl.google.com/android/gki/> | Android image distribution terms |
 | Android command line tools | `Dockerfile.test` | Android SDK License |
 
-## Virtualization Kernel Patches
+## Virtualization Kernel Patches / 虚拟化内核补丁
+
+构建时从 Droidspaces-OSS 获取 GKI kABI 补丁与 gki_defconfig 选项，默认引用由 config/config 的 droidspaces 指定，可用 ABK_DROIDSPACES_REF 覆盖。补丁修改 sched.h，5.10 及更早版本还涉及 sched/user.h。补丁不匹配时使用等效编辑。仓库未内置上游源码。因缺少对应 kABI 补丁，GKI 保持关闭 CONFIG_CFS_BANDWIDTH 和 CONFIG_CGROUP_PIDS。
 
 The kernel build workflows apply the GKI kABI patches and the required `gki_defconfig`
 option list from `ravindu644/Droidspaces-OSS` at build time. The checkout is pinned to
@@ -61,11 +65,15 @@ No upstream source is vendored in this repository. Upstream deliberately keeps
 `CONFIG_CFS_BANDWIDTH` and `CONFIG_CGROUP_PIDS` off on GKI because no kABI patch covers
 them, and the workflows enforce that.
 
-## APK-Bundled SukiSU Components
+## APK-Bundled SukiSU Components / APK 内置 SukiSU 组件
+
+APK 工作流按 ABI 编译上游 userspace/ksud，使用进程内 android_bootimg 处理启动镜像，无需 libmagiskboot.so。仓库不提交预编译 ksud。正式版和开发版工作流分别声明上游引用。
 
 The APK build workflows compile `userspace/ksud` from `SukiSU-Ultra/SukiSU-Ultra` for supported ABIs. Upstream ksud patches boot images with the in-process `android_bootimg` crate and no longer ships or requires `libmagiskboot.so`. Prebuilt `ksud` binaries are not committed to this repository. The upstream ref is declared in `.github/workflows/build-abk-app.yml` and `.github/workflows/build-abk-app-dev.yml`.
 
-## Android / Gradle Dependencies
+## Android / Gradle Dependencies / Android 依赖
+
+Android 表来自版本目录和应用 Gradle 配置，仅列直接依赖。网页依赖取自 web/package-lock.json。贡献者按 Git 历史匹配 GitHub 用户名并排序，排除自动化账号及无法可靠映射的身份。
 
 The Android dependency list is derived from `gradle/libs.versions.toml` and `app/build.gradle.kts`. Gradle dependency resolution could not be executed in this local environment because Gradle failed to initialize its native platform library, so this section records direct declared dependencies.
 
@@ -96,7 +104,7 @@ The Android dependency list is derived from `gradle/libs.versions.toml` and `app
 | AndroidX Test JUnit 1.2.1 | Apache-2.0 |
 | Espresso Core 3.6.1 | Apache-2.0 |
 
-## Web npm Dependencies
+## Web npm Dependencies / 网页依赖
 
 The web dependency list is derived from `web/package-lock.json`.
 
@@ -109,7 +117,7 @@ The web dependency list is derived from `web/package-lock.json`.
 | ISC | `electron-to-chromium`, `graceful-fs`, `icss-utils`, `isexe`, `picocolors`, `postcss-modules-extract-imports`, `postcss-modules-scope`, `postcss-modules-values`, `semver`, `which` |
 | MIT | `@discoveryjs/json-ext`, `@jridgewell/gen-mapping`, `@jridgewell/resolve-uri`, `@jridgewell/source-map`, `@jridgewell/sourcemap-codec`, `@jridgewell/trace-mapping`, `@parcel/watcher`, `@parcel/watcher-*`, `@types/eslint`, `@types/eslint-scope`, `@types/estree`, `@types/json-schema`, `@types/node`, `@webassemblyjs/ast`, `@webassemblyjs/floating-point-hex-parser`, `@webassemblyjs/helper-api-error`, `@webassemblyjs/helper-buffer`, `@webassemblyjs/helper-numbers`, `@webassemblyjs/helper-wasm-bytecode`, `@webassemblyjs/helper-wasm-section`, `@webassemblyjs/ieee754`, `@webassemblyjs/utf8`, `@webassemblyjs/wasm-edit`, `@webassemblyjs/wasm-gen`, `@webassemblyjs/wasm-opt`, `@webassemblyjs/wasm-parser`, `@webassemblyjs/wast-printer`, `@webpack-cli/configtest`, `@webpack-cli/info`, `@webpack-cli/serve`, `acorn`, `acorn-import-phases`, `ajv`, `ajv-formats`, `ajv-keywords`, `browserslist`, `buffer-from`, `chokidar`, `chrome-trace-event`, `clone-deep`, `colorette`, `commander`, `cross-spawn`, `css-loader`, `cssesc`, `enhanced-resolve`, `envinfo`, `es-module-lexer`, `escalade`, `events`, `fast-deep-equal`, `fastest-levenshtein`, `find-up`, `function-bind`, `has-flag`, `hasown`, `immutable`, `import-local`, `interpret`, `is-core-module`, `is-extglob`, `is-glob`, `is-plain-object`, `isobject`, `jest-worker`, `json-parse-even-better-errors`, `json-schema-traverse`, `kind-of`, `loader-runner`, `locate-path`, `merge-stream`, `mime-db`, `mime-types`, `mini-css-extract-plugin`, `nanoid`, `neo-async`, `node-addon-api`, `node-releases`, `p-limit`, `p-locate`, `p-try`, `path-exists`, `path-key`, `path-parse`, `picomatch`, `pkg-dir`, `postcss`, `postcss-modules-local-by-default`, `postcss-selector-parser`, `postcss-value-parser`, `readdirp`, `rechoir`, `require-from-string`, `resolve`, `resolve-cwd`, `resolve-from`, `sass`, `sass-loader`, `schema-utils`, `shallow-clone`, `shebang-command`, `shebang-regex`, `source-map-support`, `supports-color`, `supports-preserve-symlinks-flag`, `tapable`, `terser-webpack-plugin`, `undici-types`, `update-browserslist-db`, `util-deprecate`, `watchpack`, `webpack`, `webpack-cli`, `webpack-merge`, `webpack-sources`, `wildcard` |
 
-## Contributors
+## Contributors / 贡献者
 
 Contributor data is normalized from local git history to identifiable GitHub usernames/links and sorted by username. Automation accounts and identities without a reliable mapping are filtered out.
 

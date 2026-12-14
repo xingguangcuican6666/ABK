@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 # Overlay v4 页面与事件
 
 v4 沿用 [v3 的表单、原生绑定、翻译和工作流映射](build-overlay-v3.md)。可直接将以下示例保存为分支根目录的 `overlay.yaml`，并创建接受字符串输入 `profile` 的 `.github/workflows/demo.yml`。
@@ -90,3 +92,32 @@ i18n:
 图和管理列表共用 `module_index`，按当前配置选择模块。v4 索引支持可选的 `kind`、`version`、`kernels`（内核版本字符串列表）。唯一的顶层 `kind: kernel` 模块作为根，其他情况以构建目标为根。实线从模块指向 `depends` 声明的依赖，虚线表示所属构建。多个模块依赖同一个 ID 时只绘制一次。未列入索引的外部仓库也会显示，名称和版本优先取自本地目录，不推断依赖或兼容范围。
 
 `module_inactive` 可搜索当前目标的未启用内建模块和外部目录的单个模块。绑定到可编辑布尔开关的内建模块可直接启用。需选择方案或参数的模块仍从原有向导配置。模块集和自定义地址通过 `module_picker` 添加。
+
+## English
+
+### Pages and events
+
+Start with the complete YAML at the top of this page and a demo.yml workflow accepting a string named profile. Alternatively, [generate a starter](templates.md#english). V4 inherits [v3](build-overlay-v3.md) controls, mappings and translations. Keep v2 and v3 markers in the first two lines of overlay.yaml and add `# abk-overlay-v4: overlay-v4.yaml` on line three for older clients. All files belong on the same branch. A declared v4 file must load and parse successfully.
+
+- steps defines progress. pages holds uniquely named destinations with title, icon, spacing, visible_if and components. Use navigation.route and navigation.icon for links. Nested routes are supported. Revisiting an ancestor pops back to that page. A workspace or configuration revision change resets the stack.
+- Reachable pages participate in validation before they are opened. An error belongs to the earliest step that reaches the page. Unreachable custom fields are omitted. Inherited native inputs remain. Use == or != with a local field or pageID.fieldID.
+- Template args must match parameters. An entire scalar such as $key can be replaced. A components list becomes a card. A template can also contain a single control.
+- Fields support on_change, buttons support on_click. Actions run in order and optional when conditions read the latest state. Programmatic changes do not recursively trigger handlers.
+
+| Action | Result |
+| --- | --- |
+| set | Assign declared fields. Use a list for multiple selections. |
+| reset | Restore defaults by name or list of names. |
+| validate | Check all reachable fields and stop on the first error. |
+| navigate | Open a reachable page and end the event. |
+| back | Pop one level and end the event. |
+
+Only fields editable before or during the event may change. Supported targets include custom fields, native switches, version, time and extra ZRAM algorithms. Events cannot change repositories, Root implementations, targets or arbitrary workflow inputs. There are no script, file, network or direct submission actions. Limits are 16 actions per event, 16 assignments per action, 24 pages, 160 components, six nesting levels and 64 KiB per file.
+
+### Native pages and dependency graphs
+
+Use module_graph, module_picker and module_inactive together as in the [official form](../overlay-v4.yaml). Substitute module_tree for an indented list. Give kernel_options its own page to preserve search, import and toolbar actions. Keep device selection, source selection, GKI versions and presets in the wizard. Regenerate the index as described in the [manifest](module-manifest.md).
+
+The graph example above uses a vertical tree. A missing title uses the app translation. By default tap for details, pinch to zoom, drag after zooming, recenter or expand to a separate page. Returning preserves scroll position. Set interactive to false for preview only.
+
+The graph and list share module_index. Optional metadata includes kind, version and kernels. A unique top-level kernel is the root, otherwise the build target is used. Solid edges show dependencies, dashed edges show membership. Shared IDs appear once. Unindexed repositories use catalog names and versions without inferred dependencies. Search inactive built-ins and individual catalog modules through module_inactive. Editable switches can be enabled there. Configure other options in the wizard and add sets or custom URLs through module_picker.

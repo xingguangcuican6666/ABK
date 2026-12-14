@@ -1,3 +1,5 @@
+[English](#english) · [文档 / Docs](README.md)
+
 # ABK 模块清单 v1
 
 沿用 SDK 的 module.prop，声明式修改仍在 patchpack.json 中。一个仓库可在根目录放置一个模块，也可在多个直接子目录分别放置模块。外部仓库从 main 读取。选择一个仓库会发现其中所有适用的模块，任何一个已选模块的显式兼容性检查失败都会停止构建。
@@ -89,3 +91,25 @@ python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index
 规划器读取指定外部仓库 main 分支的清单，解析传递依赖，按 `abkTargets` 和 `abkRoots` 分别生成 GKI 与 OnePlus 的方案列表。子矩阵按 `abkKernels`、`patchpack.json` 的 `kernels` 和 `targets`、机型 CPU 前缀限制过滤。GKI 在同一子版本选最新月份之前匹配目标。OnePlus 在规划阶段只能匹配 Android 和内核主次版本，具体子版本由 SDK 取得源码后复核。外部仓库在构建时会重新拉取，期间 main 变更可能使校验失败。
 
 FIDO 支持 NyaSU、Official、BakaSU 和 SukiSU，排除 None。替代实现只接收与 control-modules/abk_control/policies 下同名文件完全匹配的声明式替换步骤。模块以 abkProviderPolicy 指定自身 ID，更新策略时需要同步审核。F2FS 不要求 Root，支持范围以补丁包的目标表为准。Oplus LZ4KD 依赖 Oplus ZRAM。没有明确依赖的独立模块无需填写 `depends`。
+
+## English
+
+### Author a module
+
+Start with the [complete example](https://github.com/xingguangcuican6666/ABK_module_template/blob/main/GUIDE.md). ABK reads main and detects a root module first, otherwise direct child directories. The first properties example above is a manifest, not a complete patch. Supply patchpack.json or matching patches. External modules need no built-in workflow flag.
+
+Schema 1 requires id, name, version and integer versionCode. Lists use commas. abkTargets accepts gki, custom_source and oneplus. abkKernels restricts kernel lines. The pack checks dates and sublevels. abkRoots uses workflow identifiers including Official for KernelSU. abkExcludeCpuPrefix excludes CPU families. conflicts rejects a conflicting ID declared on either side.
+
+### Resolution
+
+The selected kernel, packager, Root implementation, enabled features and selected external repositories seed the graph. The resolver reuses selected IDs and searches build-modules and control-modules for missing feature or fix dependencies. A shared dependency loads once. Declare depends to load it and abkMinVersions to require a minimum versionCode. A version constraint alone never fetches anything. Select external dependencies explicitly. Missing IDs, cycles, duplicates, unknown schemas, incompatibilities and conflicts stop the plan. The SDK groups changes and orders patches. The build log records automatic dependency paths.
+
+Legacy SDK modules default to feature and patch-only repositories to fix. Built-ins can omit abkFlag and abkInput when used only as dependencies. After changing a built-in manifest run `python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index` from the ABK root and commit the updated overlays.
+
+### Providers and matrix
+
+The kernel and packager entries select source and packaging adapters. None skips Control. NyaSU has native Control. Other providers declare the built-in abk_control dependency and adapter. The generated feature list excludes Root and Control themselves. Updating the app alone cannot add a kernel interface.
+
+The cross-platform matrix discovers None, NyaSU and abkVariant entries under root-providers. Limit root_variants with a comma-separated list such as Official,BakaSU. Unknown or repeated values fail before dispatch. Update static kernelsu_variant choices separately. The planner resolves external manifests and filters by target, Root, kernel line, patch targets and CPU. GKI matches eligible months before choosing the latest. OnePlus rechecks the sublevel after fetching sources. Changes on main between planning and checkout may invalidate a build.
+
+FIDO excludes None. F2FS uses its exact target table independently of Root. Oplus LZ4KD depends on Oplus ZRAM. See [module sets](templates.md#publish-modules-and-sets) for independent child selection.
