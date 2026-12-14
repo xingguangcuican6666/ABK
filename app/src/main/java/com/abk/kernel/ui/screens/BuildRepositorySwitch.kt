@@ -180,7 +180,7 @@ internal fun BuildRepositorySwitch(state: MainUiState, vm: MainViewModel, showBa
                             when {
                                 editing -> WorkspaceFields(name, input, branch, { name = it },
                                     { input = it; branch = "" }, { branch = it }, vm::buildBranches)
-                                details -> WorkspaceHealthCard(state, vm, true)
+                                details -> WorkspaceHealthDetails(state, vm)
                                 else -> {
                                     (active ?: unsaved)?.let { workspace ->
                                         WorkspaceRow(workspace, true, { details = true },
@@ -227,7 +227,11 @@ internal fun BuildRepositorySwitch(state: MainUiState, vm: MainViewModel, showBa
             }
         )
     }
-    if (showBanner) WorkspaceHealthCard(state, vm, false)
+    if (showBanner) WorkspaceNotice(state) {
+        editing = false
+        details = true
+        open = true
+    }
     state.repositoryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (showBanner) WorkspaceReadOnlyBanner(state)
 }
@@ -291,70 +295,98 @@ internal fun WorkspaceFields(
 }
 
 @Composable
-private fun WorkspaceHealthCard(state: MainUiState, vm: MainViewModel, details: Boolean) {
+private fun WorkspaceNotice(state: MainUiState, onDetails: () -> Unit) {
+    if (state.forkRepo == null || state.repositoryLoading) return
+    val health = state.health
+    val problem = health.overlayError ?: health.workflowError ?: health.registrationError
+        ?: if (health.actionsEnabled == false) stringResource(R.string.ws_disabled) else null
+    if (problem == null && state.behindBy == 0) return
+    val colors = MaterialTheme.colorScheme
+    val accent = if (problem == null) colors.primary else colors.error
+    val title = when {
+        health.overlayError != null -> R.string.ws_overlay_attention
+        problem != null -> R.string.ws_workflow_attention
+        else -> R.string.ws_check
+    }
+    Surface(onClick = onDetails, modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .22f))) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(shape = androidx.compose.foundation.shape.CircleShape, color = accent.copy(alpha = .1f)) {
+                Icon(if (problem == null) Icons.Default.Sync else Icons.Default.ErrorOutline,
+                    null, Modifier.padding(8.dp).size(20.dp), tint = accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                Text(if (health.upstreamOverlay) stringResource(R.string.ws_available)
+                    else problem?.substringBefore('\n') ?: stringResource(R.string.sync_behind_commits, state.behindBy),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Default.ChevronRight, stringResource(R.string.workspace_details),
+                Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceHealthDetails(state: MainUiState, vm: MainViewModel) {
     val repo = state.forkRepo ?: return
     val health = state.health
     val issue = health.overlayError ?: health.workflowError ?: health.registrationError
-        ?: if (health.actionsEnabled == false) stringResource(R.string.ws_disabled) else null
-    if (!details && issue == null && state.behindBy == 0) return
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val base = "https://github.com/${repo.fullName}"
     var confirm by remember(state.buildRepositoryLabel) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    if (details) {
-        Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.FolderOpen, null, Modifier.size(28.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(repo.fullName, style = MaterialTheme.typography.titleMedium)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CallSplit, null, Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(state.buildBranch.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (!state.canSubmitBuild) Text(stringResource(R.string.workspace_readonly),
-                        style = MaterialTheme.typography.labelMedium)
+    Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.FolderOpen, null, Modifier.size(28.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(repo.fullName, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CallSplit, null, Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(state.buildBranch.orEmpty(), style = MaterialTheme.typography.bodySmall)
                 }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
-            Column {
-                WorkspaceStatusRow("Overlay", state.buildOverlay?.let { stringResource(R.string.ws_ok) }
-                    ?: stringResource(R.string.settings_unknown), state.buildOverlay != null,
-                    Icons.Default.Refresh, stringResource(R.string.repository_reload)) { vm.checkFork(false) }
-                HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
-                WorkspaceStatusRow("GitHub Actions", stringResource(when (health.actionsEnabled) {
-                    true -> R.string.runtime_enabled
-                    false -> R.string.runtime_disabled
-                    null -> R.string.settings_unknown
-                }), health.actionsEnabled, Icons.Default.OpenInNew, "GitHub Actions") {
-                    uri.openUri("$base/actions")
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (repo.parent != null) R.string.settings_upstream_repository else R.string.ws_check),
-                Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.primary)
-            AppIconButton(onClick = vm::checkWorkspaceUpdates) {
-                Icon(Icons.Default.Sync, stringResource(R.string.ws_check), tint = colors.primary)
+                if (!state.canSubmitBuild) Text(stringResource(R.string.workspace_readonly),
+                    style = MaterialTheme.typography.labelMedium)
             }
         }
     }
-    if (!details || repo.parent != null || issue != null) Surface(Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large, color = when {
-            details -> colors.surfaceContainerLowest
-            issue != null -> colors.errorContainer
-            else -> colors.surfaceContainerHigh
-        }) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Spacer(Modifier.height(8.dp))
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
+        Column {
+            WorkspaceStatusRow("Overlay", state.buildOverlay?.let { stringResource(R.string.ws_ok) }
+                ?: stringResource(R.string.settings_unknown), state.buildOverlay != null,
+                Icons.Default.Refresh, stringResource(R.string.repository_reload)) { vm.checkFork(false) }
+            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+            WorkspaceStatusRow("GitHub Actions", stringResource(when (health.actionsEnabled) {
+                true -> R.string.runtime_enabled
+                false -> R.string.runtime_disabled
+                null -> R.string.settings_unknown
+            }), health.actionsEnabled, Icons.Default.OpenInNew, "GitHub Actions") {
+                uri.openUri("$base/actions")
+            }
             issue?.let {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Warning, null, Modifier.size(18.dp), tint = colors.error)
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(if (repo.parent != null) R.string.settings_upstream_repository else R.string.ws_check),
+            Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        AppIconButton(onClick = vm::checkWorkspaceUpdates) {
+            Icon(Icons.Default.Sync, stringResource(R.string.ws_check), tint = colors.primary)
+        }
+    }
+    if (repo.parent != null || health.overlayError != null) Surface(Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (health.upstreamOverlay) Text(stringResource(R.string.ws_available))
             if (health.overlayError != null && repo.parent == null) {
                 AppTextButton(onClick = {
@@ -368,7 +400,7 @@ private fun WorkspaceHealthCard(state: MainUiState, vm: MainViewModel, details: 
                     style = MaterialTheme.typography.bodySmall)
             }
             val parent = repo.parent
-            if (parent != null && (details || state.behindBy > 0)) {
+            if (parent != null) {
                 if (health.upstreamError != null) Text(stringResource(R.string.ws_unknown) + " · " + health.upstreamError)
                 Surface(onClick = {
                     val ref = android.net.Uri.encode(state.buildBranch)
@@ -390,14 +422,6 @@ private fun WorkspaceHealthCard(state: MainUiState, vm: MainViewModel, details: 
                     AppButton(onClick = { confirm = true }, enabled = !state.repositoryLoading && !state.buildQueueProcessing) {
                         Text(stringResource(R.string.sync_action))
                     }
-                }
-            }
-            if (!details && issue != null) {
-                Row {
-                    AppTextButton(onClick = { uri.openUri("$base/actions") }) { Text("GitHub Actions") }
-                }
-                if (state.buildOverlay != null) AppTextButton(onClick = { vm.checkFork(false) }) {
-                    Text(stringResource(R.string.repository_reload))
                 }
             }
         }

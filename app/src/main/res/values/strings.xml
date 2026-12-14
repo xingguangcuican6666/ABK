@@ -1613,4 +1613,7 @@
     <string name="ws_ok">构建配置已加载</string>
     <string name="ws_sync_confirm">同步上游到 %1$s？同步后将重新加载构建配置。</string>
     <string name="ws_rejected">GitHub 拒绝了构建请求，请查看以下详情。</string>
+    <string name="ws_check_failed">工作流检查未完成，请稍后重试。</string>
+    <string name="ws_overlay_attention">构建配置不可用</string>
+    <string name="ws_workflow_attention">工作流需要检查</string>
 </resources>

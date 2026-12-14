@@ -503,7 +503,10 @@ open class GitHubRepository(
         return runCatching {
             val response = apiService.workflowByFile(owner, repo, workflowFile.substringAfterLast('/'))
             response.body()?.let { Result.Success(it) } ?: githubFailure(response)
-        }.getOrElse { Result.Error(it.message ?: workflowFile) }
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            Result.Error(it.message ?: workflowFile)
+        }
     }
 
     private fun githubFailure(response: retrofit2.Response<*>): Result.Error {
