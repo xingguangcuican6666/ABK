@@ -14,14 +14,17 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       enable_susfs:
-        description: "启用 SUSFS（android14/6.1、android15/6.6、android16/6.12）"
+        description: "SUSFS（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
         default: false
       use_kpm:
-        description: "启用 KPM（仅 SukiSU/BakaSU 生效）"
+        description: "KPM（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
         default: false
@@ -108,6 +111,7 @@ jobs:
         id: oneplus-matrix
         shell: bash
         env:
+          MATRIX_MODULES: ${{ inputs.nyasu_modules || '' }}
           MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
           MATRIX_ENABLE_SUSFS: false
           MATRIX_USE_KPM: false
@@ -233,10 +237,10 @@ jobs:
           def env_enabled(name):
               return "on" if os.environ.get(name, "").lower() == "true" else "off"
 
-          effective_use_kpm = (
-              os.environ.get("MATRIX_USE_KPM", "").lower() == "true"
-              and os.environ.get("MATRIX_KSU_VARIANT", "") in {"SukiSU", "BakaSU"}
-          )
+          import sys
+          sys.path.insert(0, ".github/scripts")
+          from root_matrix import row_filter
+          accepts = row_filter("oneplus")
 
           supported_manifest_set = set(SUPPORTED_MANIFESTS)
           cpu_order = {cpu: index for index, cpu in enumerate(SUPPORTED_CPUS)}
@@ -285,15 +289,6 @@ jobs:
 
                       android_version, kernel_version = line
                       display_name, system_version = PROFILE_MAP[device_manifest]
-                      enable_susfs = (
-                          os.environ.get("MATRIX_ENABLE_SUSFS", "").lower() == "true"
-                          and os.environ.get("MATRIX_KSU_VARIANT", "") not in {"None", "NyaSU"}
-                          and f"{android_version}/{kernel_version}" in {
-                              "android14/6.1",
-                              "android15/6.6",
-                              "android16/6.12",
-                          }
-                      )
                       matrix.append(
                           {
                               "cpu": cpu,
@@ -304,7 +299,6 @@ jobs:
                               ),
                               "android_version": android_version,
                               "kernel_version": kernel_version,
-                              "enable_susfs": enable_susfs,
                           }
                       )
                       found.add(device_manifest)
@@ -313,6 +307,7 @@ jobs:
           if missing:
               raise SystemExit("Supported OnePlus manifests missing upstream: " + ", ".join(missing))
 
+          matrix = list(filter(accepts, matrix))
           matrix.sort(
               key=lambda row: (
                   ["5.10", "5.15", "6.1", "6.6", "6.12"].index(row["kernel_version"]),
@@ -320,6 +315,8 @@ jobs:
                   manifest_order[row["device_manifest"]],
               )
           )
+          if not 1 <= len(matrix) <= 256:
+              raise SystemExit(f"Expected 1..256 compatible builds, got {len(matrix)}")
           matrix_json = json.dumps({"include": matrix}, separators=(",", ":"))
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -333,8 +330,7 @@ jobs:
               summary.write("## OnePlus 全矩阵内核构建\n\n")
               summary.write(f"- 总任务数: {len(matrix)}\n")
               summary.write(f"- KernelSU 变体: {os.environ.get('MATRIX_KSU_VARIANT', '')}\n")
-              summary.write(f"- SUSFS: {env_enabled('MATRIX_ENABLE_SUSFS')}（android14/6.1、android15/6.6、android16/6.12）\n")
-              summary.write(f"- KPM: {'on' if effective_use_kpm else 'off'}（仅 SukiSU/BakaSU 生效）\n")
+              summary.write("- SUSFS / KPM: off\n")
               summary.write(f"- lz4kd: {env_enabled('MATRIX_USE_LZ4KD')}\n")
               summary.write(f"- BBG: {env_enabled('MATRIX_USE_BBG')}\n")
               summary.write(f"- BBR: {env_enabled('MATRIX_USE_BBR')}\n")

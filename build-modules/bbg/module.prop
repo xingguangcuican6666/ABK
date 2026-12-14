@@ -9,3 +9,4 @@ abkSchema=1
 abkType=feature
 abkFlag=ABK_FEATURE_USE_BBG
 abkInput=use_bbg
+abkKernels=5.10,5.15,6.1,6.6,6.12

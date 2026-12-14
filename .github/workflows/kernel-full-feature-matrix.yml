@@ -14,6 +14,9 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       kernelsu_branch:
         description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
@@ -48,10 +51,10 @@ on:
         type: string
         default: ""
       enable_susfs:
-        description: "启用 SUSFS"
+        description: "SUSFS（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_zram:
         description: "启用 ZRAM 增强算法（6.12/6.18 跳过 legacy LZ4K 栈）"
         required: false
@@ -88,10 +91,10 @@ on:
         type: boolean
         default: true
       use_kpm:
-        description: "启用 KPM 功能"
+        description: "KPM（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_rekernel:
         description: "启用 Re-Kernel 驱动"
         required: false
@@ -232,6 +235,7 @@ jobs:
         id: kernel-matrix
         shell: bash
         env:
+          MATRIX_MODULES: ${{ inputs.nyasu_modules || '' }}
           MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
           MATRIX_KSU_BRANCH: "Stable(标准)"
           MATRIX_EFFECTIVE_USE_KPM: false
@@ -271,6 +275,10 @@ jobs:
           if not match:
               raise SystemExit("KNOWN_KERNEL_PAIRS block not found in build.yml")
 
+          import sys
+          sys.path.insert(0, ".github/scripts")
+          from root_matrix import row_filter
+          accepts = row_filter("gki")
           latest = {}
           for raw_line in match.group(1).splitlines():
               line = raw_line.strip()
@@ -293,6 +301,8 @@ jobs:
                       android_version == "android17" and kernel_version == "6.18"
                   ),
               }
+              if not accepts(row):
+                  continue
               key = (android_version, kernel_version, sub_level)
               if key not in latest or os_patch_level > latest[key]["os_patch_level"]:
                   latest[key] = row
@@ -317,6 +327,8 @@ jobs:
               )
 
           matrix = sorted(latest.values(), key=sort_key)
+          if not 1 <= len(matrix) <= 256:
+              raise SystemExit(f"Expected 1..256 compatible builds, got {len(matrix)}")
           matrix_json = json.dumps({"include": matrix}, separators=(",", ":"))
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

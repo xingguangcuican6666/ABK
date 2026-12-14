@@ -1,4 +1,4 @@
-name: 两种 Root 方案跨平台全矩阵编译
+name: Root 插件跨平台全矩阵编译
 
 permissions:
   contents: write
@@ -16,6 +16,10 @@ on:
           - GKI
           - OnePlus
         default: Both
+      root_variants:
+        description: "Root 标识，逗号分隔（如 Official,BakaSU），留空自动发现全部方案"
+        type: string
+        required: false
       nyasu_modules:
         description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
@@ -49,10 +53,10 @@ on:
         type: string
         default: ""
       enable_susfs:
-        description: "GKI 启用 SUSFS"
+        description: "SUSFS（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_zram:
         description: "GKI 启用 ZRAM 增强算法（6.12/6.18 跳过 legacy LZ4K 栈）"
         required: false
@@ -89,10 +93,10 @@ on:
         type: boolean
         default: true
       use_kpm:
-        description: "GKI 启用 KPM 功能"
+        description: "KPM（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_rekernel:
         description: "GKI 启用 Re-Kernel 驱动"
         required: false
@@ -128,15 +132,17 @@ on:
         description: "OnePlus 专属开关 JSON；留空或 {} 使用默认"
         required: false
         type: string
-        default: '{"enable_susfs":true,"use_kpm":true,"use_lz4kd":true,"use_bbg":true,"use_bbr":true,"use_proxy_optimization":true,"use_unicode_bypass":true}'
+        default: '{"enable_susfs":false,"use_kpm":false,"use_lz4kd":true,"use_bbg":true,"use_bbr":true,"use_proxy_optimization":true,"use_unicode_bypass":true}'
 
 jobs:
   prepare-variant-matrix:
     name: 准备 Root 方案矩阵
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.variant-matrix.outputs.matrix }}
-      count: ${{ steps.variant-matrix.outputs.count }}
+      gki_matrix: ${{ steps.variant-matrix.outputs.gki_matrix }}
+      gki_count: ${{ steps.variant-matrix.outputs.gki_count }}
+      oneplus_matrix: ${{ steps.variant-matrix.outputs.oneplus_matrix }}
+      oneplus_count: ${{ steps.variant-matrix.outputs.oneplus_count }}
       oneplus_enable_susfs: ${{ steps.variant-matrix.outputs.oneplus_enable_susfs }}
       oneplus_use_kpm: ${{ steps.variant-matrix.outputs.oneplus_use_kpm }}
       oneplus_use_lz4kd: ${{ steps.variant-matrix.outputs.oneplus_use_lz4kd }}
@@ -152,6 +158,8 @@ jobs:
         id: variant-matrix
         shell: bash
         env:
+          MATRIX_ROOT_VARIANTS: ${{ inputs.root_variants || '' }}
+          MATRIX_MODULES: ${{ inputs.nyasu_modules || '' }}
           MATRIX_BUILD_SCOPE: ${{ inputs.build_scope }}
           MATRIX_ONEPLUS_OPTIONS_JSON: ${{ inputs.oneplus_options_json || '{}' }}
         run: |
@@ -163,8 +171,8 @@ jobs:
           import re
           import sys
 
-          # Exercise each root mode currently supported by ABK.
-          selected_variants = ["None", "NyaSU"]
+          sys.path.insert(0, ".github/scripts")
+          from root_matrix import matrices
 
           oneplus_defaults = {
               "enable_susfs": False,
@@ -200,36 +208,37 @@ jobs:
                       )
                   oneplus_options[key] = bool_value(key, value)
 
-          matrix = [{"ksu_variant": variant} for variant in selected_variants]
-          matrix_json = json.dumps({"include": matrix}, separators=(",", ":"))
-
+          build_scope = os.environ.get("MATRIX_BUILD_SCOPE", "Both")
+          plans = matrices(build_scope)
+          oneplus_options.update(enable_susfs=False, use_kpm=False)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"matrix={matrix_json}\n")
-              output.write(f"count={len(matrix)}\n")
+              for target, rows in plans.items():
+                  matrix_json = json.dumps({"include": rows}, separators=(",", ":"))
+                  output.write(f"{target}_matrix={matrix_json}\n")
+                  output.write(f"{target}_count={len(rows)}\n")
               for key, value in oneplus_options.items():
                   output.write(f"oneplus_{key}={str(value).lower()}\n")
 
-          build_scope = os.environ.get("MATRIX_BUILD_SCOPE", "Both")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("## 两种 Root 方案跨平台全矩阵编译\n\n")
+              summary.write("## Root 插件跨平台全矩阵编译\n\n")
               summary.write(f"- 构建范围: {build_scope}\n")
-              summary.write(f"- Root 方案数: {len(matrix)}\n")
-              summary.write(f"- Root 方案: {', '.join(selected_variants)}\n")
+              for target, rows in plans.items():
+                  summary.write(f"- {target}: {', '.join(r['ksu_variant'] for r in rows) or '跳过'}\n")
               summary.write("- OnePlus 专属开关:\n")
               for key in oneplus_defaults:
                   summary.write(f"  - {key}: {oneplus_options[key]}\n")
 
-          print(matrix_json)
+          print(plans)
           PY
 
   build-gki-full-matrix:
     name: "GKI · ${{ matrix.ksu_variant }}"
     needs: prepare-variant-matrix
-    if: ${{ inputs.build_scope != 'OnePlus' && needs.prepare-variant-matrix.outputs.count != '0' }}
+    if: ${{ inputs.build_scope != 'OnePlus' && needs.prepare-variant-matrix.outputs.gki_count != '0' }}
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.gki_matrix) }}
     uses: ./.github/workflows/kernel-full-feature-matrix.yml
     secrets: inherit
     with:
@@ -259,11 +268,11 @@ jobs:
   build-oneplus-full-matrix:
     name: "OnePlus · ${{ matrix.ksu_variant }}"
     needs: prepare-variant-matrix
-    if: ${{ inputs.build_scope != 'GKI' && needs.prepare-variant-matrix.outputs.count != '0' }}
+    if: ${{ inputs.build_scope != 'GKI' && needs.prepare-variant-matrix.outputs.oneplus_count != '0' }}
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.oneplus_matrix) }}
     uses: ./.github/workflows/oneplus-full-feature-matrix.yml
     secrets: inherit
     with:

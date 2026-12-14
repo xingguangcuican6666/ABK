@@ -9,3 +9,5 @@ abkSchema=1
 abkType=feature
 abkFlag=ABK_FEATURE_USE_OPLUS_LZ4KD
 abkInput=use_lz4kd
+abkKernels=5.10,5.15,6.1,6.6
+depends=abk_oplus_zram

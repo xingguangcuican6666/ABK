@@ -14,6 +14,9 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       kernelsu_branch:
         description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"

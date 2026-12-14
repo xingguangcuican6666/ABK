@@ -23,6 +23,9 @@ on:
         options:
           - None
           - NyaSU
+          - Official
+          - BakaSU
+          - SukiSU
         default: None
       release_title:
         description: "Release 标题（留空自动生成）"

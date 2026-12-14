@@ -81,3 +81,11 @@ python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index
 替代实现的 module.prop 用 `depends=abk_control` 和 `abkControlAdapter` 声明依赖和身份校验方式。公共模块属于仓库内建依赖，外部仓库不能用同名 ID 替换它。原版管理器可继续使用自身管理接口，Control 只接受已验证的 ABK 或已有 root。修改上游版本时应复核管理器身份接口、权限检查、Kbuild 和分发表，重新验证清单与对应管理器。
 
 已有内核需要重新编译并刷入才能获得新增接口。只更新 App 不会改变内核的 Control 支持。
+
+## 全矩阵与模块兼容性
+
+跨平台全矩阵使用与实际构建相同的 Root 注册表。默认包含 None、NyaSU 以及 `root-providers/*/module.prop` 中注册的 `abkVariant`。KernelSU 的标识是 `Official`。可以在 `root_variants` 填入 `Official,BakaSU` 缩小范围。未知或重复标识会在派发前报错。单独派发的工作流使用静态下拉菜单，新增实现时还需更新相应的 `kernelsu_variant.options`。
+
+规划器读取指定外部仓库 main 分支的清单，解析传递依赖，按 `abkTargets` 和 `abkRoots` 分别生成 GKI 与 OnePlus 的方案列表。子矩阵按 `abkKernels`、`patchpack.json` 的 `kernels` 和 `targets`、机型 CPU 前缀限制过滤。GKI 在同一子版本选最新月份之前匹配目标。OnePlus 在规划阶段只能匹配 Android 和内核主次版本，具体子版本由 SDK 取得源码后复核。外部仓库在构建时会重新拉取，期间 main 变更可能使校验失败。
+
+FIDO 需要 NyaSU，其 Control 接口可关闭。F2FS 不要求 Root，支持范围以补丁包的目标表为准。Oplus LZ4KD 依赖 Oplus ZRAM。没有明确依赖的独立模块无需填写 `depends`。

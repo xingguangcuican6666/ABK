@@ -219,9 +219,9 @@ def resolve_dependencies(packs: list[ModulePack], target: str, variant: str) -> 
     return ordered
 
 
-def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: str,
+def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: str | None,
                     provider_pack: Path | None = None) -> list[Manifest]:
-    """Validate before staging edits. Only checked-in adapters may own build stages."""
+    """Validate before staging edits. Matrix planning defers kernel and CPU checks to each row."""
     selected = list(stage_manifests(target, variant))
     for pack in packs:
         meta = read_manifest(pack.root)
@@ -240,9 +240,9 @@ def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: 
             raise BuildPreparationError(f"{target}/{variant}: 需要 {expected} 个 {kind} 模块")
     for m in selected:
         for field, value in (("abkTargets", target), ("abkKernels", kernel), ("abkRoots", variant)):
-            if not m.accepts(field, value):
+            if value is not None and not m.accepts(field, value):
                 raise BuildPreparationError(f"{m.module_id}: {field} 不支持 {value}")
-        if any(os.getenv("CPU", "").startswith(prefix) for prefix in m.items("abkExcludeCpuPrefix")):
+        if kernel is not None and any(os.getenv("CPU", "").startswith(prefix) for prefix in m.items("abkExcludeCpuPrefix")):
             raise BuildPreparationError(f"{m.module_id}: 不支持当前 CPU")
         conflicts = set(m.items("conflicts")).intersection(by_id)
         if conflicts:

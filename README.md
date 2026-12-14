@@ -66,7 +66,7 @@ ABK 不再把 `_b/_v/_u/_t` 当作用户选择规则；App、工作流摘要和�
 OnePlus 构建支持 `android12/5.10`、`android13/5.15`、`android14/6.1`、`android15/6.6`、`android16/6.12`，其中 OnePlus 15/15T 使用 `sm8850` 的 `android16/6.12` manifest。可选 Root 方案为 None、NyaSU、KernelSU、BakaSU 或 SukiSU。构建页可为各方案选择外部模块仓库。None 只应用 Linux 补丁，NyaSU 还处理兼容模块的 SDK 补丁。OnePlus 专用开关包括 lz4kd、BBG、BBR、代理优化和 Unicode 零宽绕过修复。6.12 会自动关闭不兼容的 legacy lz4kd，MTK CPU 分支会强制关闭代理优化。
 
 需要批量构建当前支持的全部 OnePlus/Oplus 机型时，可在 GitHub Actions 手动触发 [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml)。矩阵会读取上游 manifest，按 CPU 分支和 KMI 线生成构建任务。
-如果要一次性对 GKI 与 OnePlus 构建 None 和 NyaSU 两种 Root 方案，可使用 [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml)，并通过输入项选择构建范围和常用构建自定义项。
+[跨平台全矩阵](.github/workflows/all-managers-full-feature-matrix.yml) 按 GKI 和 OnePlus 分别发现 None、原生 NyaSU 与 `root-providers/*/module.prop` 声明的实现。留空 `root_variants` 会构建所有兼容方案，填 `Official,BakaSU` 可仅构建指定方案。选中的外部模块从 main 读取清单和补丁范围，按依赖、目标、Root、内核及 CPU 筛选。GKI 在去重前匹配月份和子版本，OnePlus 在取得源码后由 SDK 复核子版本。
 
 ## 风险提示
 

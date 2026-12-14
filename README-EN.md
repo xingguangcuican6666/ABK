@@ -67,7 +67,7 @@ ABK no longer uses `_b/_v/_u/_t` as the user-facing selection rule; the app, wor
 OnePlus builds support `android12/5.10`, `android13/5.15`, `android14/6.1`, `android15/6.6`, and `android16/6.12`. OnePlus 15/15T use the `sm8850` `android16/6.12` manifests. The build page accepts external module repositories for all solutions. None applies Linux patches only, while NyaSU also processes SDK patches from compatible modules. OnePlus-specific switches include lz4kd, BBG, BBR, proxy optimization, and the Unicode zero-width bypass fix. Version 6.12 disables the incompatible legacy lz4kd patch, and MTK CPU branches force proxy optimization off.
 
 To batch-build every currently supported OnePlus/Oplus device, manually run [`oneplus-full-feature-matrix.yml`](.github/workflows/oneplus-full-feature-matrix.yml) from GitHub Actions. The matrix reads the upstream manifest and generates jobs by CPU branch and KMI line.
-To build the two matrix root modes (None and NyaSU) across GKI and OnePlus in one run, use [`all-managers-full-feature-matrix.yml`](.github/workflows/all-managers-full-feature-matrix.yml). Its inputs let you choose the build scope and common build customizations.
+[Cross-platform matrix](.github/workflows/all-managers-full-feature-matrix.yml) discovers None, native NyaSU and `root-providers/*/module.prop` separately for GKI and OnePlus. Leave `root_variants` empty for all compatible variants or enter a subset such as `Official,BakaSU`. Selected external modules are read from main. GKI checks patch months and sublevels before deduplication. OnePlus checks sublevels after source checkout.
 
 ## Risk Notice
 

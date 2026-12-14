@@ -16,7 +16,7 @@ module_index:
   - {"id": "abk_ntsync", "name": "NTsync", "input": "use_ntsync", "values": ["true"], "targets": ["gki", "custom_source"]}
   - {"id": "abk_oneplus_8e", "name": "OnePlus 8E", "input": "supp_op", "values": ["true"], "targets": ["gki"]}
   - {"id": "abk_oplus_bbr", "name": "Oplus BBR", "input": "use_bbr", "values": ["true"], "targets": ["oneplus"]}
-  - {"id": "abk_oplus_lz4kd", "name": "Oplus LZ4KD", "input": "use_lz4kd", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_lz4kd", "name": "Oplus LZ4KD", "input": "use_lz4kd", "values": ["true"], "targets": ["oneplus"], "depends": ["abk_oplus_zram"]}
   - {"id": "abk_oplus_proxy", "name": "Oplus Proxy", "input": "use_proxy_optimization", "values": ["true"], "targets": ["oneplus"]}
   - {"id": "abk_oplus_unicode", "name": "Unicode", "input": "use_unicode_bypass", "values": ["true"], "targets": ["oneplus"]}
   - {"id": "abk_oplus_zram", "name": "Oplus ZRAM", "input": "always", "values": ["true"], "targets": ["oneplus"]}
