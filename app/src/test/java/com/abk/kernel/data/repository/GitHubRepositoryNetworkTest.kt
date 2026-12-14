@@ -119,7 +119,7 @@ class GitHubRepositoryNetworkTest {
         assertEquals("/repos/me/project", server.takeRequest().path)
         server.enqueue(MockResponse().setResponseCode(404))
         val error = repository.buildOverlay(repo) as Result.Error
-        assertEquals(404, error.code)
+        assertEquals(error.message, 404, error.code)
         assertTrue(error.message.contains("overlay.yaml"))
         assertEquals("/repos/me/project/contents/overlay.yaml?ref=release", server.takeRequest().path)
         server.enqueue(MockResponse().setBody("version: 1"))
