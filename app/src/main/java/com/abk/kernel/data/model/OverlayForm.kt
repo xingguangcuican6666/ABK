@@ -2,17 +2,18 @@ package com.abk.kernel.data.model
 
 import java.security.MessageDigest
 
-data class FormOption(val label: String, val value: String, val visible: String?)
+data class FormOption(val label: String, val value: String, val visible: String?, val description: String = "")
 data class FormNode(
     val type: String, val id: String, val title: String, val description: String,
     val initial: String, val options: List<FormOption>, val children: List<FormNode>,
-    val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int
+    val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int, val bind: String? = null
 )
 data class FormInput(val source: String, val separator: String?, val literal: Boolean)
 data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
 data class FormSnapshot(
     val pages: List<FormPage>, val values: Map<String, String>, val disabled: Set<String>,
-    val errors: Map<String, String>, val inputs: Map<String, String>, val review: List<ReviewItem>
+    val errors: Map<String, String>, val inputs: Map<String, String>, val review: List<ReviewItem>,
+    val bindings: Map<String, String> = emptyMap()
 )
 
 private val identifier = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
@@ -47,7 +48,8 @@ data class OverlayForm(
     val inherit: Boolean, val single: Boolean,
     val translations: Map<String, Map<String, String>>,
     val workspace: WorkspaceRules,
-    val strings: Map<String, String> = emptyMap()
+    val strings: Map<String, String> = emptyMap(),
+    val schema: Int = 2
 ) {
     fun localized(locale: java.util.Locale): OverlayForm {
         val labels = translations.mapValues { (_, variants) ->
@@ -57,7 +59,7 @@ data class OverlayForm(
         fun text(value: String) = if (value.startsWith("@")) labels[value.drop(1)] ?: value else value
         fun render(node: FormNode): FormNode = node.copy(
             title = text(node.title), description = text(node.description),
-            options = node.options.map { it.copy(label = text(it.label)) },
+            options = node.options.map { it.copy(label = text(it.label), description = text(it.description)) },
             children = node.children.map(::render)
         )
         return copy(strings = labels, pages = pages.map { page ->
@@ -79,6 +81,7 @@ data class OverlayForm(
         base.forEach { (k, v) -> if (k != "kpm_password") values["inputs.$k"] = v }
         val errors = linkedMapOf<String, String>()
         val disabled = mutableSetOf<String>()
+        val bindings = mutableMapOf<String, String>()
         fun matches(expr: String?): Boolean {
             if (expr == null) return true
             val (key, op, literal) = condition.matchEntire(expr)!!.destructured
@@ -87,11 +90,20 @@ data class OverlayForm(
         }
         fun resolve(nodes: List<FormNode>, page: String): List<FormNode> = nodes.mapNotNull { node ->
             if (!matches(node.visible)) return@mapNotNull null
-            val options = node.options.filter { matches(it.visible) }
+            val options = when (node.bind) {
+                "zram_extra_algos" -> KernelSupport.zramAlgorithms(config.kernelVersion).map { FormOption(it, it, null) }
+                "virtualization_support" -> KernelSupport.virtualizationSupportOptions(config.kernelVersion).map {
+                    FormOption(strings["value.${node.bind}.$it"] ?: it, it, null)
+                }
+                else -> node.options.filter { matches(it.visible) }
+            }
             if (node.type in fields) {
-                val active = matches(node.enabled)
+                val active = matches(node.enabled) && config.supportsBinding(node.bind)
                 if (!active) disabled.add(node.id)
-                val raw = if (active) saved[node.id] ?: node.initial else node.initial
+                val raw = node.bind?.let { key ->
+                    bindings[node.id] = key
+                    values[key] ?: base[key] ?: node.initial
+                } ?: (if (active) saved[node.id] ?: node.initial else node.initial)
                 val choices = options.map { it.value }
                 val value = when (node.type) {
                     "multi_select" -> choices.filter { it in raw.split(',') }.joinToString(",")
@@ -99,6 +111,8 @@ data class OverlayForm(
                     "switch", "checkbox" -> (raw == "true").toString()
                     else -> raw
                 }
+                if (node.bind != null && raw != value && node.type in setOf("radio_card", "select"))
+                    errors.putIfAbsent(page, node.title.ifBlank { node.id })
                 values[node.id] = value
                 if (active && node.required && value.isBlank()) errors.putIfAbsent(page, "${node.title} · ${strings["error.required"] ?: "必填"}")
                 if (node.type in setOf("number_input", "slider") && value.isNotEmpty() &&
@@ -151,7 +165,7 @@ data class OverlayForm(
                 raw.toBooleanStrictOrNull() else null
             ReviewItem(label, display ?: raw, boolean)
         }
-        return FormSnapshot(shown, values, disabled, errors, inputs, review)
+        return FormSnapshot(shown, values, disabled, errors, inputs, review, bindings)
     }
 
     companion object {
@@ -189,6 +203,7 @@ data class OverlayForm(
             val templates = doc["templates"]?.obj("templates").orEmpty()
             val ids = mutableSetOf<String>()
             val types = mutableMapOf<String, String>()
+            val v3 = doc["version"] == 3
             var count = 0
             fun ref(key: String, page: String): String {
                 val qualified = if ('.' in key) key else "$page.$key"
@@ -210,9 +225,12 @@ data class OverlayForm(
                     val row = item.obj(page)
                     val c = row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
                     c.only("type","template","id","title","description","default","options","children",
-                        "visible_if","enabled_if","required","min","max")
+                        "visible_if","enabled_if","required","min","max","bind")
                     val type = c["type"].scalar()
-                    require(type in fields || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
+                    val bind = c["bind"]?.scalar()
+                    require(bind == null || (v3 && overlayBindings[bind] == type)) { "Invalid binding: $bind" }
+                    require(!v3 || type !in setOf("features", "root_picker", "stamp", "target_picker", "kernel_picker", "source_picker")) { "Use bound fields in v3" }
+                    require(type in fields || (v3 && type in setOf("plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
                     val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
                     val title = c["title"]?.scalar() ?: readableKey(id)
                     val visible = expression(c["visible_if"], page)
@@ -221,13 +239,13 @@ data class OverlayForm(
                     val options = (c["options"] as? List<*>).orEmpty().map { entry ->
                         if (entry is Map<*, *>) {
                             val o = entry.obj("option")
-                            o.only("label","value","visible_if")
-                            FormOption(o["label"].scalar(), o["value"].scalar(), expression(o["visible_if"], page))
+                            o.only("label","value","visible_if","description")
+                            FormOption(o["label"].scalar(), o["value"].scalar(), expression(o["visible_if"], page), o["description"]?.scalar().orEmpty())
                         } else FormOption(entry.scalar(), entry.scalar(), null)
                     }
                     val choices = options.map { it.value }
                     require(choices.distinct() == choices && choices.all { it.isNotBlank() && ',' !in it })
-                    require((type in setOf("select","radio_card","multi_select")) == options.isNotEmpty()) { "$id.options" }
+                    require((type in setOf("select","radio_card","multi_select")) == (options.isNotEmpty() || bind in setOf("virtualization_support", "zram_extra_algos"))) { "$id.options" }
                     val min = c["min"]?.scalar()?.toInt() ?: 0
                     val max = c["max"]?.scalar()?.toInt() ?: 100
                     require(min < max && (type != "slider" || max.toLong() - min <= 10000))
@@ -249,7 +267,7 @@ data class OverlayForm(
                     val children = if (type in setOf("card","expandable")) nodes(c["children"], page, depth + 1)
                         else emptyList()
                     FormNode(type,id,title,c["description"]?.scalar().orEmpty(),initial,options,children,
-                        visible,enabled,c.flag("required"),min,max)
+                        visible,enabled,c.flag("required"),min,max,bind)
                 }
             }
             val steps = doc["steps"]
@@ -277,7 +295,10 @@ data class OverlayForm(
                 FormPage(stage, visible, nodes(components, id, 1))
             }
             if (workflows.size > 1) {
-                require(pages.first().nodes.any { it.type == "target_picker" && it.visible == null }) {
+                require(pages.first().nodes.any { it.visible == null && (it.type == "target_picker" ||
+                        (it.bind == "build.target" && it.enabled == null &&
+                            it.options.all { option -> option.visible == null } &&
+                            it.options.map { option -> option.value }.toSet() == workflows.keys)) }) {
                     "Multiple workflows require a target_picker on the first page"
                 }
             }
@@ -295,7 +316,7 @@ data class OverlayForm(
                 FormInput(name, join, literal)
             }
             val hash = MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
-            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace))
+            return BuildOverlay(workflows, pages.map { it.stage }, OverlayForm(hash, pages, inputs, dispatch.flag("inherit"), file != null, translations, workspace, schema = if (v3) 3 else 2))
         }
     }
 }

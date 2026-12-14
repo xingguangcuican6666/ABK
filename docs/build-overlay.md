@@ -1,3 +1,5 @@
+[Overlay v3 开发指南](build-overlay-v3.md) · [官方示例](../overlay-v3.yaml)
+
 新版自定义控件与流程见 [Overlay SDK v2](build-overlay-v2.md)。本页保留 v1 接入说明。
 
 # ABK Overlay v1 开发者指南

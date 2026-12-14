@@ -72,7 +72,7 @@ internal fun OverlayControls(
                     else Text("$title · ${labels[value].orEmpty()}")
                 }
                 "radio_card", "multi_select" -> {
-                    Text(title, style = MaterialTheme.typography.labelLarge)
+                    if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.labelLarge)
                     val selected = value.split(',').filter(String::isNotEmpty).toSet()
                     node.options.forEach { option ->
                         val checked = option.value in selected
@@ -86,7 +86,11 @@ internal fun OverlayControls(
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (node.type == "radio_card") RadioButton(checked, null, enabled = enabled)
                                 else Checkbox(checked, null, enabled = enabled)
-                                Text(option.label, Modifier.padding(start = 12.dp))
+                                Column(Modifier.padding(start = 12.dp)) {
+                                    Text(option.label)
+                                    if (option.description.isNotBlank()) Text(option.description,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }

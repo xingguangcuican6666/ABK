@@ -313,19 +313,21 @@ open class GitHubRepository(
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
                 val entry = it.string()
-                val extended = entry.lineSequence().firstOrNull()?.trim() == "# abk-overlay-v2: overlay-v2.yaml"
-                val yaml = if (extended) {
-                    val next = apiService.getFileRaw(owner, repo.name, "overlay-v2.yaml", branch)
+                val headers = entry.lineSequence().take(2).map { it.trim() }.toList()
+                val extension = listOf(3, 2).firstOrNull { "# abk-overlay-v$it: overlay-v$it.yaml" in headers }
+                val overlayPath = "overlay-v$extension.yaml"
+                val yaml = if (extension != null) {
+                    val next = apiService.getFileRaw(owner, repo.name, overlayPath, branch)
                     val file = next.body() ?: return@withContext Result.Error(
-                        "$path → overlay-v2.yaml · HTTP ${next.code()}", next.code())
+                        "$path → $overlayPath · HTTP ${next.code()}", next.code())
                     file.use { content ->
-                        require(!content.source().request(65537L)) { "overlay-v2.yaml > 64 KiB" }
+                        require(!content.source().request(65537L)) { "$overlayPath > 64 KiB" }
                         content.string()
                     }
                 } else entry
                 try {
                     val parsed = BuildOverlay.parse(yaml)
-                    require(!extended || parsed.form != null) { "overlay-v2.yaml requires version 2" }
+                    require(extension == null || parsed.form?.schema == extension) { "$overlayPath requires version $extension" }
                     Result.Success(parsed)
                 } catch (e: LinkageError) {
                     // Initializer failures and subsequent NoClassDefFoundError bypass catch (Exception).

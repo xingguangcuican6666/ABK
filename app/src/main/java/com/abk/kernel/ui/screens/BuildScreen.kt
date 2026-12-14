@@ -67,6 +67,8 @@ import com.abk.kernel.data.model.BuildStatus
 import com.abk.kernel.data.model.CustomKernelOption
 import com.abk.kernel.data.model.CustomKernelOptionMode
 import com.abk.kernel.data.model.KSU_BRANCH_STABLE
+import com.abk.kernel.data.model.selectOverlayTarget
+import com.abk.kernel.data.model.updateOverlayField
 import com.abk.kernel.data.model.KSU_VARIANT_NONE
 import com.abk.kernel.data.model.KSU_VARIANT_NYASU
 import com.abk.kernel.data.model.KSU_VARIANT_OFFICIAL
@@ -834,56 +836,13 @@ fun BuildScreen(
                     Text(repository, style = MaterialTheme.typography.titleMedium)
                     BuildRepositorySwitch(state, vm)
                 }
-                val nativePage: @Composable (Int) -> Unit = { step ->
-                if (step == 0) {
-                    BuildTargetSelector(
+                val nativeControl: @Composable (String) -> Unit = { step ->
+                if (step == "target" || step == "plan_tools") {
+                    if (step == "target") BuildTargetSelector(
                         targets = overlay.workflows.keys.toList(),
                         selected = config.buildTarget,
                         onSelect = { target ->
-                            val next = if (target == BUILD_TARGET_ONEPLUS) {
-                                config.copy(
-                                    buildTarget = BUILD_TARGET_ONEPLUS,
-                                    androidVersion = "android14",
-                                    kernelVersion = "6.1",
-                                    kernelsuVariant = KSU_VARIANT_NONE,
-                                    cancelSusfs = true,
-                                    useKpm = false,
-                                    useBbg = true,
-                                    onePlusCpu = "sm8650",
-                                    onePlusDeviceManifest = "oneplus_12_b",
-                                    onePlusUseLz4kd = false,
-                                    onePlusUseBbr = false,
-                                    onePlusUseProxyOptimization = true,
-                                    onePlusUseUnicodeBypass = false
-                                )
-                            } else if (target == BUILD_TARGET_CUSTOM_SOURCE) {
-                                config.copy(
-                                    buildTarget = BUILD_TARGET_CUSTOM_SOURCE,
-                                    kernelsuVariant = KSU_VARIANT_NONE,
-                                    kernelsuBranch = KSU_BRANCH_STABLE,
-                                    sourceUrl = config.sourceUrl,
-                                    sourceRef = config.sourceRef,
-                                    sourceAccessMode = SOURCE_ACCESS_PUBLIC,
-                                    sourceDefconfigs = config.sourceDefconfigs.ifEmpty { listOf("gki_defconfig") },
-                                    sourceDeviceLabel = config.sourceDeviceLabel,
-                                    useZram = false,
-                                    useBbg = false,
-                                    useDdk = false,
-                                    useNtsync = false,
-                                    useNetworking = false,
-                                    useKpm = false,
-                                    useRekernel = false,
-                                    cancelSusfs = true,
-                                    virtualizationSupport = "off",
-                                    customKernelOptions = emptyList()
-                                )
-                            } else {
-                                config.copy(
-                                    buildTarget = BUILD_TARGET_GKI,
-                                    kernelsuVariant = KSU_VARIANT_NONE
-                                )
-                            }
-                            vm.updateBuildConfig(KernelSupport.normalize(next))
+                            vm.updateBuildConfig(config.selectOverlayTarget(target))
                         }
                     )
 
@@ -961,9 +920,9 @@ fun BuildScreen(
                             }
                         }
                     }
-                } else if (step == 1) {
+                } else if (step in setOf("version", "source_editor", "device_picker", "gki_versions")) {
                     WizardPanel {
-                        if (isCustomSourceBuild) {
+                        if (step == "source_editor" || (step == "version" && isCustomSourceBuild)) {
                             OutlinedTextField(
                                 colors = appFieldColors(),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
@@ -1090,7 +1049,7 @@ fun BuildScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                        } else if (isOnePlusBuild) {
+                        } else if (step == "device_picker" || (step == "version" && isOnePlusBuild)) {
                             WizardPicker(
                                 label = stringResource(R.string.build_oneplus_device_manifest),
                                 value = config.onePlusDeviceManifest,
@@ -1131,9 +1090,9 @@ fun BuildScreen(
                             GkiVersionFields(config, recommended, vm::updateBuildConfig)
                         }
                     }
-                } else if (step == 2) {
+                } else if (step == "root") {
                     WizardRoot(config, vm::updateBuildConfig, state.workspaceRules.roots)
-                } else if (step == 3) {
+                } else if (step == "features") {
                     WizardFeatures(config, vm::updateBuildConfig)
                 } else {
                     overlay.stages.first { it.id == "extras" }.sections.forEach { section ->
@@ -1150,19 +1109,18 @@ fun BuildScreen(
                 }
                 }
                 if (form == null || definition == null) {
-                    nativePage(index)
+                    nativeControl(BuildStage.ids[index])
                 } else {
                     val page = form.pages.first { it.stage.id == stage?.id }
                     OverlayControls(page.nodes, form, { id, value ->
-                        val scope = definition.scope(repository)
-                        val fields = config.overlayValues.takeIf { config.overlayScope == scope }.orEmpty()
-                        vm.updateBuildConfig(config.copy(overlayScope = scope, overlayValues = fields + (id to value)))
+                        vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                     }) { type ->
                         when (type) {
-                            "target_picker" -> nativePage(0)
-                            "kernel_picker", "source_picker" -> nativePage(1)
+                            "plan_tools", "source_editor", "device_picker", "gki_versions" -> nativeControl(type)
+                            "target_picker" -> nativeControl("target")
+                            "kernel_picker", "source_picker" -> nativeControl("version")
                             "root_picker", "features" -> CompositionLocalProvider(LocalOverlayStrings provides definition.strings) {
-                                nativePage(if (type == "root_picker") 2 else 3)
+                                nativeControl(if (type == "root_picker") "root" else "features")
                             }
                             "module_picker" -> BuildModuleRepositoryEditor(vm, state)
                             "stamp" -> WizardStamp(config, vm::updateBuildConfig)

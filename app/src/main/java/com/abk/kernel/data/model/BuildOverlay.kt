@@ -47,7 +47,7 @@ data class BuildOverlay(val workflows: Map<String, String>, val stages: List<Bui
             }
             val root = Yaml(SafeConstructor(options)).load<Any?>(source) as? Map<*, *>
                 ?: error("Expected version, workflows, stages")
-            if (root["version"] == 2) return OverlayForm.parse(root, source)
+            if (root["version"] == 2 || root["version"] == 3) return OverlayForm.parse(root, source)
             require(root.keys == setOf("version", "workflows", "stages") && root["version"] == 1) {
                 "Expected version: 1, workflows, stages"
             }

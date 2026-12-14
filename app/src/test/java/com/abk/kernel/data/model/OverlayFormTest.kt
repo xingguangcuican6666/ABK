@@ -69,4 +69,29 @@ class OverlayFormTest {
             example.replace("\$repository.branch", "other")
         ).forEach { assertTrue(runCatching { BuildOverlay.parse(it) }.isFailure) }
     }
+
+    @Test fun v3BindingsRoundTripAcrossTargets() {
+        val source = root.resolve("overlay-v3.yaml").readText()
+        val form = requireNotNull(BuildOverlay.parse(source).form).localized(java.util.Locale.CHINA)
+        assertEquals(3, form.schema)
+        fun snapshot(c: KernelBuildConfig) = form.evaluate(c, repository, "dev", c.toInputMap())
+        for (target in listOf("gki", "custom_source", "oneplus")) {
+            val initial = KernelBuildConfig()
+            val config = KernelSupport.normalize(initial.updateOverlayField(snapshot(initial),
+                form.scope(repository), "target.platform", target))
+            assertEquals(target, config.buildTarget)
+            val page = snapshot(config)
+            assertTrue(page.errors.toString(), page.errors.isEmpty())
+            assertEquals(config.toInputMap(), page.inputs)
+            assertEquals(target == "oneplus", "features.use_bbr" in page.bindings)
+            assertEquals(target != "oneplus", "features.use_zram" in page.bindings)
+            val next = config.updateOverlayField(page, form.scope(repository), "root.provider", "BakaSU")
+            assertEquals("BakaSU", snapshot(next).inputs[if (target == "oneplus") "ksu_variant" else "kernelsu_variant"])
+        }
+        for (invalid in listOf("kpm_password", "unknown")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                BuildOverlay.parse(source.replace("bind: use_bbg", "bind: $invalid"))
+            }
+        }
+    }
 }
