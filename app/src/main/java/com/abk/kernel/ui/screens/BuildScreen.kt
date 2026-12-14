@@ -8,7 +8,6 @@ import com.abk.kernel.data.model.ModuleRow
 import com.abk.kernel.data.model.FormNode
 import com.abk.kernel.data.model.handleEvent
 import com.abk.kernel.data.model.navigateOverlay
-import com.abk.kernel.ui.components.rememberSectionMotion
 import com.abk.kernel.data.model.moduleRepoKey
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -112,9 +111,7 @@ import com.abk.kernel.ui.components.ShimmerLinearProgress
 import com.abk.kernel.ui.components.appFieldColors
 import com.abk.kernel.ui.components.childPageOverlayEnterTransition
 import com.abk.kernel.ui.components.childPageOverlayExitTransition
-import com.abk.kernel.ui.components.childPageScrimExitTransition
 import com.abk.kernel.ui.components.rememberChildPageBackController
-import com.abk.kernel.ui.components.rememberChildPageOverlayTransition
 import com.abk.kernel.ui.theme.appPageBackgroundColor
 import com.abk.kernel.ui.theme.uiSurfaceColor
 import com.abk.kernel.viewmodel.BuildPlanImportPreview
@@ -171,14 +168,6 @@ fun BuildScreen(
     var routeStack by rememberSaveable(repository, state.buildBranch, definition?.revision) {
         mutableStateOf(listOf<String>())
     }
-    val currentPage = routeStack.lastOrNull()
-    val graphTitle = currentPage?.takeIf { it.startsWith(":graph:") }?.removePrefix(":graph:")
-    val route = currentPage?.let { form?.routes?.get(it) }
-    val kernelRoute = route?.nodes?.singleOrNull()?.type == "kernel_options"
-    val showModulesPage = currentPage == ":modules"
-    val showBuildQueuePage = currentPage == ":queue"
-    val showKernelOptionsPage = currentPage == ":options"
-    val showDefconfigEditorPage = currentPage == ":defconfig"
     val workspaceReady = state.isLoggedIn && state.forkRepo != null && state.buildOverlay != null
     val validStack = if (!workspaceReady) emptyList() else routeStack.takeWhile {
         if (it.startsWith(":")) !it.startsWith(":graph:") || form != null
@@ -254,10 +243,6 @@ fun BuildScreen(
     val expandGraph: (String) -> Unit = { graphReset = 0; routeStack = routeStack.navigateOverlay(":graph:$it") }
     val routeState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val childPageVisible = validStack.isNotEmpty()
-    val childPageTransition = rememberChildPageOverlayTransition(
-        visible = childPageVisible,
-        label = "build-child-page"
-    )
     val activeBuild = state.buildStatus in listOf(BuildStatus.QUEUED, BuildStatus.IN_PROGRESS)
     val pendingQueueCount = state.buildQueue.count { it.status == BuildQueueItemStatus.PENDING }
     val activeQueueCount = state.buildQueue.count {
@@ -306,7 +291,7 @@ fun BuildScreen(
             result.error?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
             result.navigation?.let { destination ->
                 if (destination.isEmpty()) {
-                    if (route != null) childPageBack.requestDismiss()
+                    if (childPageVisible) childPageBack.requestDismiss()
                 } else {
                     routeStack = routeStack.navigateOverlay(destination)
                 }
@@ -410,8 +395,8 @@ fun BuildScreen(
         routeStack = listOf(":defconfig")
     }
 
-    LaunchedEffect(isOnePlusBuild, showKernelOptionsPage) {
-        if (isOnePlusBuild && showKernelOptionsPage) {
+    LaunchedEffect(isOnePlusBuild, validStack.lastOrNull()) {
+        if (isOnePlusBuild && validStack.lastOrNull() == ":options") {
             closeChildPage()
         }
     }
@@ -1239,30 +1224,15 @@ fun BuildScreen(
             }
         }
 
-        childPageTransition.AnimatedVisibility(
-            visible = { it },
-            enter = fadeIn(animationSpec = motionScheme.defaultEffectsSpec()),
-            exit = childPageScrimExitTransition(state.predictiveBackEnabled, motionScheme),
-            modifier = childPageModifier
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = childPageBack.scrimAlpha))
-            )
-        }
-
-        childPageTransition.AnimatedVisibility(
-            visible = { it },
-            enter = childPageOverlayEnterTransition(state.predictiveBackEnabled, motionScheme),
-            exit = childPageOverlayExitTransition(state.predictiveBackEnabled, motionScheme),
-            modifier = childPageModifier
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(childPageBack.backTransformModifier())
-            ) {
+        BuildChildLayers(validStack, state.predictiveBackEnabled, childPageBack, childPageModifier) { page ->
+            val graphTitle = page.takeIf { it.startsWith(":graph:") }?.removePrefix(":graph:")
+            val route = form?.routes?.get(page)
+            val kernelRoute = route?.nodes?.singleOrNull()?.type == "kernel_options"
+            val showModulesPage = page == ":modules"
+            val showBuildQueuePage = page == ":queue"
+            val showKernelOptionsPage = page == ":options"
+            val showDefconfigEditorPage = page == ":defconfig"
+            Box(Modifier.fillMaxSize()) {
                 BuildPlanPageBackground(
                     backgroundUri = state.customBackgroundUri,
                     backgroundImageEnabled = state.backgroundImageEnabled
@@ -1345,9 +1315,8 @@ fun BuildScreen(
                         )
                     }
                 ) { topBarHeight ->
-                    val graphMotion = rememberSectionMotion(graphTitle != null, graphTitle != null)
                     if (graphTitle != null && form != null) {
-                        Box(Modifier.fillMaxSize().then(graphMotion)
+                        Box(Modifier.fillMaxSize()
                             .padding(top = topBarHeight, bottom = childPageBottomInset + 12.dp)) {
                             CompositionLocalProvider(LocalGraphContext provides graphContext) {
                                 ModuleGraphView(config, form, true, graphReset, fullscreen = true)
@@ -1370,10 +1339,9 @@ fun BuildScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else if (showModulesPage || (route != null && !kernelRoute)) {
-                        val motion = rememberSectionMotion(routeStack, routeStack.size > 1)
                         routeState.SaveableStateProvider("$repository/${definition?.revision}/${route?.stage?.id}") {
                             Column(
-                                Modifier.fillMaxSize().then(graphMotion).then(motion).verticalScroll(rememberScrollState())
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                                     .padding(top = topBarHeight + 12.dp, bottom = childPageBottomInset + 24.dp)
                                     .padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy((route?.stage?.spacing ?: 16).dp)
@@ -1419,7 +1387,7 @@ fun BuildScreen(
                             bottomPadding = outerPadding.calculateBottomPadding(),
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else {
+                    } else if (page == ":plans") {
                         BuildPlanLibraryPage(
                             topBarHeight = topBarHeight,
                             plans = state.buildPlans,
@@ -1437,6 +1405,43 @@ fun BuildScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Keep the immediate parent stationary under the gesture, even for nested Overlay routes. */
+@Composable
+internal fun BuildChildLayers(
+    stack: List<String>,
+    predictive: Boolean,
+    controller: com.abk.kernel.ui.components.ChildPageBackController,
+    modifier: Modifier = Modifier,
+    content: @Composable (String) -> Unit
+) {
+    val motion = MaterialTheme.motionScheme
+    // One additional slot retains the outgoing destination during a non-gesture exit.
+    for (depth in maxOf(0, stack.size - 2)..stack.size) key(depth) {
+        val destination = stack.getOrNull(depth)
+        var previous by remember { mutableStateOf<String?>(null) }
+        SideEffect { if (destination != null) previous = destination }
+        val page = destination ?: previous
+        if (page != null) {
+            val top = depth == stack.lastIndex
+            val transition = remember {
+                androidx.compose.animation.core.MutableTransitionState(!top)
+            }
+            transition.targetState = destination != null
+            AnimatedVisibility(
+                visibleState = transition,
+                enter = childPageOverlayEnterTransition(predictive, motion),
+                exit = childPageOverlayExitTransition(predictive, motion),
+                modifier = modifier
+            ) {
+                if (top) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = controller.scrimAlpha)))
+                Box(Modifier.fillMaxSize().then(if (top) controller.backTransformModifier() else Modifier)) {
+                    key(page) { content(page) }
                 }
             }
         }

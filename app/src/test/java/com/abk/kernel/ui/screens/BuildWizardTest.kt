@@ -301,6 +301,40 @@ class BuildWizardTest {
         compose.onNodeWithText("高级设置").assertExists()
     }
 
+    @Test fun nestedGraphKeepsModulesMountedDuringBackAndCancel() {
+        var stack by mutableStateOf(listOf("modules"))
+        var mounts = 0
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                val controller = rememberBuildChildBack(stack, true, {}) { stack = stack.navigateOverlay("") }
+                Box {
+                    BuildChildLayers(stack, true, controller) { page ->
+                        if (page == "modules") DisposableEffect(Unit) {
+                            mounts++
+                            onDispose { }
+                        }
+                        Text(page)
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { stack = stack.navigateOverlay(":graph:modules") }
+        compose.onNodeWithText("modules").assertExists()
+        compose.onNodeWithText(":graph:modules").assertExists()
+        val dispatcher = compose.activity.onBackPressedDispatcher
+        compose.runOnIdle {
+            dispatcher.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 300f, 0f, 0))
+            dispatcher.dispatchOnBackProgressed(androidx.activity.BackEventCompat(85f, 300f, .35f, 0))
+        }
+        compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        compose.runOnIdle { assertEquals(2, stack.size) }
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText(":graph:modules").assertDoesNotExist()
+        compose.onNodeWithText("modules").assertExists()
+        compose.runOnIdle { assertEquals(1, mounts) }
+    }
+
     @Test fun moduleBackRestoresBottomBar() = checkModuleBack(false)
     @Test fun predictiveModuleBackRestoresBottomBar() = checkModuleBack(true)
 
