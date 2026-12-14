@@ -57,6 +57,25 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
     return result.stdout.strip()
 
 
+def select_children(repository: Path, selector: str) -> None:
+    """Restrict the temporary checkout before the SDK plans patches."""
+    path = repository / "patchpack.json"
+    if path.is_symlink() or not path.is_file():
+        raise BuildPreparationError("子模块选择需要仓库根目录的 patchpack.json")
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    steps = spec["steps"]
+    selected = set(selector.split(","))
+    available = {step["child"] for step in steps if "child" in step}
+    if "" in selected or not selected <= available:
+        raise BuildPreparationError(f"无效子模块: {sorted(selected - available)}")
+    spec["steps"] = [step for step in steps if "child" not in step or step["child"] in selected]
+    for step in spec["steps"]:
+        if "child" in step:
+            # Explicit selection enables optional children, as in SDK single-child mode.
+            step.pop("option", None)
+    path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+
+
 def parse_repository_urls(raw: str) -> list[str]:
     """Parse the new line-delimited repository input without shell syntax."""
     urls: list[str] = []
@@ -973,10 +992,13 @@ def prepare_build(
         active_nyasu_root = nyasu_root
 
     module_repositories: list[tuple[Path, str]] = []
-    for index, url in enumerate(urls, start=1):
+    for index, entry in enumerate(urls, start=1):
+        url, marker, selector = entry.partition("#children=")
         repository_name = safe_name(url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git"))
         destination = worktree_root.parent / f"nyasu-module-{index:02d}-{repository_name}"
         run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", url, str(destination)])
+        if marker:
+            select_children(destination, selector)
         module_repositories.append((destination, url))
 
     provider = None

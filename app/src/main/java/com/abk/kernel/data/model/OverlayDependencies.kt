@@ -72,7 +72,7 @@ internal fun List<OverlayModule>.selectedModules(
     }
 }
 
-internal fun String.moduleRepoKey() = trim().trimEnd('/').lowercase().removeSuffix(".git")
+internal fun String.moduleRepoKey() = substringBefore("#children=").trim().trimEnd('/').lowercase().removeSuffix(".git")
 
 internal data class ModuleRow(val module: OverlayModule, val depth: Int, val rootRepo: String)
 

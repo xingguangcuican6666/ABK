@@ -192,7 +192,6 @@
     <string name="build_external_modules_deselect_all">Снять выбор</string>
     <string name="build_external_modules_empty">Нет подходящих модулей</string>
     <string name="build_external_modules_hint">Один URL репозитория на строку</string>
-    <string name="module_set_linked">Все модули этого репозитория (%1$d) включаются и отключаются вместе</string>
     <string name="build_external_modules_set_count">Выбрано %1$d из %2$d</string>
     <string name="build_external_modules_desc">Добавьте репозитории для сборки, содержащие патчи ядра или модули SDK NyaSU. Сборка использует ветку main каждого репозитория. None применяет только подходящие патчи Linux. NyaSU также объединяет SDK-патчи совместимых модулей.</string>
     <string name="build_external_modules_browse">Каталог модулей для сборки · выбрано %1$d</string>

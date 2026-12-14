@@ -229,7 +229,7 @@ internal fun BuildModuleCatalogPicker(
 internal fun uniqueModuleUrls(urls: List<String>) =
     urls.map(String::trim).filter(String::isNotEmpty).distinctBy { it.moduleKey() }
 
-private fun String.moduleKey() = trim().trimEnd('/').lowercase(Locale.ROOT)
+private fun String.moduleKey() = substringBefore("#children=").trim().trimEnd('/').lowercase(Locale.ROOT)
 
 private data class CatalogEntry(val item: BuildModuleCatalogItem, val source: String)
 
@@ -329,16 +329,29 @@ private fun CatalogList(
             }
         }
         val groups = remember(children) { groupModuleSetChildrenByRepository(children) }
-        val visible = groups.mapNotNull { group ->
-            val rows = group.filter { matches("${it.name} ${it.description} ${it.repoUrl}") }
-            if (rows.isEmpty()) null else group to rows
+        val visible = children.filter { matches("${it.name} ${it.description} ${it.repoUrl}") }
+        val byRepo = selection.associateBy { it.moduleKey() }
+        fun checked(child: BuildModuleCatalogChild): Boolean {
+            val value = byRepo[child.repoUrl.moduleKey()] ?: return false
+            return "#children=" !in value || child.id in value.substringAfter("#children=").split(',')
         }
-        val urls = visible.map { it.first.first().repoUrl }
-        val keys = urls.map { it.moduleKey() }.toSet()
-        val count = visible.sumOf { (group, _) ->
-            if (group.first().repoUrl.moduleKey() in selected) group.size else 0
+        fun setChecked(rows: List<BuildModuleCatalogChild>, enabled: Boolean) {
+            val changed = rows.toSet()
+            val result = byRepo.toMutableMap()
+            for (group in groups) {
+                if (group.none { it in changed }) continue
+                val url = group.first().repoUrl
+                val chosen = group.filter { if (it in changed) enabled else checked(it) }
+                when {
+                    chosen.isEmpty() -> result.remove(url.moduleKey())
+                    group.size == 1 -> result[url.moduleKey()] = url
+                    else -> result[url.moduleKey()] = url + "#children=" + chosen.joinToString(",") { it.id }
+                }
+            }
+            change(result.values.toList())
         }
-        val total = visible.sumOf { it.first.size }
+        val count = visible.count { checked(it) }
+        val total = visible.size
         when {
             loading -> AppSpinner(Modifier.padding(16.dp).size(24.dp))
             error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
@@ -349,34 +362,18 @@ private fun CatalogList(
                     Text(stringResource(R.string.build_external_modules_set_count, count, total), Modifier.weight(1f))
                     val all = count == total
                     AppTextButton(onClick = {
-                        change(if (all) selection.filterNot { it.moduleKey() in keys } else selection + urls.filterNot { it.moduleKey() in selected })
+                        setChecked(visible, !all)
                     }) {
                         Text(stringResource(if (all) R.string.build_external_modules_deselect_all
                             else R.string.build_external_modules_select_all))
                     }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    visible.forEach { (group, rows) ->
-                        val url = group.first().repoUrl
-                        val key = url.moduleKey()
-                        if (group.size == 1) {
-                            val child = group.single()
-                            item(key = key) {
-                                ModuleChoice(child.name.ifBlank { name(url) }, child.description.ifBlank { url },
-                                    key in selected) { toggle(url) }
-                            }
-                        } else {
-                            item(key = key) {
-                                ModuleChoice(name(url), stringResource(R.string.module_set_linked, group.size),
-                                    key in selected) { toggle(url) }
-                            }
-                            items(rows, key = { child -> "$key#${child.id.ifBlank { child.name }}" }) { child ->
-                                AppListItem(
-                                    title = child.name.ifBlank { child.id },
-                                    subtitle = child.description,
-                                    leadingIcon = Icons.Default.Extension
-                                )
-                            }
+                    items(visible, key = { "${it.repoUrl.moduleKey()}#${it.id.ifBlank { it.name }}" }) { child ->
+                        val active = checked(child)
+                        ModuleChoice(child.name.ifBlank { name(child.repoUrl) },
+                            child.description.ifBlank { child.repoUrl }, active) {
+                            setChecked(listOf(child), !active)
                         }
                     }
                 }
@@ -412,8 +409,11 @@ private fun CatalogList(
                 val subtitle = listOf(item.author, item.version, source).filter(String::isNotBlank)
                     .joinToString(" · ") + if (item.description.isBlank()) "" else "\n" + item.description
                 if (item.kind == BUILD_MODULE_CATALOG_KIND_MODULE_SET) {
-                    val keys = item.children.map { it.repoUrl.moduleKey() }
-                    val count = keys.count { it in selected }
+                    val keys = item.children
+                    val count = keys.count { child ->
+                        selection.any { url -> url.moduleKey() == child.repoUrl.moduleKey() &&
+                            ("#children=" !in url || child.id in url.substringAfter("#children=").split(',')) }
+                    }
                     val label = if (keys.isEmpty()) stringResource(R.string.build_external_modules_sets)
                         else stringResource(R.string.build_external_modules_set_count, count, keys.size)
                     AppListItem(title = title, subtitle = "$label · $subtitle",
