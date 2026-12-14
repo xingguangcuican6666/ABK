@@ -103,7 +103,7 @@ internal fun BuildRepositorySwitch(state: MainUiState, vm: MainViewModel, showBa
     val current = state.buildRepositoryLabel
     val saved = state.workspaces.sortedByDescending { it.label == current }
     val active = saved.firstOrNull { it.label == current }
-    val unsaved = state.forkRepo?.takeIf { active == null && state.buildOverlay != null }?.let {
+    val unsaved = state.forkRepo?.takeIf { active == null }?.let {
         BuildWorkspace("", it.fullName, state.buildBranch.orEmpty())
     }
     val hasList = saved.isNotEmpty() || unsaved != null
@@ -131,57 +131,63 @@ internal fun BuildRepositorySwitch(state: MainUiState, vm: MainViewModel, showBa
         Text(stringResource(R.string.workspace_title))
         Icon(Icons.Default.ArrowDropDown, null)
     }
-    if (open) AppDialog(
+    if (open) androidx.compose.ui.window.Dialog(
         onDismissRequest = ::back,
-        title = { Text(stringResource(if (!editing) R.string.workspace_title
-            else if (adding) R.string.oobe_workspace_new else R.string.workspace_details)) },
-        text = {
-            val preview = com.abk.kernel.ui.components.rememberBackPreview(
-                enabled = editing && hasList, predictive = state.predictiveBackEnabled, onBack = ::back
-            )
-            val sectionMotion = rememberSectionMotion(editing, editing)
-            Box(Modifier.fillMaxWidth().then(preview).animateContentSize()) {
-                key(editing) {
-                    Column(Modifier.fillMaxWidth().then(sectionMotion).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (editing) {
-                            WorkspaceFields(name, input, branch, { name = it }, { input = it; branch = "" },
-                                { branch = it }, vm::buildBranches)
-                        } else {
-                            unsaved?.let { WorkspaceRow(it, true, { edit(it) }, onEdit = { edit(it) }) }
-                            saved.forEach { workspace ->
-                                key(workspace.label) {
-                                    WorkspaceRow(workspace, workspace.label == current, onSelect = {
-                                        open = false
-                                        if (workspace.label != current || state.repositoryError != null)
-                                            vm.selectBuildRepository(workspace.repository, workspace.branch)
-                                    }, onEdit = { edit(workspace) }, onForget = { vm.forgetWorkspace(workspace) })
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIconButton(onClick = ::back) { Icon(Icons.Default.ArrowBack, stringResource(R.string.back)) }
+                    Text(stringResource(if (!editing) R.string.workspace_title
+                        else if (adding) R.string.oobe_workspace_new else R.string.workspace_details),
+                        style = MaterialTheme.typography.titleLarge)
+                }
+                Box(Modifier.weight(1f)) {
+                    val preview = com.abk.kernel.ui.components.rememberBackPreview(
+                        enabled = editing && hasList, predictive = state.predictiveBackEnabled, onBack = ::back
+                    )
+                    val sectionMotion = rememberSectionMotion(editing, editing)
+                    Box(Modifier.fillMaxWidth().then(preview).animateContentSize()) {
+                        key(editing) {
+                            Column(Modifier.fillMaxWidth().then(sectionMotion).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (editing) {
+                                    WorkspaceFields(name, input, branch, { name = it }, { input = it; branch = "" },
+                                        { branch = it }, vm::buildBranches)
+                                } else {
+                                    WorkspaceHealthCard(state, vm, true)
+                                    unsaved?.let { WorkspaceRow(it, true, { edit(it) }, onEdit = { edit(it) }) }
+                                    saved.forEach { workspace ->
+                                        key(workspace.label) {
+                                            WorkspaceRow(workspace, workspace.label == current, onSelect = {
+                                                open = false
+                                                if (workspace.label != current || state.repositoryError != null)
+                                                    vm.selectBuildRepository(workspace.repository, workspace.branch)
+                                            }, onEdit = { edit(workspace) }, onForget = { vm.forgetWorkspace(workspace) })
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            if (editing) {
-                AppButton(onClick = { open = false; vm.saveWorkspace(input.trim(), branch.trim(), name) },
-                    enabled = input.isNotBlank() && !state.repositoryLoading) {
-                    Text(stringResource(R.string.workspace_save))
+                if (editing) {
+                    AppButton(onClick = { open = false; vm.saveWorkspace(input.trim(), branch.trim(), name) },
+                        enabled = input.isNotBlank() && !state.repositoryLoading) {
+                        Text(stringResource(R.string.workspace_save))
+                    }
+                } else {
+                    AppButton(onClick = { edit(null) }) {
+                        Icon(Icons.Default.Add, null)
+                        Text(stringResource(R.string.add))
+                    }
                 }
-            } else {
-                AppButton(onClick = { edit(null) }) {
-                    Icon(Icons.Default.Add, null)
-                    Text(stringResource(R.string.add))
-                }
-            }
-        },
-        dismissButton = {
-            AppTextButton(onClick = ::back) {
-                Text(stringResource(if (editing && hasList) R.string.back else R.string.cancel))
             }
         }
-    )
+    }
+    if (showBanner) WorkspaceHealthCard(state, vm, false)
     state.repositoryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (showBanner) WorkspaceReadOnlyBanner(state)
 }
@@ -242,4 +248,74 @@ internal fun WorkspaceFields(
     OutlinedTextField(value = name, onValueChange = { onName(it.take(64)) },
         label = { Text(stringResource(R.string.workspace_name)) },
         singleLine = true, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun WorkspaceHealthCard(state: MainUiState, vm: MainViewModel, details: Boolean) {
+    val repo = state.forkRepo ?: return
+    val health = state.health
+    val issue = health.overlayError ?: health.workflowError ?: health.registrationError
+        ?: if (health.actionsEnabled == false) stringResource(R.string.ws_disabled) else null
+    if (!details && issue == null && state.behindBy == 0) return
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val base = "https://github.com/${repo.fullName}"
+    var confirm by remember(state.buildRepositoryLabel) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = if (issue != null) colors.errorContainer else colors.surfaceContainerHigh) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (details) {
+                Text(state.buildRepositoryLabel.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                if (state.buildOverlay != null) Text(stringResource(R.string.ws_ok))
+                Text("GitHub Actions · " + when (health.actionsEnabled) {
+                    true -> "✓"
+                    false -> stringResource(R.string.ws_disabled)
+                    null -> "?"
+                })
+                if (!state.canSubmitBuild) Text(stringResource(R.string.repository_read_only))
+            }
+            issue?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (health.upstreamOverlay) Text(stringResource(R.string.ws_available))
+            if (health.overlayError != null && repo.parent == null) {
+                AppTextButton(onClick = {
+                    uri.openUri("https://github.com/${com.abk.kernel.BuildConfig.SOURCE_REPO_OWNER}/${com.abk.kernel.BuildConfig.SOURCE_REPO_NAME}/blob/${com.abk.kernel.BuildConfig.SOURCE_REPO_DEFAULT_BRANCH}/docs/build-overlay-v4.md")
+                }) { Text("Overlay SDK") }
+            }
+            if (state.behindBy > 0) {
+                Text(stringResource(R.string.sync_behind_commits, state.behindBy))
+                if (health.ahead > 0) Text(stringResource(R.string.ws_diverged, health.ahead))
+                if (health.changes.isNotEmpty()) Text(health.changes.take(4).joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            val parent = repo.parent
+            if (parent != null && (details || state.behindBy > 0)) {
+                Text(parent.fullName, style = MaterialTheme.typography.labelLarge)
+                if (health.upstreamError != null) Text(stringResource(R.string.ws_unknown) + " · " + health.upstreamError)
+                AppTextButton(onClick = {
+                    val ref = android.net.Uri.encode(state.buildBranch)
+                    uri.openUri(if (health.upstreamError != null) "https://github.com/${parent.fullName}"
+                        else "$base/compare/$ref...${parent.ownerLogin}:$ref")
+                }) { Text(stringResource(R.string.ws_changes)) }
+                if (state.behindBy > 0 && state.canSubmitBuild && health.upstreamError == null) {
+                    AppButton(onClick = { confirm = true }, enabled = !state.repositoryLoading && !state.buildQueueProcessing) {
+                        Text(stringResource(R.string.sync_action))
+                    }
+                }
+            }
+            if (details || issue != null) {
+                Row {
+                    AppTextButton(onClick = { uri.openUri("$base/actions") }) { Text("GitHub Actions") }
+                    if (details) AppTextButton(onClick = vm::checkWorkspaceUpdates) { Text(stringResource(R.string.ws_check)) }
+                }
+                if (details || state.buildOverlay != null) AppTextButton(onClick = { vm.checkFork(false) }) {
+                    Text(stringResource(R.string.repository_reload))
+                }
+            }
+        }
+    }
+    if (confirm) AppDialog(onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.sync_title)) },
+        text = { Text(stringResource(R.string.ws_sync_confirm, state.buildRepositoryLabel.orEmpty())) },
+        confirmButton = { AppButton(onClick = { confirm = false; vm.syncFork() }) { Text(stringResource(R.string.sync_action)) } },
+        dismissButton = { AppTextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } })
 }

@@ -147,6 +147,10 @@ fun BuildScreen(
     val config = remember(rawConfig, definition, onlyTarget) {
         KernelSupport.normalize(if (definition != null && onlyTarget != null) rawConfig.copy(buildTarget = onlyTarget) else rawConfig)
     }
+    val workflowFile = state.buildOverlay?.workflow(config.buildTarget)
+    LaunchedEffect(repository, workflowFile, state.originCheckedAt, state.repositoryLoading) {
+        if (!state.repositoryLoading && workflowFile != null) vm.inspectBuildWorkflow(workflowFile)
+    }
     val form = remember(definition, config, repository, state.buildBranch) {
         definition?.evaluate(config, repository, state.buildBranch.orEmpty(), config.toInputMap())
     }

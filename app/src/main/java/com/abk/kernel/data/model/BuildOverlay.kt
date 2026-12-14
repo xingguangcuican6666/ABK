@@ -47,6 +47,7 @@ data class BuildOverlay(val workflows: Map<String, String>, val stages: List<Bui
             }
             val root = Yaml(SafeConstructor(options)).load<Any?>(source) as? Map<*, *>
                 ?: error("Expected version, workflows, stages")
+            require((root["version"] as? Number)?.toInt()?.let { it <= 4 } != false) { "unsupported overlay version" }
             if (root["version"] == 2 || root["version"] == 3 || root["version"] == 4) return OverlayForm.parse(root, source)
             require(root.keys == setOf("version", "workflows", "stages") && root["version"] == 1) {
                 "Expected version: 1, workflows, stages"

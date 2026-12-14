@@ -40,7 +40,8 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path(value = "path", encoded = true) path: String,
         @Query("ref") ref: String,
-        @Header("Accept") accept: String = "application/vnd.github.raw"
+        @Header("Accept") accept: String = "application/vnd.github.raw",
+        @Header("If-None-Match") etag: String? = null
     ): Response<ResponseBody>
 
     @GET("repos/{owner}/{repo}/actions/secrets/public-key")
@@ -115,6 +116,14 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Body body: SyncForkRequest
     ): Response<SyncForkResponse>
+
+    @GET("repos/{owner}/{repo}/actions/permissions")
+    suspend fun actionsPolicy(@Path("owner") owner: String, @Path("repo") repo: String):
+        Response<com.abk.kernel.data.model.ActionsPolicy>
+
+    @GET("repos/{owner}/{repo}/actions/workflows/{file}")
+    suspend fun workflowByFile(@Path("owner") owner: String, @Path("repo") repo: String,
+        @Path("file") file: String): Response<Workflow>
 
     // ── Workflows ─────────────────────────────────────────────────────────
     @GET("repos/{owner}/{repo}/actions/workflows")

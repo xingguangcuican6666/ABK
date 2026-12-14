@@ -518,7 +518,7 @@ internal fun WorkspaceSetupScreen(
     val busy = state.repositoryLoading || state.isLoading
     val ready = !busy && !skipping
     val saved = state.workspaces
-    val current = state.forkRepo?.takeIf { state.buildOverlay != null && saved.none { w -> w.label == state.buildRepositoryLabel } }
+    val current = state.forkRepo?.takeIf { saved.none { w -> w.label == state.buildRepositoryLabel } }
     val firstProject = saved.isEmpty() && current == null
     var editing by rememberSaveable(login) { mutableStateOf(false) }
     val backPreview = com.abk.kernel.ui.components.rememberBackPreview(

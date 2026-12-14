@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import java.util.concurrent.TimeUnit
@@ -33,9 +34,36 @@ open class GitHubRepository(
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    // Keep conditional requests scoped to one authenticated client. Never reuse stale
+    // content on HTTP errors, especially after access to a private repository changes.
+    private data class FileKey(val owner: String, val repo: String, val ref: String, val path: String)
+    private data class CachedFile(val tag: String, val bytes: ByteArray)
+    private val workspaceFiles = android.util.LruCache<FileKey, CachedFile>(12)
+
+    fun invalidateWorkspaceFiles() = workspaceFiles.evictAll()
+
+    private suspend fun workspaceFile(owner: String, repo: String, path: String, ref: String): retrofit2.Response<ResponseBody> {
+        val client = apiService
+        val key = FileKey(owner, repo, ref, path)
+        val cached = workspaceFiles.get(key)
+        val response = client.getFileRaw(owner, repo, path, ref, etag = cached?.tag)
+        if (response.code() == 304 && cached != null) {
+            response.errorBody()?.close()
+            return retrofit2.Response.success(cached.bytes.toResponseBody())
+        }
+        val body = response.body() ?: return response
+        val tag = response.headers()["ETag"] ?: return response
+        val limit = if (path.startsWith(".github/")) 1048576L else 65536L
+        if (body.source().request(limit + 1)) return response
+        val bytes = body.use { it.bytes() }
+        if (client === apiService) workspaceFiles.put(key, CachedFile(tag, bytes))
+        return retrofit2.Response.success(bytes.toResponseBody())
+    }
+
     fun updateToken(token: String?) {
         currentToken = token
         apiService = NetworkClient.createApiService(token)
+        invalidateWorkspaceFiles()
     }
 
     // ── Auth ──────────────────────────────────────────────────────────────
@@ -308,12 +336,15 @@ open class GitHubRepository(
                     return@withContext Result.Error("${repo.fullName}@$branch · HTTP ${response.code()}", response.code())
                 }
             }
-            val response = apiService.getFileRaw(owner, repo.name, "overlay.yaml", branch)
+            val response = workspaceFile(owner, repo.name, "overlay.yaml", branch)
             val body = response.body() ?: return@withContext Result.Error("$path · HTTP ${response.code()}", response.code())
             body.use {
                 require(!it.source().request(65537L)) { "64 KiB" }
                 val entry = it.string()
                 val headers = entry.lineSequence().take(3).map { it.trim() }.toList()
+                if (headers.any { it.startsWith("# abk-overlay-v") &&
+                        it.substringAfter("-v").takeWhile(Char::isDigit).toIntOrNull()?.let { v -> v > 4 } == true })
+                    return@withContext Result.Error("$path · unsupported overlay version", 426)
                 val extension = when {
                     "# abk-overlay-v4: overlay-v4.yaml" in headers -> 4
                     "# abk-overlay-v3-deps: overlay-v3.yaml" in headers -> 3
@@ -324,7 +355,7 @@ open class GitHubRepository(
                 }
                 val overlayPath = "overlay-v$extension.yaml"
                 val yaml = if (extension != null) {
-                    val next = apiService.getFileRaw(owner, repo.name, overlayPath, branch)
+                    val next = workspaceFile(owner, repo.name, overlayPath, branch)
                     val file = next.body() ?: return@withContext Result.Error(
                         "$path → $overlayPath · HTTP ${next.code()}", next.code())
                     file.use { content ->
@@ -344,7 +375,8 @@ open class GitHubRepository(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Result.Error("$path · ${e.message?.take(240) ?: "Invalid YAML"}")
+            Result.Error("$path · ${e.message?.take(240) ?: "Invalid YAML"}",
+                if (e is java.io.IOException) 503 else -1)
         }
     }
 
@@ -461,25 +493,51 @@ open class GitHubRepository(
         return runCatching {
             val resp = api.syncFork(username, repo, SyncForkRequest(branch))
             if (resp.isSuccessful && resp.body() != null) Result.Success(resp.body()!!)
-            else Result.Error("Sync failed: ${resp.code()}", resp.code())
+            else githubFailure(resp)
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 
     // ── Workflows ─────────────────────────────────────────────────────────
 
     suspend fun getWorkflow(owner: String, repo: String, workflowFile: String): Result<Workflow> {
-        val api = apiService
         return runCatching {
-            val resp = api.listWorkflows(owner, repo)
-            if (resp.isSuccessful) {
-                val wf = resp.body()?.workflows?.find { it.path.endsWith(workflowFile) }
-                if (wf != null) Result.Success(wf)
-                else Result.Error("Workflow $workflowFile not found")
-            } else {
-                Result.Error("List workflows failed: ${resp.code()}", resp.code())
-            }
-        }.getOrElse { Result.Error(it.message ?: "Unknown error") }
+            val response = apiService.workflowByFile(owner, repo, workflowFile.substringAfterLast('/'))
+            response.body()?.let { Result.Success(it) } ?: githubFailure(response)
+        }.getOrElse { Result.Error(it.message ?: workflowFile) }
     }
+
+    private fun githubFailure(response: retrofit2.Response<*>): Result.Error {
+        val detail = response.errorBody()?.use { body ->
+            runCatching {
+                val json = JsonParser.parseString(body.string()).asJsonObject
+                listOfNotNull(json.get("message")?.asString, json.get("errors")?.toString())
+                    .joinToString("\n").take(600)
+            }.getOrNull()
+        }
+        return Result.Error("HTTP ${response.code()} · ${detail.orEmpty()}", response.code())
+    }
+
+    suspend fun actionsEnabled(repo: GitHubRepo): Boolean? = try {
+        apiService.actionsPolicy(repo.ownerLogin, repo.name).body()?.enabled
+    } catch (_: java.io.IOException) { null }
+
+    suspend fun preflight(repo: GitHubRepo, ref: String, file: String, inputs: Map<String, String>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val path = ".github/workflows/" + file.substringAfterLast('/')
+                val response = workspaceFile(repo.ownerLogin, repo.name, path, ref)
+                val body = response.body() ?: return@withContext githubFailure(response)
+                val issue = body.use {
+                    require(!it.source().request(1048577L)) { "$file > 1 MiB" }
+                    dispatchProblem(it.string(), inputs)
+                }
+                if (issue == null) Result.Success(Unit) else Result.Error("$file · $issue", 422)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.Error("$file · ${e.message?.take(200)}")
+            }
+        }
 
     suspend fun getWorkflowId(owner: String, repo: String, workflowFile: String): Result<Long> {
         return when (val result = getWorkflow(owner, repo, workflowFile)) {
@@ -500,7 +558,7 @@ open class GitHubRepository(
         return runCatching {
             val resp = api.dispatchWorkflow(owner, repo, workflowId.toString(), WorkflowDispatchRequest(ref, inputs))
             if (resp.isSuccessful) Result.Success(Unit)
-            else Result.Error("Dispatch failed: ${resp.code()}", resp.code())
+            else githubFailure(resp)
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 
@@ -509,7 +567,7 @@ open class GitHubRepository(
         return runCatching {
             val resp = api.enableWorkflow(owner, repo, workflowId.toString())
             if (resp.isSuccessful) Result.Success(Unit)
-            else Result.Error("Enable workflow failed: ${resp.code()}", resp.code())
+            else githubFailure(resp)
         }.getOrElse { Result.Error(it.message ?: "Unknown error") }
     }
 

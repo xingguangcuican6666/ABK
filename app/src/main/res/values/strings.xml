@@ -80,7 +80,7 @@
 
     <!-- Fork -->
     <string name="fork_title">构建仓库</string>
-    <string name="fork_desc">可以创建 ABK Fork，或切换到自己已有的构建仓库。所选分支根目录必须包含 overlay.yaml。</string>
+    <string name="fork_desc">构建时需要分支根目录中的 overlay.yaml，可先保存工作区。</string>
     <string name="fork_action">创建 ABK Fork</string>
     <string name="fork_checking_title">正在检查构建仓库</string>
     <string name="fork_checking_desc">ABK 正在确认你的仓库、工作流和上游同步状态。</string>
@@ -112,7 +112,7 @@
     <string name="build_login_required_title">登录 GitHub 后才能构建</string>
     <string name="build_login_required_desc">ABK 现在不会在启动时强制登录。需要构建内核时，再进入 OOBE 完成 GitHub 授权即可。</string>
     <string name="build_fork_required_title">尚未选择工作区</string>
-    <string name="build_fork_required_desc">选择已保存的工作区，或添加包含 overlay.yaml 的仓库和分支。</string>
+    <string name="build_fork_required_desc">构建时需要分支根目录中的 overlay.yaml，可先保存工作区。</string>
     <string name="build_target_title">构建目标</string>
     <string name="build_target_desc">选择标准 GKI 构建或 OnePlus/Oplus 机型构建。</string>
     <string name="build_target_gki">GKI</string>
@@ -1543,7 +1543,7 @@
     <string name="wizard_stamp">版本与时间</string>
     <string name="wizard_defaults">跟随默认设置</string>
     <string name="repository_switch">切换构建仓库</string>
-    <string name="repository_help">分支根目录需包含 overlay.yaml</string>
+    <string name="repository_help">构建时需要分支根目录中的 overlay.yaml，可先保存工作区。</string>
     <string name="repository_read_only">当前账号对该仓库只有读取权限，无法提交构建。</string>
     <string name="repository_private_owner">私有源码凭据只能用于自己的构建仓库。</string>
     <string name="repository_input">仓库名或地址</string>
@@ -1596,4 +1596,21 @@
     <string name="graph_compatibility">兼容范围</string>
     <string name="graph_available">可用模块（%1$d）</string>
     <string name="graph_expand">放大依赖关系图</string>
+    <string name="ws_conflict">同步冲突，请在 GitHub 检查并合并分支。</string>
+    <string name="ws_login">授权已失效，请重新登录。</string>
+    <string name="ws_denied">请检查 Actions 权限、仓库策略和请求限额。</string>
+    <string name="ws_not_found">工作流或分支不可访问，请检查默认分支是否已注册工作流。</string>
+    <string name="ws_ref">分支不存在，请重新选择。</string>
+    <string name="ws_manual">工作流未声明手动触发，请检查 workflow_dispatch。</string>
+    <string name="ws_disabled">请在 GitHub 启用 Actions 或对应工作流。</string>
+    <string name="ws_inputs">工作流参数不兼容，请检查输入或重新加载工作区。</string>
+    <string name="ws_available">上游同名分支已提供可用的 Overlay。</string>
+    <string name="ws_changes">查看上游变更</string>
+    <string name="ws_diverged">本地分支另有 %1$d 个提交，请先查看差异。</string>
+    <string name="ws_check">检查更新</string>
+    <string name="ws_unknown">无法比较上游同名分支</string>
+    <string name="ws_new">Overlay 版本过高，请更新 ABK。</string>
+    <string name="ws_ok">构建配置已加载</string>
+    <string name="ws_sync_confirm">同步上游到 %1$s？同步后将重新加载构建配置。</string>
+    <string name="ws_rejected">GitHub 拒绝了构建请求，请查看以下详情。</string>
 </resources>
