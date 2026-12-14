@@ -125,6 +125,8 @@ private const val RUNTIME_MARKDOWN_URL_TAG = "runtime_markdown_url"
 private val RUNTIME_MARKDOWN_ORDERED_LIST_REGEX = Regex("""^\d+\.\s+""")
 private val RUNTIME_MARKDOWN_BARE_URL_REGEX = Regex("""https?://[^\s)]+""")
 
+private const val SHOW_LKM_PATCH_ENTRY = false
+
 @Composable
 fun RuntimeHomeScreen(
     vm: MainViewModel,
@@ -142,7 +144,7 @@ fun RuntimeHomeScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     var showManagerPatchPage by rememberSaveable { mutableStateOf(false) }
     val managerPatchPageTransition = rememberChildPageOverlayTransition(
-        visible = showManagerPatchPage,
+        visible = SHOW_LKM_PATCH_ENTRY && showManagerPatchPage,
         label = "runtime-manager-patch"
     )
     var managerPatchBackEnabled by remember { mutableStateOf(true) }
@@ -158,7 +160,7 @@ fun RuntimeHomeScreen(
     }
 
     val childPageBack = rememberChildPageBackController(
-        enabled = showManagerPatchPage && managerPatchBackEnabled,
+        enabled = SHOW_LKM_PATCH_ENTRY && showManagerPatchPage && managerPatchBackEnabled,
         predictiveBackEnabled = state.predictiveBackEnabled,
         onBack = ::closeManagerPatchPage,
     )
@@ -765,7 +767,7 @@ internal fun RuntimeHomeContent(
             loading = state.abkRuntimeLoading,
             error = state.abkRuntimeError,
             onRefresh = onRefresh,
-            onOpenManagerPatch = onOpenManagerPatch
+            onOpenManagerPatch = if (SHOW_LKM_PATCH_ENTRY) onOpenManagerPatch else null
         )
 
         RuntimeHomeQuickActions(
