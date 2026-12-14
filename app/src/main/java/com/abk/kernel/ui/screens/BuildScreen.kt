@@ -3,6 +3,7 @@ package com.abk.kernel.ui.screens
 import com.abk.kernel.viewmodel.toInputMap
 import com.abk.kernel.data.model.moduleTree
 import com.abk.kernel.data.model.selectedModules
+import com.abk.kernel.data.model.flattenNodes
 import com.abk.kernel.data.model.ModuleRow
 import com.abk.kernel.data.model.FormNode
 import com.abk.kernel.data.model.handleEvent
@@ -329,6 +330,9 @@ fun BuildScreen(
             else -> ""
         }
     }
+    val graphContext = remember(definition, state.buildModuleRepositories, repository) {
+        GraphContext(definition?.modules.orEmpty(), state.buildModuleRepositories.flatMap { it.modules }, repository)
+    }
     val moduleContent: @Composable (String) -> Unit = { type ->
         if (type == "module_tree") {
             val builtins = moduleTree.filter { it.rootRepo.isBlank() }
@@ -350,7 +354,43 @@ fun BuildScreen(
                     (module.roots.isEmpty() || config.kernelsuVariant in module.roots) &&
                     moduleTree.none { it.module.id == module.id }
             }
-            if (inactive.isNotEmpty()) {
+            if (definition?.schema == 4 && form != null) {
+                val controls = (form.pages + form.routes.values).flatMap { it.nodes.flattenNodes() }
+                val selectedUrls = config.nyasuModules.map { it.moduleRepoKey() }.toSet()
+                val external = graphContext.catalog.distinctBy { it.repoUrl.moduleRepoKey() }.filter {
+                    it.repoUrl.isNotBlank() && it.repoUrl.moduleRepoKey() !in selectedUrls &&
+                        it.kind != com.abk.kernel.data.model.BUILD_MODULE_CATALOG_KIND_MODULE_SET
+                }
+                if (inactive.isNotEmpty() || external.isNotEmpty()) {
+                    WizardDisclosure(stringResource(R.string.graph_available, inactive.size + external.size)) {
+                        var query by rememberSaveable { mutableStateOf("") }
+                        OutlinedTextField(query, { query = it }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            label = { Text(stringResource(R.string.module_repo_search)) },
+                            shape = RoundedCornerShape(16.dp), colors = appFieldColors())
+                        val add = stringResource(R.string.build_external_modules_add)
+                        inactive.filter { it.name.contains(query.trim(), true) }.forEach { module ->
+                            val control = controls.firstOrNull { it.bind == module.input && it.id !in form.disabled &&
+                                it.type == "switch" && "true" in module.values }
+                            AppListItem(title = module.name, subtitle = stringResource(R.string.graph_builtin),
+                                trailingContent = {
+                                    if (control != null) AppIconButton(onClick = { eventHandler(control, "true") }) {
+                                        Icon(Icons.Default.Add, add)
+                                    }
+                                })
+                        }
+                        external.filter { "${it.name} ${it.repoUrl}".contains(query.trim(), true) }.forEach { item ->
+                            AppListItem(title = item.name.ifBlank { item.repoUrl },
+                                subtitle = stringResource(R.string.graph_external),
+                                trailingContent = {
+                                    AppIconButton(onClick = {
+                                        vm.updateBuildConfig(config.copy(nyasuModules = config.nyasuModules + item.repoUrl))
+                                    }) { Icon(Icons.Default.Add, add) }
+                                })
+                        }
+                    }
+                }
+            } else if (inactive.isNotEmpty()) {
                 WizardDisclosure(stringResource(R.string.build_modules_inactive, inactive.size)) {
                     inactive.forEach { module ->
                         Text(module.name, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1205,7 +1245,7 @@ fun BuildScreen(
                     nativeControl(BuildStage.ids[index])
                 } else {
                     val page = form.pages.first { it.stage.id == stage?.id }
-                    CompositionLocalProvider(LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                    CompositionLocalProvider(LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
                         OverlayControls(page.nodes, form, config, { id, value ->
                             vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                         }) { type ->
@@ -1356,7 +1396,7 @@ fun BuildScreen(
                                 verticalArrangement = Arrangement.spacedBy((route?.stage?.spacing ?: 16).dp)
                             ) {
                                 if (route != null && definition != null && form != null) {
-                                    CompositionLocalProvider(LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
+                                    CompositionLocalProvider(LocalGraphContext provides graphContext, LocalOverlayEvent provides eventHandler, LocalRouteSummaries provides summaries) {
                                         OverlayControls(route.nodes, form, config, { id, value ->
                                             vm.updateBuildConfig(config.updateOverlayField(form, definition.scope(repository), id, value))
                                         }) { type ->
@@ -3494,7 +3534,7 @@ internal fun ModuleTreeItem(row: ModuleRow) {
         if (row.depth == 0) {
             Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         } else {
-            Text("└─", color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
         }
         Text(row.module.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (row.depth > 0) Text(stringResource(R.string.build_modules_dependency),

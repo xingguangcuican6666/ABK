@@ -301,6 +301,30 @@ class BuildWizardTest {
         compose.onNodeWithText("高级设置").assertExists()
     }
 
+    @Test fun moduleGraphShowsSharedEdgesAndOpensDetails() {
+        val definition = BuildOverlay.parse(java.io.File("../overlay-v4.yaml").readText()).form!!.localized(java.util.Locale.CHINA)
+        val config = KernelBuildConfig(kernelsuVariant = "BakaSU", useZram = true, useNtsync = true)
+        val form = definition.evaluate(config, "repo", "dev", config.toInputMap())
+        val context = GraphContext(definition.modules, emptyList(), "example/repo")
+        val graph = context.graph(config, form.inputs)
+        assertEquals(0, graph.points.getValue("abk_kernel_gki").level)
+        assertEquals(2, graph.points.getValue("abk_control").level)
+        assertEquals(listOf("abk_root_bakasu"), graph.edges.filter { it.child == "abk_control" && it.dependency }.map { it.parent })
+        val node = form.routes.getValue("modules").nodes.first { it.type == "module_graph" }
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                CompositionLocalProvider(LocalGraphContext provides context) {
+                    Column(Modifier.fillMaxSize().padding(12.dp)) {
+                        OverlayControls(listOf(node), form, config, { _, _ -> }) {}
+                    }
+                }
+            }
+        }
+        snapshot("module-graph")
+        compose.onNodeWithText("ABK Control").performClick()
+        compose.onNodeWithText("由以下模块引入 · BakaSU").assertExists()
+    }
+
     @Test fun moduleTreeShowsRootAndControlTogether() {
         val form = requireNotNull(BuildOverlay.parse(java.io.File("../overlay-v3.yaml").readText()).form)
         val config = KernelBuildConfig(kernelsuVariant = "BakaSU")

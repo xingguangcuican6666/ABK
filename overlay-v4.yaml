@@ -11,28 +11,28 @@ workflows:
 
 # BEGIN module index
 module_index:
-  - {"id": "abk_bbg", "name": "BBG", "input": "use_bbg", "values": ["true"], "targets": ["gki", "custom_source", "oneplus"]}
-  - {"id": "abk_networking", "name": "IPSet + BBR", "input": "use_networking", "values": ["true"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_ntsync", "name": "NTsync", "input": "use_ntsync", "values": ["true"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_oneplus_8e", "name": "OnePlus 8E", "input": "supp_op", "values": ["true"], "targets": ["gki"]}
-  - {"id": "abk_oplus_bbr", "name": "Oplus BBR", "input": "use_bbr", "values": ["true"], "targets": ["oneplus"]}
-  - {"id": "abk_oplus_lz4kd", "name": "Oplus LZ4KD", "input": "use_lz4kd", "values": ["true"], "targets": ["oneplus"], "depends": ["abk_oplus_zram"]}
-  - {"id": "abk_oplus_proxy", "name": "Oplus Proxy", "input": "use_proxy_optimization", "values": ["true"], "targets": ["oneplus"]}
-  - {"id": "abk_oplus_unicode", "name": "Unicode", "input": "use_unicode_bypass", "values": ["true"], "targets": ["oneplus"]}
-  - {"id": "abk_oplus_zram", "name": "Oplus ZRAM", "input": "always", "values": ["true"], "targets": ["oneplus"]}
-  - {"id": "abk_rekernel", "name": "Re-Kernel", "input": "use_rekernel", "values": ["true"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_virtualization", "name": "Droidspaces", "input": "virtualization_support", "values": ["678", "345", "123", "on"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_zram", "name": "ZRAM", "input": "use_zram", "values": ["true"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_control", "name": "ABK Control", "roots": ["Official", "BakaSU", "SukiSU"]}
-  - {"id": "abk_root_bakasu", "name": "BakaSU", "input": "root.variant", "values": ["BakaSU"], "depends": ["abk_control"]}
-  - {"id": "abk_root_kernelsu", "name": "KernelSU", "input": "root.variant", "values": ["Official"], "depends": ["abk_control"]}
-  - {"id": "abk_root_sukisu", "name": "SukiSU", "input": "root.variant", "values": ["SukiSU"], "depends": ["abk_control"]}
-  - {"id": "abk_packager_anykernel3", "name": "anykernel3", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
-  - {"id": "abk_packager_bundle", "name": "bundle", "input": "build.target", "values": ["gki", "custom_source"], "targets": ["gki", "custom_source"]}
-  - {"id": "abk_kernel_custom_source", "name": "custom_source", "input": "build.target", "values": ["custom_source"], "targets": ["custom_source"]}
-  - {"id": "abk_kernel_gki", "name": "gki", "input": "build.target", "values": ["gki"], "targets": ["gki"]}
-  - {"id": "abk_root_nyasu", "name": "nyasu", "input": "root.variant", "values": ["NyaSU"], "targets": ["gki", "custom_source", "oneplus"]}
-  - {"id": "abk_kernel_oneplus", "name": "oneplus", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
+  - {"id": "abk_bbg", "name": "BBG", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6", "6.12"], "input": "use_bbg", "values": ["true"], "targets": ["gki", "custom_source", "oneplus"]}
+  - {"id": "abk_networking", "name": "IPSet + BBR", "kind": "feature", "version": "1.0", "input": "use_networking", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_ntsync", "name": "NTsync", "kind": "feature", "version": "1.0", "input": "use_ntsync", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_oneplus_8e", "name": "OnePlus 8E", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6", "6.12"], "input": "supp_op", "values": ["true"], "targets": ["gki"]}
+  - {"id": "abk_oplus_bbr", "name": "Oplus BBR", "kind": "feature", "version": "1.0", "input": "use_bbr", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_lz4kd", "name": "Oplus LZ4KD", "kind": "feature", "version": "1.0", "kernels": ["5.10", "5.15", "6.1", "6.6"], "input": "use_lz4kd", "values": ["true"], "targets": ["oneplus"], "depends": ["abk_oplus_zram"]}
+  - {"id": "abk_oplus_proxy", "name": "Oplus Proxy", "kind": "feature", "version": "1.0", "input": "use_proxy_optimization", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_unicode", "name": "Unicode", "kind": "feature", "version": "1.0", "input": "use_unicode_bypass", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_oplus_zram", "name": "Oplus ZRAM", "kind": "feature", "version": "1.0", "input": "always", "values": ["true"], "targets": ["oneplus"]}
+  - {"id": "abk_rekernel", "name": "Re-Kernel", "kind": "feature", "version": "1.0", "input": "use_rekernel", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_virtualization", "name": "Droidspaces", "kind": "feature", "version": "7.5.0", "input": "virtualization_support", "values": ["678", "345", "123", "on"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_zram", "name": "ZRAM", "kind": "feature", "version": "1.0", "input": "use_zram", "values": ["true"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_control", "name": "ABK Control", "kind": "feature", "version": "1.0", "roots": ["Official", "BakaSU", "SukiSU"]}
+  - {"id": "abk_root_bakasu", "name": "BakaSU", "kind": "root", "version": "ee6f4c6d95ac", "input": "root.variant", "values": ["BakaSU"], "depends": ["abk_control"]}
+  - {"id": "abk_root_kernelsu", "name": "KernelSU", "kind": "root", "version": "64b69190d1af", "input": "root.variant", "values": ["Official"], "depends": ["abk_control"]}
+  - {"id": "abk_root_sukisu", "name": "SukiSU", "kind": "root", "version": "4af427006d57", "input": "root.variant", "values": ["SukiSU"], "depends": ["abk_control"]}
+  - {"id": "abk_packager_anykernel3", "name": "anykernel3", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
+  - {"id": "abk_packager_bundle", "name": "bundle", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["gki", "custom_source"], "targets": ["gki", "custom_source"]}
+  - {"id": "abk_kernel_custom_source", "name": "@kernel.custom_source", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["custom_source"], "targets": ["custom_source"]}
+  - {"id": "abk_kernel_gki", "name": "@kernel.gki", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["gki"], "targets": ["gki"]}
+  - {"id": "abk_root_nyasu", "name": "@root.nyasu", "kind": "root", "version": "1.0", "input": "root.variant", "values": ["NyaSU"], "targets": ["gki", "custom_source", "oneplus"]}
+  - {"id": "abk_kernel_oneplus", "name": "@kernel.oneplus", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
 # END module index
 
 templates:
@@ -46,6 +46,11 @@ pages:
   modules:
     title: "@modules.title"
     components:
+      - type: module_graph
+        title: "@modules.graph"
+        layout: tree
+        direction: vertical
+        interactive: true
       - type: module_tree
       - type: module_picker
       - type: module_inactive
@@ -141,6 +146,10 @@ dispatch:
     nyasu_modules: $inputs.nyasu_modules
 
 i18n:
+  kernel.gki: {zh: GKI, en: GKI, ru: GKI}
+  kernel.oneplus: {zh: OnePlus, en: OnePlus, ru: OnePlus}
+  kernel.custom_source: {zh: 自定义源码, en: Custom source, ru: Свои исходники}
+  modules.graph: {zh: 依赖关系图, en: Module graph, ru: Граф зависимостей}
   modules.title: {zh: 构建模块, en: Build modules, ru: Модули сборки}
   options.title: {zh: 自定义内核选项, en: Custom kernel options, ru: Параметры ядра}
   stamp.reset: {zh: 恢复默认版本与时间, en: Reset version and time, ru: Сбросить версию и время}

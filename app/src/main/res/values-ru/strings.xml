@@ -1374,4 +1374,15 @@
     <string name="build_modules_builtin">Активные встроенные модули</string>
     <string name="build_modules_dependency">Зависимость</string>
     <string name="build_modules_inactive">Неактивные встроенные модули (%1$d)</string>
+    <string name="graph_title">Граф зависимостей</string>
+    <string name="graph_legend">Пунктир — состав сборки, сплошные линии — зависимости</string>
+    <string name="graph_center">По центру</string>
+    <string name="graph_parents">Требуется для</string>
+    <string name="graph_target">Цель сборки</string>
+    <string name="graph_kernel">Ядро</string>
+    <string name="graph_builtin">Встроенный</string>
+    <string name="graph_external">Внешний</string>
+    <string name="graph_unspecified">Не указано</string>
+    <string name="graph_compatibility">Совместимость</string>
+    <string name="graph_available">Доступные модули (%1$d)</string>
 </resources>

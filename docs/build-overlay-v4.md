@@ -74,3 +74,19 @@ i18n:
 [官方配置](../overlay-v4.yaml) 用 `module_tree`、`module_picker`、`module_inactive` 组合构建模块页。可自行调整顺序。内核选项编辑器 `kernel_options` 需要独占一个子页以保留搜索、导入和工具栏操作。设备、源码、GKI 版本选择和方案库留在向导步骤。维护内建模块后运行 `python3 .github/scripts/prepare-nyasu-build.py --sync-overlay-index` 同步 v3 和 v4。
 
 需要兼容旧版时，保留 [入口文件](../overlay.yaml) 前两行 v2、v3 标记，在第三行加 `# abk-overlay-v4: overlay-v4.yaml`。三个文件与入口在同一仓库分支。新版优先读取 v4，缺失或解析失败时显示错误。
+
+## 模块依赖图
+
+```yaml
+- type: module_graph
+  title: "@modules.graph"
+  layout: tree
+  direction: vertical
+  interactive: true
+```
+
+可放在步骤或子页中。标题可省略，默认使用 App 翻译。当前支持纵向树形布局。交互默认开启，可点按节点看详情、双指缩放、放大后拖动，右上角按钮还原视图。设为 `false` 时仅预览。
+
+图和管理列表共用 `module_index`，按当前配置选择模块。v4 索引支持可选的 `kind`、`version`、`kernels`（内核版本字符串列表）。唯一的顶层 `kind: kernel` 模块作为根，其他情况以构建目标为根。实线从模块指向 `depends` 声明的依赖，虚线表示所属构建。多个模块依赖同一个 ID 时只绘制一次。未列入索引的外部仓库也会显示，名称和版本优先取自本地目录，不推断依赖或兼容范围。
+
+`module_inactive` 可搜索当前目标的未启用内建模块和外部目录的单个模块。绑定到可编辑布尔开关的内建模块可直接启用。需选择方案或参数的模块仍从原有向导配置。模块集和自定义地址通过 `module_picker` 添加。

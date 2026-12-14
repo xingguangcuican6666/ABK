@@ -648,7 +648,7 @@ def test_validate_auto_dependencies(tmp_path, dep, extra, reason):
 @pytest.mark.parametrize("version", [3, 4])
 def test_dependency_index_in_sync(version):
     overlay = (prepare.CATALOG / f"overlay-v{version}.yaml").read_text()
-    assert "# BEGIN module index\n" + prepare.overlay_index() + "# END module index" in overlay
+    assert "# BEGIN module index\n" + prepare.overlay_index(version) + "# END module index" in overlay
 
 
 def test_provider_policy_requires_matching_reviewed_module(tmp_path):

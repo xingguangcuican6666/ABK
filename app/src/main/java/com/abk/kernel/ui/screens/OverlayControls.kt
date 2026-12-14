@@ -76,6 +76,7 @@ internal fun OverlayControls(
                     })
                 }
                 else -> when (node.type) {
+                    "module_graph" -> ModuleGraphCard(node, config, form)
                     "navigation" -> WizardDisclosure(title, node.description.ifBlank {
                         LocalRouteSummaries.current[node.actions.single().route].orEmpty()
                     }, open = { event?.invoke(node, null) }, icon = node.icon)

@@ -8,7 +8,10 @@ data class OverlayModule(
     val targets: List<String>,
     val roots: List<String>,
     val depends: List<String>,
-    val repository: String
+    val repository: String,
+    val kind: String = "",
+    val version: String = "",
+    val kernels: List<String> = emptyList()
 )
 
 internal fun List<OverlayModule>.checkDependencies() {

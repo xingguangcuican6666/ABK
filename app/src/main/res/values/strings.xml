@@ -1584,4 +1584,15 @@
     <string name="build_modules_builtin">已启用的内建模块</string>
     <string name="build_modules_dependency">依赖</string>
     <string name="build_modules_inactive">未启用的内建模块（%1$d）</string>
+    <string name="graph_title">依赖关系图</string>
+    <string name="graph_legend">虚线表示构建组成，实线表示依赖</string>
+    <string name="graph_center">居中显示</string>
+    <string name="graph_parents">由以下模块引入</string>
+    <string name="graph_target">构建目标</string>
+    <string name="graph_kernel">内核基础</string>
+    <string name="graph_builtin">内建模块</string>
+    <string name="graph_external">外部模块</string>
+    <string name="graph_unspecified">未声明</string>
+    <string name="graph_compatibility">兼容范围</string>
+    <string name="graph_available">可用模块（%1$d）</string>
 </resources>

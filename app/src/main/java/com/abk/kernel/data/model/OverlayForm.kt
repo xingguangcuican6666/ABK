@@ -7,7 +7,8 @@ data class FormNode(
     val type: String, val id: String, val title: String, val description: String,
     val initial: String, val options: List<FormOption>, val children: List<FormNode>,
     val visible: String?, val enabled: String?, val required: Boolean, val min: Int, val max: Int, val bind: String? = null,
-    val style: String? = null, val icon: String? = null, val expanded: Boolean = false, val actions: List<OverlayAction> = emptyList()
+    val style: String? = null, val icon: String? = null, val expanded: Boolean = false, val actions: List<OverlayAction> = emptyList(),
+    val interactive: Boolean = true
 )
 data class FormInput(val source: String, val separator: String?, val literal: Boolean)
 data class FormPage(val stage: BuildStage, val visible: String?, val nodes: List<FormNode>)
@@ -233,7 +234,8 @@ data class OverlayForm(
                 require(v3 && rows is List<*> && rows.size <= 128) { "module_index" }
                 rows.map { item ->
                     val row = item.obj("module_index")
-                    row.only("id", "name", "input", "values", "targets", "roots", "depends", "repository")
+                    val metadata = if (v4) arrayOf("kind", "version", "kernels") else emptyArray()
+                    row.only("id", "name", "input", "values", "targets", "roots", "depends", "repository", *metadata)
                     fun list(key: String): List<String> {
                         if (key !in row) return emptyList()
                         val entries = row[key]
@@ -246,7 +248,8 @@ data class OverlayForm(
                     val input = row["input"]?.scalar() ?: if (repo.isNotEmpty()) "module_picker" else ""
                     require((input == "module_picker") == repo.isNotEmpty())
                     OverlayModule(id, row["name"]?.scalar() ?: id, input,
-                        list("values").ifEmpty { listOf("true") }, list("targets"), list("roots"), list("depends"), repo)
+                        list("values").ifEmpty { listOf("true") }, list("targets"), list("roots"), list("depends"), repo,
+                        row["kind"]?.scalar().orEmpty(), row["version"]?.scalar().orEmpty(), list("kernels"))
                 }.also { it.checkDependencies() }
             }
             fun iconName(value: Any?, where: String) = value?.scalar()?.also {
@@ -273,7 +276,10 @@ data class OverlayForm(
                     val row = item.obj(page)
                     val c = if (v4) expandTemplate(row, templates) else row["template"]?.let { templates[it.scalar()].obj("template") }.orEmpty() + row
                     require(v4 || c.keys.none { it in setOf("route","on_click","on_change","subtitle") })
-                    c.only("route","on_click","on_change","subtitle","type","template","id","title","description","default","options","children",
+                    val graph = v4 && c["type"] == "module_graph"
+                    require(graph || c.keys.none { it in setOf("layout", "direction", "interactive") })
+                    require(c["layout"] in listOf(null, "tree") && c["direction"] in listOf(null, "vertical"))
+                    c.only("layout","direction","interactive","route","on_click","on_change","subtitle","type","template","id","title","description","default","options","children",
                         "visible_if","enabled_if","required","min","max","bind","style","icon","expanded")
                     val type = c["type"].scalar()
                     val bind = c["bind"]?.scalar()
@@ -290,7 +296,7 @@ data class OverlayForm(
                     require("expanded" !in c || v3 && type == "expandable")
                     require(bind == null || (v3 && overlayBindings[bind] == type)) { "Invalid binding: $bind" }
                     require(!v3 || type !in setOf("features", "root_picker", "stamp", "target_picker", "kernel_picker", "source_picker")) { "Use bound fields in v3" }
-                    require((v4 && type in setOf("navigation","button","module_tree","module_inactive")) || type in fields || (v3 && type in setOf("icon", "plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
+                    require(graph || (v4 && type in setOf("navigation","button","module_tree","module_inactive")) || type in fields || (v3 && type in setOf("icon", "plan_tools", "source_editor", "device_picker", "gki_versions")) || type in native || type in setOf("card","expandable","notice")) { "Unknown component: $type" }
                     val id = if (type in fields) "$page." + c["id"].scalar().also { require(identifier.matches(it)) } else ""
                     val title = c["title"]?.scalar() ?: readableKey(id)
                     if (type in setOf("navigation", "button")) require(title.isNotBlank()) { "$type.title" }
@@ -331,7 +337,7 @@ data class OverlayForm(
                         else emptyList()
                     FormNode(type,id,title,(c["subtitle"] ?: c["description"])?.scalar().orEmpty(),initial,options,children,
                         visible,enabled,c.flag("required"),min,max,bind,style,icon,c.flag("expanded"),
-                        if (v4) parseActions(c, type, page, routes.keys, ::expression) else emptyList())
+                        if (v4) parseActions(c, type, page, routes.keys, ::expression) else emptyList(), c.flag("interactive", true))
                 }
             }
             val steps = doc["steps"]

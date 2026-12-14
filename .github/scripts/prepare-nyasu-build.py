@@ -1043,7 +1043,7 @@ def prepare_build(
         print(f"None Root 方案已应用 {len(packs)} 个模块的 Linux 补丁; kernel={kernel_version}.{current_sublevel}")
 
 
-def overlay_index() -> str:
+def overlay_index(version=3) -> str:
     """Publish only display metadata. Execution always reads the actual module.prop files."""
     directories = list(builtin_index().values())
     for group in ("root-providers", "build-catalog"):
@@ -1052,6 +1052,14 @@ def overlay_index() -> str:
     for path in directories:
         m = read_manifest(path)
         row = {"id": m.module_id, "name": m.props.get("name", m.module_id)}
+        if version >= 4:
+            row.update(kind=m.kind, version=m.props["version"])
+            if m.kind == "kernel" and len(m.items("abkTargets")) == 1:
+                row["name"] = "@kernel." + m.items("abkTargets")[0]
+            elif m.kind == "root" and m.props["abkVariant"] == "NyaSU":
+                row["name"] = "@root.nyasu"
+            if m.items("abkKernels"):
+                row["kernels"] = m.items("abkKernels")
         if m.kind == "root":
             row.update(input="root.variant", values=[m.props["abkVariant"]])
         elif m.kind in ("kernel", "packager"):
@@ -1082,12 +1090,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     if (sys.argv[1:] if argv is None else argv) == ["--sync-overlay-index"]:
-        for path in (CATALOG / "overlay-v3.yaml", CATALOG / "overlay-v4.yaml"):
+        for version in (3, 4):
+            path = CATALOG / f"overlay-v{version}.yaml"
             body = path.read_text(encoding="utf-8")
             start, end = "# BEGIN module index\n", "# END module index\n"
             if body.count(start) != 1 or body.count(end) != 1 or body.index(start) >= body.index(end):
                 raise BuildPreparationError(f"{path.name} 缺少唯一的模块索引区间")
-            body = body.partition(start)[0] + start + overlay_index() + end + body.partition(end)[2]
+            body = body.partition(start)[0] + start + overlay_index(version) + end + body.partition(end)[2]
             if len(body.encode()) > 65536:
                 raise BuildPreparationError(f"{path.name} 超出 64 KiB")
             path.write_text(body, encoding="utf-8")

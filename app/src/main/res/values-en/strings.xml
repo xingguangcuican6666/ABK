@@ -1447,4 +1447,15 @@
     <string name="build_modules_builtin">Active built-in modules</string>
     <string name="build_modules_dependency">Dependency</string>
     <string name="build_modules_inactive">Inactive built-in modules (%1$d)</string>
+    <string name="graph_title">Module graph</string>
+    <string name="graph_legend">Dashed lines show build components, solid lines show dependencies</string>
+    <string name="graph_center">Recenter</string>
+    <string name="graph_parents">Required by</string>
+    <string name="graph_target">Build target</string>
+    <string name="graph_kernel">Kernel</string>
+    <string name="graph_builtin">Built-in</string>
+    <string name="graph_external">External</string>
+    <string name="graph_unspecified">Unspecified</string>
+    <string name="graph_compatibility">Compatibility</string>
+    <string name="graph_available">Available modules (%1$d)</string>
 </resources>
