@@ -17,6 +17,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -465,6 +467,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             when (selectedPanel) {
+                                SettingsPanel.Mcp -> McpPreferences()
                                 SettingsPanel.Build -> BuildPreferences(state, vm) { showKernelRunnerSettings = true }
                                 SettingsPanel.Downloads -> DownloadPreferences(state, vm)
                                 SettingsPanel.Security -> SecuritySettingsGroup(state, vm)
@@ -871,6 +874,7 @@ private fun SettingsPageBackground(
 }
 
 internal enum class SettingsPanel(val title: Int) {
+    Mcp(R.string.mcp_title),
     Build(R.string.settings_build_options),
     Downloads(R.string.settings_download_options),
     Security(R.string.settings_security),
@@ -1005,7 +1009,8 @@ internal fun SettingsIndex(
             SettingsLink(R.string.settings_language, Icons.Default.Language, onLanguage, stringResource(language))
             AppSwitchItem(title = stringResource(R.string.settings_notify_build), icon = Icons.Default.Notifications,
                 checked = state.notifyBuild, onCheckedChange = onNotify)
-            McpSettingsItem()
+            SettingsLink(SettingsPanel.Mcp.title, Icons.Default.Hub, { onOpenPanel(SettingsPanel.Mcp) },
+                stringResource(mcpStatus(McpSession.token.value != null, McpSession.busy.value)))
         }
         SettingsCategory(R.string.settings_section_workflow) {
             SettingsLink(SettingsPanel.Build.title, Icons.Default.Build,
@@ -1312,35 +1317,99 @@ private fun ManagerInjectedSettingsGroup(
     }
 }
 
+private fun mcpStatus(active: Boolean, busy: Boolean) = when {
+    busy && McpSession.stopping.value -> R.string.mcp_stopping
+    busy -> R.string.mcp_starting
+    active -> R.string.mcp_running
+    else -> R.string.mcp_off
+}
+
 @Composable
-private fun McpSettingsItem() {
+internal fun McpPreferences(token: String? = McpSession.token.value) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxWidth()) {
-        val token = McpSession.token.value
-        SwitchSettingsItem(
+    val busy = McpSession.busy.value
+    SettingsPanelCard(compact = true) {
+        AppSwitchItem(
+            title = stringResource(R.string.mcp_enable),
             icon = Icons.Default.Hub,
-            title = stringResource(R.string.mcp_title),
-            subtitle = stringResource(if (token == null) R.string.mcp_hint else R.string.mcp_summary),
+            subtitle = stringResource(mcpStatus(token != null, busy)),
             checked = token != null,
-            enabled = !McpSession.busy.value,
+            enabled = !busy,
             onCheckedChange = { McpSession.toggle(context, it) }
         )
-        if (McpSession.failed.value) {
-            Text(stringResource(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
+        AnimatedVisibility(McpSession.failed.value) {
+            AppListItem(title = stringResource(R.string.mcp_error),
+                leadingContent = { Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error) })
         }
-        if (token != null) {
-            Text(McpSession.URL, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
-            AppTextButton(onClick = {
-                val clip = android.content.ClipData.newPlainText("ABK MCP", token)
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
+    }
+    Column(Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = token != null,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+        ) {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                SettingsCategory(R.string.mcp_connection) {
+                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, McpSession.URL, McpSession.URL)
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                    McpCopyItem(R.string.mcp_copy, Icons.Default.Key, token, stringResource(R.string.mcp_rotates))
+                }
+            }
+        }
+        SettingsCategory(R.string.mcp_access) {
+            AppListItem(title = stringResource(R.string.mcp_local), leadingIcon = Icons.Default.PhoneAndroid,
+                subtitle = stringResource(R.string.mcp_lifetime))
+            AppListItem(title = stringResource(R.string.mcp_read), leadingIcon = Icons.Default.Visibility,
+                subtitle = stringResource(R.string.mcp_scope))
+            AppListItem(title = stringResource(R.string.mcp_submit), leadingIcon = Icons.Default.VerifiedUser,
+                subtitle = stringResource(R.string.mcp_consent))
+        }
+    }
+}
+
+@Composable
+internal fun McpCopyItem(title: Int, icon: ImageVector, value: String?, detail: String) {
+    val context = LocalContext.current
+    var feedback by remember(value) { mutableStateOf<Int?>(null) }
+    var attempt by remember(value) { mutableIntStateOf(0) }
+    LaunchedEffect(attempt) {
+        if (attempt > 0) {
+            delay(2200)
+            feedback = null
+        }
+    }
+    AppListItem(
+        title = stringResource(feedback ?: title),
+        subtitle = detail,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        leadingIcon = icon,
+        selected = feedback == R.string.mcp_copied,
+        enabled = value != null && !McpSession.busy.value,
+        trailingContent = {
+            Crossfade(feedback, label = "mcp-copy") { result ->
+                val failed = result == R.string.mcp_copy_failed
+                Icon(when (result) {
+                    R.string.mcp_copied -> Icons.Default.CheckCircle
+                    R.string.mcp_copy_failed -> Icons.Default.Error
+                    else -> Icons.Default.ContentCopy
+                }, null, Modifier.size(21.dp), tint = if (failed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary)
+            }
+        },
+        onClick = {
+            val copied = runCatching {
+                val clip = android.content.ClipData.newPlainText("ABK MCP", checkNotNull(value))
+                if (Build.VERSION.SDK_INT >= 33) {
                     clip.description.extras = android.os.PersistableBundle().apply {
                         putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
                     }
                 }
-                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
-            }) { Text(stringResource(R.string.mcp_copy)) }
+                checkNotNull(context.getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(clip)
+            }.isSuccess
+            feedback = if (copied) R.string.mcp_copied else R.string.mcp_copy_failed
+            attempt++
         }
-    }
+    )
 }
 
 @Composable

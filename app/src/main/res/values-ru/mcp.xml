@@ -1,9 +1,26 @@
 <resources>
     <string name="mcp_title">Сервер MCP</string>
-    <string name="mcp_summary">Токен открывает доступ к данным устройства, модулей, проектов и сборок. Запуск требует подтверждения на телефоне. Только локально до завершения процесса.</string>
     <string name="mcp_approve_title">Разрешить сборку MCP?</string>
     <string name="mcp_approve">В очередь</string>
     <string name="mcp_copy">Скопировать токен</string>
     <string name="mcp_error">Проверьте порт 18745.</string>
-    <string name="mcp_hint">Локальное подключение ИИ по токену</string>
+    <string name="mcp_enable">Включить сервер MCP</string>
+    <string name="mcp_running">Запущен</string>
+    <string name="mcp_off">Выключен</string>
+    <string name="mcp_starting">Запуск…</string>
+    <string name="mcp_stopping">Остановка…</string>
+    <string name="mcp_connection">Подключение</string>
+    <string name="mcp_address">Скопировать адрес</string>
+    <string name="mcp_rotates">Новый токен при каждом запуске</string>
+    <string name="mcp_copied">Скопировано</string>
+    <string name="mcp_copy_failed">Не удалось скопировать. Повторите попытку.</string>
+    <string name="mcp_access">Доступ</string>
+    <string name="mcp_local">Только локально</string>
+    <string name="mcp_lifetime">До завершения процесса приложения</string>
+    <string name="mcp_read">Чтение по токену</string>
+    <string name="mcp_scope">Устройство, модули, проекты, сборки и артефакты</string>
+    <string name="mcp_submit">Запуск сборки</string>
+    <string name="mcp_consent">Подтвердите на телефоне за 90 секунд</string>
+    <string name="mcp_workflow">Процесс</string>
+    <string name="mcp_parameters">Параметры сборки</string>
 </resources>

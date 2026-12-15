@@ -1,6 +1,11 @@
 package com.abk.kernel.ui.screens
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,7 +72,7 @@ class SettingsIndexTest {
         label(R.string.settings_not_logged_in).performClick()
         label(R.string.settings_color_appearance).performClick()
         label(R.string.settings_language).performClick()
-        label(R.string.mcp_title).performScrollTo().assertIsOff()
+        label(R.string.mcp_title).performScrollTo().assertHasClickAction()
         label(R.string.mcp_copy).assertDoesNotExist()
         label(R.string.settings_notify_build).performScrollTo().assertIsOn().performClick()
         for (panel in SettingsPanel.entries) label(panel.title).performScrollTo().performClick()
@@ -77,7 +82,7 @@ class SettingsIndexTest {
         label(R.string.settings_export_diagnostics).performScrollTo().performClick()
         snapshot("settings-support")
         compose.runOnIdle {
-            assertEquals(listOf("login", "theme", "language", "notify:false", "Build", "Downloads",
+            assertEquals(listOf("login", "theme", "language", "notify:false", "Mcp", "Build", "Downloads",
                 "Security", "Updates", "extensions", "about", "licenses", "export"), actions)
         }
     }
@@ -91,5 +96,42 @@ class SettingsIndexTest {
         compose.onNodeWithText("manager content").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Manager").performClick()
         compose.onNodeWithText("manager content").assertDoesNotExist()
+    }
+
+    private fun renderMcp(token: String?) {
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                BlurScreenScaffold(MainUiState(blurEnabled = false).blurConfig,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    topBar = { AppTopBar(stringResource(R.string.mcp_title)) }) { height ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp).padding(top = height + 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        McpPreferences(token)
+                    }
+                }
+            }
+        }
+    }
+
+    @Config(qualifiers = "zh-rCN-w320dp-h640dp")
+    @Test fun mcpOffHidesConnectionActions() {
+        renderMcp(null)
+        label(R.string.mcp_enable).assertIsOff()
+        label(R.string.mcp_address).assertDoesNotExist()
+        label(R.string.mcp_copy).assertDoesNotExist()
+        label(R.string.mcp_submit).performScrollTo().assertIsDisplayed()
+        snapshot("settings-mcp-off")
+    }
+
+    @Test fun mcpConnectionShowsCopyFeedbackAndResets() {
+        renderMcp("sample-token")
+        label(R.string.mcp_enable).assertIsOn()
+        label(R.string.mcp_address).assertIsDisplayed()
+        label(R.string.mcp_copy).performClick()
+        label(R.string.mcp_copied).assertIsDisplayed()
+        snapshot("settings-mcp")
+        compose.mainClock.advanceTimeBy(2500)
+        label(R.string.mcp_copy).assertIsDisplayed()
     }
 }

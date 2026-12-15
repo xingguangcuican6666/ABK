@@ -1,6 +1,11 @@
 package com.abk.kernel.agent
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import com.abk.kernel.ui.components.AppSectionCard
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -85,7 +90,29 @@ internal object McpApproval {
             properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
             onDismissRequest = { finish(false) },
             title = { Text(stringResource(R.string.mcp_approve_title)) },
-            text = { Text(item.draft.confirmation(), Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) },
+            text = {
+                val draft = item.draft
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppSectionCard(stringResource(R.string.mcp_workflow), icon = Icons.Default.Build) {
+                        ListItem(headlineContent = { Text(draft.workflow.orEmpty()) },
+                            supportingContent = { Text(draft.workspace) })
+                        draft.planName?.let { ListItem(headlineContent = { Text(it) },
+                            leadingContent = { Icon(Icons.Default.Folder, null) }) }
+                        if (draft.moduleNames.isNotEmpty()) {
+                            ListItem(headlineContent = { Text(draft.moduleNames.joinToString(" · ")) },
+                                leadingContent = { Icon(Icons.Default.Extension, null) })
+                        }
+                    }
+                    val inputs = remember(draft) { draft.confirmation() }
+                    if (inputs.isNotEmpty()) AppSectionCard(stringResource(R.string.mcp_parameters),
+                        icon = Icons.Default.Tune) {
+                        inputs.forEach { field ->
+                            ListItem(headlineContent = { Text(field.label) }, supportingContent = { Text(field.value) })
+                        }
+                    }
+                }
+            },
             confirmButton = { Button(onClick = { finish(true) }) { Text(stringResource(R.string.mcp_approve)) } },
             dismissButton = { TextButton(onClick = { finish(false) }) { Text(stringResource(R.string.cancel)) } }
         )

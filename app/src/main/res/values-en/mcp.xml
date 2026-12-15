@@ -1,9 +1,26 @@
 <resources>
     <string name="mcp_title">MCP server</string>
-    <string name="mcp_summary">Token holders can read device, module, workspace, run and artifact metadata. Builds require approval on this phone. Local only until process exit.</string>
     <string name="mcp_approve_title">Allow this MCP build?</string>
     <string name="mcp_approve">Queue build</string>
     <string name="mcp_copy">Copy access token</string>
     <string name="mcp_error">Cannot toggle MCP. Check port 18745.</string>
-    <string name="mcp_hint">Let AI clients connect locally with a token</string>
+    <string name="mcp_enable">Enable MCP server</string>
+    <string name="mcp_running">Running</string>
+    <string name="mcp_off">Off</string>
+    <string name="mcp_starting">Starting…</string>
+    <string name="mcp_stopping">Stopping…</string>
+    <string name="mcp_connection">Connection</string>
+    <string name="mcp_address">Copy server URL</string>
+    <string name="mcp_rotates">A new token is generated on each start</string>
+    <string name="mcp_copied">Copied</string>
+    <string name="mcp_copy_failed">Copy failed. Try again.</string>
+    <string name="mcp_access">Access</string>
+    <string name="mcp_local">Local connections only</string>
+    <string name="mcp_lifetime">Stops when the app process exits</string>
+    <string name="mcp_read">Read access with a token</string>
+    <string name="mcp_scope">Device, modules, workspaces, runs and artifact metadata</string>
+    <string name="mcp_submit">Build approval</string>
+    <string name="mcp_consent">Confirm on this phone within 90 seconds</string>
+    <string name="mcp_workflow">Workflow</string>
+    <string name="mcp_parameters">Build inputs</string>
 </resources>

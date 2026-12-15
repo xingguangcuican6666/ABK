@@ -1,8 +1,8 @@
 # ABK MCP 服务 / ABK MCP server
 
-在「设置 → 常用设置」开启 MCP 服务，复制令牌。服务仅在当前 App 进程内运行。每次重新开启都会生成新令牌。只向可信客户端提供令牌，模型可能将结果发送至云端。
+在「设置 → 常用设置 → MCP 服务」中启用服务，复制令牌。服务仅在当前 App 进程内运行。每次重新开启都会生成新令牌。只向可信客户端提供令牌，模型可能将结果发送至云端。
 
-Open Settings → General, enable MCP and copy the token. The server runs only while the app process is alive. Each start generates a fresh token. Use trusted clients only. Results may be sent to a cloud model.
+Open Settings → General → MCP server, enable MCP and copy the token. The server runs only while the app process is alive. Each start generates a fresh token. Use trusted clients only. Results may be sent to a cloud model.
 
 ## 连接 / Connect
 

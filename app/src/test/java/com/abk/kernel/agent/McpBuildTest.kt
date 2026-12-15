@@ -27,7 +27,7 @@ class McpBuildTest {
         assertTrue(preview.contains("abk_control"))
         assertTrue(preview.contains("zram_full_algo"))
         assertFalse(preview.contains("do-not-publish"))
-        assertFalse(draft.confirmation().contains("do-not-publish"))
+        assertFalse(draft.confirmation().any { it.value.contains("do-not-publish") })
     }
 
     @Test fun pickersFollowTargetAndKernel() {

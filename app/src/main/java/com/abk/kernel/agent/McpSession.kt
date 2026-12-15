@@ -21,11 +21,13 @@ internal object McpSession {
     private var server: McpServer? = null
     val token = mutableStateOf<String?>(null)
     val busy = mutableStateOf(false)
+    val stopping = mutableStateOf(false)
     val failed = mutableStateOf(false)
 
     fun toggle(context: Context, enable: Boolean) {
         if (busy.value || enable == (server != null)) return
         val app = context.applicationContext
+        stopping.value = !enable
         busy.value = true
         failed.value = false
         scope.launch {
@@ -59,6 +61,7 @@ internal object McpSession {
                 failed.value = true
             } finally {
                 busy.value = false
+                stopping.value = false
             }
         }
     }

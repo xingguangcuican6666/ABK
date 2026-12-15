@@ -147,11 +147,14 @@ internal class McpBuild(state: MainUiState, args: JsonObject) {
     )
 
     // Render locally only. Never serialize raw workflow inputs or the config to MCP.
-    fun confirmation() = listOfNotNull(workspace, workflow, plan?.name,
+    val planName get() = plan?.name
+    val moduleNames get() = tree.map { it.module.name }
 
-        tree.joinToString(" · ") { it.module.name },
-        inputs.entries.joinToString("\n") { (key, value) ->
-            val sensitive = Regex("token|password|secret|key|pat$|auth", RegexOption.IGNORE_CASE)
-            "$key = " + if (sensitive.containsMatchIn(key)) "••••" else value
-        }).joinToString("\n\n")
+    fun confirmation(): List<ReviewItem> {
+        val sensitive = Regex("token|password|secret|key|pat$|auth", RegexOption.IGNORE_CASE)
+        return inputs.map { (key, value) ->
+            val label = form?.strings?.get("input.$key") ?: readableKey(key)
+            ReviewItem(label, if (sensitive.containsMatchIn(key)) "••••" else value.ifBlank { "—" })
+        }
+    }
 }
