@@ -76,4 +76,23 @@ class McpServerTest {
         }
         assertEquals(emptyList<String>(), calls)
     }
+
+    @Test fun failedBindClosesEachAllocatedSocket() {
+        repeat(3) {
+            val other = McpServer(server.listeningPort, "other", "test") { _, _ -> error("unexpected call") }
+            val socket = java.net.ServerSocket()
+            other.setServerSocketFactory { socket }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { other.start(5000, true) }
+            assertEquals(true, socket.isClosed)
+        }
+    }
+
+    @Test fun revocationRejectsOldTokenEvenBeforeListenerCloses() {
+        val request = """{"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"abk_device"}}"""
+        post(request)
+        server.revoke()
+        post(request, 401)
+        post("""{"jsonrpc":"2.0","method":"tools/list","id":2}""", 401)
+        assertEquals(listOf("abk_device"), calls)
+    }
 }

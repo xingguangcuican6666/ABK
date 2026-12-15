@@ -48,10 +48,12 @@ internal object McpSession {
                     server = next
                     token.value = secret
                 } else {
-                    McpApproval.reset()
-                    withContext(Dispatchers.IO) { server?.stop() }
-                    server = null
+                    val previous = server
+                    previous?.revoke()
                     token.value = null
+                    server = null
+                    McpApproval.reset()
+                    withContext(Dispatchers.IO) { previous?.stop() }
                 }
             } catch (_: Exception) {
                 failed.value = true

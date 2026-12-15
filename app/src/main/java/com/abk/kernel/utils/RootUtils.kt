@@ -743,7 +743,22 @@ object RootUtils {
         }
     }
 
-    fun readManagerRuntimeSnapshot(): ManagerRuntimeSnapshot {
+    // Agent/MCP and diagnostic reads must never create modules or trigger Meta Mount.
+    fun readManagerRuntimeSnapshot(): ManagerRuntimeSnapshot = collectManagerSnapshot()
+
+    fun prepareAndReadManagerRuntimeSnapshot(): ManagerRuntimeSnapshot =
+        collectManagerSnapshot(::prepareMetaMount)
+
+    private fun prepareMetaMount(control: String?) {
+        if (control?.contains(ABK_META_MOUNT_ID) == true ||
+            runCatching { File(ABK_META_MOUNT_SYSFS_ENABLED).exists() }.getOrDefault(false)
+        ) {
+            ensureAbkMetaMountPlaceholder()
+            triggerAbkMetaMountPrepare()
+        }
+    }
+
+    private fun collectManagerSnapshot(beforeModuleList: ((String?) -> Unit)? = null): ManagerRuntimeSnapshot {
         val manager = detectManagerRuntime()
         if (!manager.active) {
             return ManagerRuntimeSnapshot(manager = manager)
@@ -759,13 +774,7 @@ object RootUtils {
                 ?.takeIf { it.isNotBlank() && it.startsWith("{") }
         }
 
-        if (control?.contains(ABK_META_MOUNT_ID) == true ||
-            runCatching { File(ABK_META_MOUNT_SYSFS_ENABLED).exists() }.getOrDefault(false)
-        ) {
-            ensureAbkMetaMountPlaceholder()
-            triggerAbkMetaMountPrepare()
-        }
-
+        beforeModuleList?.invoke(control)
         val modules = listKsuModules().takeIf { it.success }
             ?.output
             ?.joinToString("\n")

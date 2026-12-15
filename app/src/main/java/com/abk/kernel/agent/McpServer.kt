@@ -15,10 +15,33 @@ internal class McpServer(
 ) : NanoHTTPD("127.0.0.1", port) {
     private val gson = GsonBuilder().serializeNulls().create()
     private val protocols = listOf("2025-06-18", "2025-03-26")
+
+    @Volatile private var revoked = false
+
+    fun revoke() {
+        revoked = true
+    }
+
+    override fun start(timeout: Int, daemon: Boolean) {
+        check(!revoked)
+        try {
+            super.start(timeout, daemon)
+        } catch (failure: Throwable) {
+            runCatching { stop() }.exceptionOrNull()?.let { failure.addSuppressed(it) }
+            throw failure
+        }
+    }
+
+    override fun stop() {
+        revoke()
+        super.stop()
+    }
+
     override fun serve(session: IHTTPSession): Response {
         val headers = session.headers
         fun reject(status: Response.Status) = newFixedLengthResponse(status, "text/plain", "")
             .apply { addHeader("Connection", "close") }
+        if (revoked) return reject(Response.Status.UNAUTHORIZED)
         if (session.uri != "/mcp") return reject(Response.Status.NOT_FOUND)
         if ("origin" in headers || headers["host"]?.substringBefore(':') !in setOf("127.0.0.1", "localhost"))
             return reject(Response.Status.FORBIDDEN)
@@ -33,7 +56,9 @@ internal class McpServer(
         if (length !in 1..65536) return reject(Response.Status.PAYLOAD_TOO_LARGE)
         val bytes = ByteArray(length)
         java.io.DataInputStream(session.inputStream).readFully(bytes)
+        if (revoked) return reject(Response.Status.UNAUTHORIZED)
         val reply = rpc(bytes.toString(Charsets.UTF_8))
+        if (revoked) return reject(Response.Status.UNAUTHORIZED)
         return if (reply == null) newFixedLengthResponse(Response.Status.ACCEPTED, "application/json", "")
         else newFixedLengthResponse(Response.Status.OK, "application/json", reply)
             .apply { addHeader("Cache-Control", "no-store") }
@@ -72,6 +97,7 @@ internal class McpServer(
                 val tool = mcpTools[name] ?: return error(-32602, "Unknown tool")
                 val args = params.get("arguments") ?: JsonObject()
                 if (!args.isJsonObject || !tool.accepts(args.asJsonObject)) return error(-32602, "Invalid arguments")
+                if (revoked) return error(-32603, "Session ended")
                 val data = runCatching { gson.toJson(invokeTool(name, args.asJsonObject)) }
                 val reason = (data.exceptionOrNull() as? McpFailure)?.message ?: "Runtime data unavailable"
                 mapOf("isError" to data.isFailure, "content" to listOf(mapOf(
