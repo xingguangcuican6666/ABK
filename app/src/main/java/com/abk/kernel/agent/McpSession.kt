@@ -1,0 +1,64 @@
+package com.abk.kernel.agent
+
+import android.content.Context
+import android.os.Build
+import androidx.compose.runtime.mutableStateOf
+import com.abk.kernel.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.SecureRandom
+import java.util.Base64
+
+internal object McpSession {
+    private const val PORT = 18745
+    const val URL = "http://127.0.0.1:$PORT/mcp"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var server: McpServer? = null
+    val token = mutableStateOf<String?>(null)
+    val busy = mutableStateOf(false)
+    val failed = mutableStateOf(false)
+
+    fun toggle(context: Context, enable: Boolean) {
+        if (busy.value || enable == (server != null)) return
+        val app = context.applicationContext
+        busy.value = true
+        failed.value = false
+        scope.launch {
+            try {
+                if (enable) {
+                    val secret = Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
+                    val next = McpServer(PORT, secret, BuildConfig.VERSION_NAME) { read(app, it) }
+                    withContext(Dispatchers.IO) { next.start(5000, true) }
+                    server = next
+                    token.value = secret
+                } else {
+                    withContext(Dispatchers.IO) { server?.stop() }
+                    server = null
+                    token.value = null
+                }
+            } catch (_: Exception) {
+                failed.value = true
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    private fun read(context: Context, name: String): Any = when (name) {
+        "abk_device" -> mapOf("android" to Build.VERSION.RELEASE, "kernel" to System.getProperty("os.version"),
+            "app" to BuildConfig.VERSION_NAME)
+        "abk_runtime" -> AbkAgentFacade.runtime(context).let {
+            mapOf("rootGranted" to it.rootGranted, "access" to it.managerAccessKind,
+                "manager" to it.runtimeStatus?.manager?.displayName, "workMode" to it.runtimeStatus?.workMode,
+                "backend" to it.runtimeStatus?.runtimeBackend?.displayName, "schema" to it.runtimeStatus?.schema)
+        }
+        "abk_modules" -> checkNotNull(AbkAgentFacade.runtime(context).runtimeStatus).modules.map {
+            mapOf("id" to it.id, "name" to it.name, "version" to it.version, "enabled" to it.enabled)
+        }
+        else -> error("Unknown tool")
+    }
+}

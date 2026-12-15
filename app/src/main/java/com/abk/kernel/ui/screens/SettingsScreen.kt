@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import com.abk.kernel.agent.McpSession
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1349,6 +1350,32 @@ private fun SecuritySettingsGroup(
     }
     LaunchedEffect(canManageKeys) {
         if (canManageKeys) vm.refreshCustomSourceSecretStatus()
+    }
+    SettingsPanelCard {
+        val token = McpSession.token.value
+        SwitchSettingsItem(
+            icon = Icons.Default.VerifiedUser,
+            title = stringResource(R.string.mcp_title),
+            subtitle = stringResource(R.string.mcp_summary),
+            checked = token != null,
+            enabled = !McpSession.busy.value,
+            onCheckedChange = { McpSession.toggle(context, it) }
+        )
+        if (McpSession.failed.value) {
+            Text(stringResource(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
+        }
+        if (token != null) {
+            Text(McpSession.URL, style = MaterialTheme.typography.bodyMedium)
+            AppTextButton(onClick = {
+                val clip = android.content.ClipData.newPlainText("ABK MCP", token)
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+            }) { Text(stringResource(R.string.mcp_copy)) }
+        }
     }
     SettingsPanelCard {
         SwitchSettingsItem(
