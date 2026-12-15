@@ -3,7 +3,6 @@
     <string name="mcp_approve_title">Разрешить сборку MCP?</string>
     <string name="mcp_approve">В очередь</string>
     <string name="mcp_copy">Скопировать токен</string>
-    <string name="mcp_error">Проверьте порт 18745.</string>
     <string name="mcp_enable">Включить сервер MCP</string>
     <string name="mcp_running">Запущен</string>
     <string name="mcp_off">Выключен</string>
@@ -19,11 +18,7 @@
     <string name="mcp_lifetime">До завершения процесса приложения</string>
     <string name="mcp_workflow">Процесс</string>
     <string name="mcp_parameters">Параметры сборки</string>
-    <string name="mcp_wifi">Подключение по Wi-Fi</string>
-    <string name="mcp_wifi_hint">HTTPS только на частном адресе Wi-Fi</string>
-    <string name="mcp_wifi_active">HTTPS по Wi-Fi · Остановите сервер для смены</string>
     <string name="mcp_local_active">Локально · Остановите сервер для смены</string>
-    <string name="mcp_wifi_error">Проверьте сеть Wi-Fi и порт 18745</string>
     <string name="mcp_cert">Копировать сертификат HTTPS</string>
     <string name="mcp_trust">Добавьте сертификат сеанса в клиент</string>
     <string name="mcp_read">Доступ на чтение</string>
@@ -37,4 +32,15 @@
     <string name="mcp_consent">Подтверждайте каждый запрос до истечения срока</string>
     <string name="mcp_need_workspace">Сначала разрешите чтение проектов</string>
     <string name="mcp_seconds">%1$d с</string>
+    <string name="mcp_error">Ошибка переключения MCP</string>
+    <string name="mcp_external">Внешние подключения</string>
+    <string name="mcp_external_hint">Все интерфейсы IPv4, включая VPN и мобильную сеть</string>
+    <string name="mcp_external_active">Все интерфейсы IPv4 · Остановите для смены</string>
+    <string name="mcp_tls_error">Ошибка HTTPS или создания сертификата</string>
+    <string name="mcp_bind_error">Проверьте сетевые разрешения для порта 18745</string>
+    <string name="mcp_port_error">Не удалось привязать порт 18745. Проверьте, свободен ли он.</string>
+    <string name="mcp_other_addresses">Другие адреса</string>
+    <string name="mcp_https">Использовать HTTPS</string>
+    <string name="mcp_https_hint">Клиент должен доверять сертификату сеанса</string>
+    <string name="mcp_http_warning">HTTP передаёт токен и данные открыто. Только для доверенных сетей.</string>
 </resources>

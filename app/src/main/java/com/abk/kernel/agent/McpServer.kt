@@ -14,9 +14,9 @@ internal class McpServer(
     private val lan: McpLan? = null,
     private val policy: () -> McpPolicy = { McpPolicy() },
     private val invokeTool: (String, JsonObject) -> Any
-) : NanoHTTPD(lan?.address ?: "127.0.0.1", port) {
+) : NanoHTTPD(if (lan == null) "127.0.0.1" else "0.0.0.0", port) {
     init {
-        if (lan != null) makeSecure(lan.socketFactory, lan.protocols)
+        lan?.tls?.let { makeSecure(it.socketFactory, it.protocols) }
     }
 
     private val gson = GsonBuilder().serializeNulls().create()
@@ -50,7 +50,7 @@ internal class McpServer(
         if (revoked) return reject(Response.Status.UNAUTHORIZED)
         if (session.uri != "/mcp") return reject(Response.Status.NOT_FOUND)
         val host = headers["host"]?.substringBefore(':')
-        val validHost = if (lan == null) host == "127.0.0.1" || host == "localhost" else host == lan.address
+        val validHost = if (lan == null) host == "127.0.0.1" || host == "localhost" else lan.acceptsHost(host)
         if ("origin" in headers || !validHost)
             return reject(Response.Status.FORBIDDEN)
         if (!MessageDigest.isEqual("Bearer $token".toByteArray(), headers["authorization"].orEmpty().toByteArray()))

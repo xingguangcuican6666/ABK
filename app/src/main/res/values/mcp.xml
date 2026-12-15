@@ -3,7 +3,6 @@
     <string name="mcp_approve_title">允许 MCP 提交这次构建？</string>
     <string name="mcp_approve">加入构建队列</string>
     <string name="mcp_copy">复制访问令牌</string>
-    <string name="mcp_error">无法切换 MCP 服务，请检查端口 18745 是否被占用。</string>
     <string name="mcp_enable">启用 MCP 服务</string>
     <string name="mcp_running">运行中</string>
     <string name="mcp_off">已关闭</string>
@@ -19,11 +18,7 @@
     <string name="mcp_lifetime">进程退出时关闭</string>
     <string name="mcp_workflow">工作流</string>
     <string name="mcp_parameters">构建参数</string>
-    <string name="mcp_wifi">允许 Wi-Fi 局域网连接</string>
-    <string name="mcp_wifi_hint">仅监听 Wi-Fi 私网地址 · HTTPS</string>
-    <string name="mcp_wifi_active">局域网 HTTPS · 停止服务后可切换</string>
     <string name="mcp_local_active">仅限本机 · 停止服务后可切换</string>
-    <string name="mcp_wifi_error">请检查 Wi-Fi 私网连接和端口 18745</string>
     <string name="mcp_cert">复制 HTTPS 证书</string>
     <string name="mcp_trust">客户端需信任本次会话的证书</string>
     <string name="mcp_read">读取权限</string>
@@ -37,4 +32,15 @@
     <string name="mcp_consent">手机确认，超时自动拒绝</string>
     <string name="mcp_need_workspace">请先开启工作区读取权限</string>
     <string name="mcp_seconds">%1$d 秒</string>
+    <string name="mcp_error">MCP 服务切换失败</string>
+    <string name="mcp_external">允许外部连接</string>
+    <string name="mcp_external_hint">监听所有 IPv4 接口，包括 VPN 和移动网络</string>
+    <string name="mcp_external_active">所有 IPv4 接口 · 停止后可切换</string>
+    <string name="mcp_tls_error">HTTPS 证书或加密服务初始化失败</string>
+    <string name="mcp_bind_error">无法监听端口 18745，请检查网络权限</string>
+    <string name="mcp_port_error">端口 18745 绑定失败，请检查端口占用</string>
+    <string name="mcp_other_addresses">其他连接地址</string>
+    <string name="mcp_https">使用 HTTPS</string>
+    <string name="mcp_https_hint">客户端需信任本次会话证书</string>
+    <string name="mcp_http_warning">HTTP 明文传输令牌和数据，仅限可信网络</string>
 </resources>

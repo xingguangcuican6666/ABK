@@ -7,14 +7,16 @@ internal enum class McpAccess { DEVICE, MODULES, WORKSPACE, RUNS, ARTIFACTS, SUB
 internal data class McpPolicy(
     val access: Set<McpAccess> = McpAccess.entries.toSet(),
     val timeoutSeconds: Int = 90,
-    val wifi: Boolean = false,
+    val allInterfaces: Boolean = false,
+    val https: Boolean = true,
 ) {
     fun allows(group: McpAccess) = group in access &&
         (group != McpAccess.SUBMIT || McpAccess.WORKSPACE in access)
 
     fun save(prefs: SharedPreferences) {
         prefs.edit().putStringSet("access", access.map { it.name }.toSet())
-            .putInt("timeout", timeoutSeconds).putBoolean("wifi", wifi).apply()
+            .putInt("timeout", timeoutSeconds)
+            .putBoolean("allInterfaces", allInterfaces).putBoolean("https", https).apply()
     }
 
     companion object {
@@ -24,7 +26,9 @@ internal data class McpPolicy(
             return McpPolicy(
                 access = McpAccess.entries.filter { groups == null || it.name in groups }.toSet(),
                 timeoutSeconds = prefs.getInt("timeout", 90).takeIf { it in timeouts } ?: 90,
-                wifi = prefs.getBoolean("wifi", false)
+                // Old Wi-Fi-only consent does not cover VPN or cellular interfaces.
+                allInterfaces = prefs.getBoolean("allInterfaces", false),
+                https = prefs.getBoolean("https", true)
             )
         }
     }

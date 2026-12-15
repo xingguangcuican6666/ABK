@@ -3,7 +3,6 @@
     <string name="mcp_approve_title">Allow this MCP build?</string>
     <string name="mcp_approve">Queue build</string>
     <string name="mcp_copy">Copy access token</string>
-    <string name="mcp_error">Cannot toggle MCP. Check port 18745.</string>
     <string name="mcp_enable">Enable MCP server</string>
     <string name="mcp_running">Running</string>
     <string name="mcp_off">Off</string>
@@ -19,11 +18,7 @@
     <string name="mcp_lifetime">Stops when the app process exits</string>
     <string name="mcp_workflow">Workflow</string>
     <string name="mcp_parameters">Build inputs</string>
-    <string name="mcp_wifi">Allow Wi-Fi LAN connections</string>
-    <string name="mcp_wifi_hint">HTTPS on the current private Wi-Fi address only</string>
-    <string name="mcp_wifi_active">LAN HTTPS · Stop the server to change</string>
     <string name="mcp_local_active">Local only · Stop the server to change</string>
-    <string name="mcp_wifi_error">Check your private Wi-Fi connection and port 18745</string>
     <string name="mcp_cert">Copy HTTPS certificate</string>
     <string name="mcp_trust">Trust this session certificate in your client</string>
     <string name="mcp_read">Read permissions</string>
@@ -37,4 +32,15 @@
     <string name="mcp_consent">Approve each request on this phone before timeout</string>
     <string name="mcp_need_workspace">Enable workspace access first</string>
     <string name="mcp_seconds">%1$d s</string>
+    <string name="mcp_error">Cannot switch MCP server</string>
+    <string name="mcp_external">Allow external connections</string>
+    <string name="mcp_external_hint">All IPv4 interfaces, including VPN and cellular</string>
+    <string name="mcp_external_active">All IPv4 interfaces · Stop to change</string>
+    <string name="mcp_tls_error">Failed to initialize HTTPS or create a certificate</string>
+    <string name="mcp_bind_error">Cannot listen on port 18745. Check network permissions.</string>
+    <string name="mcp_port_error">Cannot bind port 18745. Check whether it is in use.</string>
+    <string name="mcp_other_addresses">Other addresses</string>
+    <string name="mcp_https">Use HTTPS</string>
+    <string name="mcp_https_hint">The client must trust this session certificate</string>
+    <string name="mcp_http_warning">HTTP sends tokens and data in cleartext. Use only on trusted networks.</string>
 </resources>

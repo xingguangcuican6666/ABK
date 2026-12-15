@@ -1346,8 +1346,9 @@ internal fun McpPreferences(token: String? = McpSession.token.value) {
             enabled = !busy,
             onCheckedChange = { McpSession.toggle(context, it) }
         )
-        AnimatedVisibility(McpSession.failed.value) {
-            AppListItem(title = stringResource(if (policy.wifi) R.string.mcp_wifi_error else R.string.mcp_error),
+        val error = McpSession.error.value
+        AnimatedVisibility(error != null) {
+            AppListItem(title = stringResource(error ?: R.string.mcp_error),
                 leadingContent = { Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error) })
         }
     }
@@ -1359,7 +1360,21 @@ internal fun McpPreferences(token: String? = McpSession.token.value) {
         ) {
             Column(Modifier.padding(bottom = 12.dp)) {
                 SettingsCategory(R.string.mcp_connection) {
-                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, McpSession.url.takeIf { token != null }, McpSession.url)
+                    val urls = McpSession.urls
+                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, urls.first().takeIf { token != null }, urls.first())
+                    if (urls.size > 1) {
+                        var more by remember(token) { mutableStateOf(false) }
+                        AppListItem(title = stringResource(R.string.mcp_other_addresses),
+                            leadingIcon = Icons.Default.Lan, onClick = { more = !more },
+                            trailingContent = { Icon(if (more) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) })
+                        AnimatedVisibility(more) {
+                            Column {
+                                urls.drop(1).forEach { url ->
+                                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, url.takeIf { token != null }, url)
+                                }
+                            }
+                        }
+                    }
                     HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                     McpCopyItem(R.string.mcp_copy, Icons.Default.Key, token, stringResource(R.string.mcp_rotates))
                     McpSession.certificate?.let {
@@ -1370,15 +1385,23 @@ internal fun McpPreferences(token: String? = McpSession.token.value) {
         }
         SettingsCategory(R.string.mcp_access) {
             AppSwitchItem(
-                title = stringResource(R.string.mcp_wifi), icon = Icons.Default.Wifi,
+                title = stringResource(R.string.mcp_external), icon = Icons.Default.Lan,
                 subtitle = stringResource(when {
-                    token != null -> if (policy.wifi) R.string.mcp_wifi_active else R.string.mcp_local_active
-                    policy.wifi -> R.string.mcp_wifi_hint
+                    token != null -> if (policy.allInterfaces) R.string.mcp_external_active else R.string.mcp_local_active
+                    policy.allInterfaces -> R.string.mcp_external_hint
                     else -> R.string.mcp_local
                 }),
-                checked = policy.wifi, enabled = token == null && !busy,
-                onCheckedChange = { McpSession.update(context, policy.copy(wifi = it)) }
+                checked = policy.allInterfaces, enabled = token == null && !busy,
+                onCheckedChange = { McpSession.update(context, policy.copy(allInterfaces = it)) }
             )
+            AnimatedVisibility(policy.allInterfaces) {
+                AppSwitchItem(
+                    title = stringResource(R.string.mcp_https), icon = Icons.Default.Lock,
+                    subtitle = stringResource(if (policy.https) R.string.mcp_https_hint else R.string.mcp_http_warning),
+                    checked = policy.https, enabled = token == null && !busy,
+                    onCheckedChange = { McpSession.update(context, policy.copy(https = it)) }
+                )
+            }
             var expanded by rememberSaveable { mutableStateOf(false) }
             val groups = McpAccess.entries.filter { it != McpAccess.SUBMIT }
             AppListItem(title = stringResource(R.string.mcp_read), leadingIcon = Icons.Default.Visibility,

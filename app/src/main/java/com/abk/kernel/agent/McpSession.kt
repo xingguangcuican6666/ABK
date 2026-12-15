@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import com.abk.kernel.BuildConfig
+import com.abk.kernel.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,8 +18,8 @@ import java.util.Base64
 internal object McpSession {
     private const val PORT = 18745
     private val lan = mutableStateOf<McpLan?>(null)
-    val url get() = lan.value?.let { "https://${it.address}:$PORT/mcp" } ?: "http://127.0.0.1:$PORT/mcp"
-    val certificate get() = lan.value?.certificate
+    val urls get() = lan.value?.urls(PORT) ?: listOf("http://127.0.0.1:$PORT/mcp")
+    val certificate get() = lan.value?.tls?.certificate
     private val preferences = mutableStateOf<McpPolicy?>(null)
     private fun store(context: Context) = context.getSharedPreferences("mcp_access", Context.MODE_PRIVATE)
 
@@ -26,33 +27,37 @@ internal object McpSession {
 
     fun update(context: Context, next: McpPolicy) {
         val current = settings(context)
-        if (busy.value || current == next || (server != null && next.wifi != current.wifi)) return
+        if (busy.value || current == next || (server != null && (next.allInterfaces != current.allInterfaces || next.https != current.https))) return
         next.save(store(context))
         preferences.value = next
         if (next.timeoutSeconds != current.timeoutSeconds || !next.allows(McpAccess.SUBMIT)) McpApproval.reset()
-        failed.value = false
+        error.value = null
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var server: McpServer? = null
     val token = mutableStateOf<String?>(null)
     val busy = mutableStateOf(false)
     val stopping = mutableStateOf(false)
-    val failed = mutableStateOf(false)
+    val error = mutableStateOf<Int?>(null)
 
     fun toggle(context: Context, enable: Boolean) {
         if (busy.value || enable == (server != null)) return
         val app = context.applicationContext
         stopping.value = !enable
         busy.value = true
-        failed.value = false
+        error.value = null
         scope.launch {
+            var failure = R.string.mcp_error
             try {
                 if (enable) {
                     val secret = Base64.getUrlEncoder().withoutPadding()
                         .encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
                     val initial = settings(app)
                     preferences.value = initial
-                    val endpoint = if (initial.wifi) withContext(Dispatchers.IO) { McpLan.forWifi(app) } else null
+                    val endpoint = if (initial.allInterfaces) {
+                        if (initial.https) failure = R.string.mcp_tls_error
+                        withContext(Dispatchers.IO) { McpLan(initial.https) }
+                    } else null
                     val next = McpServer(PORT, secret, BuildConfig.VERSION_NAME, endpoint,
                         policy = { checkNotNull(preferences.value) }) { name, args ->
                         if (secret != token.value || busy.value) throw McpFailure("Session ended")
@@ -67,6 +72,7 @@ internal object McpSession {
                             }
                         }
                     }
+                    failure = R.string.mcp_bind_error
                     withContext(Dispatchers.IO) { next.start(5000, true) }
                     lan.value = endpoint
                     server = next
@@ -80,8 +86,15 @@ internal object McpSession {
                     McpApproval.reset()
                     withContext(Dispatchers.IO) { previous?.stop() }
                 }
-            } catch (_: Exception) {
-                failed.value = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("McpSession", "MCP service transition failed", e)
+                error.value = when (e) {
+                    is java.net.BindException -> R.string.mcp_port_error
+                    is javax.net.ssl.SSLException -> R.string.mcp_tls_error
+                    else -> failure
+                }
             } finally {
                 busy.value = false
                 stopping.value = false

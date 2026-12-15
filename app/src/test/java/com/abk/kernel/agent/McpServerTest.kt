@@ -121,12 +121,12 @@ class McpServerTest {
 
     @Test fun httpsRequiresTheSessionCertificateAndBearerToken() {
         val ip = java.net.InetAddress.getByName("127.0.0.1") as java.net.Inet4Address
-        val lan = McpLan.forAddress(ip)
+        val lan = McpLan(true, listOf(ip))
         val secure = McpServer(0, "token", "test", lan) { _, _ -> "ok" }
         secure.start(5000, true)
         try {
             val trust = okhttp3.tls.HandshakeCertificates.Builder()
-                .addTrustedCertificate(lan.certificate.decodeCertificatePem()).build()
+                .addTrustedCertificate(lan.tls!!.certificate.decodeCertificatePem()).build()
             val trusted = client.newBuilder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
             val request = Request.Builder().url("https://127.0.0.1:${secure.listeningPort}/mcp")
                 .post("""{"jsonrpc":"2.0","method":"ping","id":1}""".toRequestBody("application/json".toMediaType()))
@@ -140,5 +140,46 @@ class McpServerTest {
         } finally {
             secure.stop()
         }
+    }
+
+    @Test fun httpOnAllInterfacesNeedsNoWifiOrCertificate() {
+        assertEquals("127.0.0.1", server.hostname)
+        val lan = McpLan(false, emptyList())
+        assertEquals(null, lan.tls)
+        assertEquals(listOf("http://127.0.0.1:18745/mcp"), lan.urls(18745))
+        val http = McpServer(0, "token", "test", lan) { name, _ -> name }
+        http.start(5000, true)
+        try {
+            assertEquals("0.0.0.0", http.hostname)
+            val request = Request.Builder().url("http://127.0.0.1:${http.listeningPort}/mcp")
+                .post("""{"jsonrpc":"2.0","method":"tools/call","params":{"name":"abk_device"},"id":1}""".toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { assertEquals(401, it.code) }
+            val auth = request.newBuilder().header("Authorization", "Bearer token").build()
+            client.newCall(auth).execute().use {
+                assertEquals(200, it.code)
+                assertEquals(true, it.body!!.string().contains("abk_device"))
+            }
+            client.newCall(auth.newBuilder().header("Origin", "https://example.org").build()).execute()
+                .use { assertEquals(403, it.code) }
+            client.newCall(auth.newBuilder().header("Host", "example.org").build()).execute()
+                .use { assertEquals(403, it.code) }
+        } finally {
+            http.stop()
+        }
+    }
+
+    @Test fun urlsAndCertificateCoverMultipleInterfacesWithoutSubnetFilters() {
+        val addresses = listOf("0.0.0.0", "100.64.1.2", "192.168.1.2", "100.64.1.2")
+            .map { java.net.InetAddress.getByName(it) as java.net.Inet4Address }
+        val lan = McpLan(true, addresses)
+        val hosts = listOf("100.64.1.2", "192.168.1.2", "127.0.0.1")
+        assertEquals(hosts.map { "https://$it:18745/mcp" }, lan.urls(18745))
+        val names = lan.tls!!.certificate.decodeCertificatePem().subjectAlternativeNames.map { it[1] }
+        for (host in hosts) {
+            assertEquals(true, lan.acceptsHost(host))
+            assertEquals(true, host in names)
+        }
+        assertEquals(false, lan.acceptsHost("0.0.0.0"))
     }
 }

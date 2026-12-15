@@ -34,15 +34,33 @@ url = "http://127.0.0.1:18745/mcp"
 bearer_token_env_var = "ABK_MCP_TOKEN"
 ```
 
-## 局域网连接 / Wi-Fi LAN
+## 外部连接 / External connections
 
-默认只监听本机。在服务关闭时打开「允许 Wi-Fi 局域网连接」，连接可信 Wi-Fi 后启动服务。该模式只监听当前 Wi-Fi 的私有 IPv4 地址，使用 HTTPS。没有可用地址时启动失败，不会回退到明文 HTTP。切换网络后需重启服务。
+默认只监听本机 `127.0.0.1`。停止服务后，打开「允许外部连接」可改为监听 `0.0.0.0:18745`，覆盖 Wi-Fi、热点、VPN 和移动网络等所有 IPv4 接口。升级后需重新选择，旧版 Wi-Fi 授权不会自动扩大。服务启动不要求 Wi-Fi 或指定网段。
 
-Local mode is the default. While stopped, enable Wi-Fi LAN connections, connect to a trusted Wi-Fi network and start the server. This mode binds only to a private IPv4 address on the active Wi-Fi network over HTTPS. Startup fails without a suitable address. Restart the service after changing networks.
+The default listener is `127.0.0.1`. Stop the server and enable **Allow external connections** to listen on `0.0.0.0:18745` across IPv4 interfaces including Wi-Fi, hotspot, VPN and cellular. Opt in again after upgrading from Wi-Fi-only mode. Startup does not require Wi-Fi or a specific subnet.
 
-从手机复制服务地址、令牌和 HTTPS 证书。将证书保存为 `abk.pem`，仅为当前客户端配置该证书的信任。每次启动都会重新生成令牌和证书，证书有效期 24 小时。客户端不支持单独配置信任时，使用本机模式和 ADB 转发。
+启动服务后，在「连接信息」中复制地址和令牌。多网卡设备可展开「其他连接地址」，选择客户端能访问的手机 IP。客户端不能使用 `0.0.0.0`，其他设备也不能使用手机的回环地址。切换网络后重启服务可刷新地址列表和证书。
 
-Copy the URL, token and HTTPS certificate from the phone. Save the certificate as `abk.pem` and trust it only in the client. Each start generates a new token and a new certificate valid for 24 hours. Use local mode with ADB forwarding if your client cannot trust a custom certificate.
+Copy the URL and token from **Connection**. Open **Other addresses** to choose a reachable phone IP. Do not enter `0.0.0.0` in a client or use a loopback URL on another device. Restart the server after network changes to refresh URLs and the certificate.
+
+### HTTP
+
+关闭「使用 HTTPS」后启动服务，无需证书。HTTP 明文传输访问令牌、请求和返回数据，仅在可信的隔离网络使用。以下示例将 `ABK_MCP_URL` 设为手机显示的 HTTP 地址，例如 `http://192.168.1.20:18745/mcp`。
+
+Disable **Use HTTPS** before starting the server to connect without a certificate. HTTP sends tokens, requests and responses in cleartext. Use it only on a trusted isolated network. Set `ABK_MCP_URL` to the displayed HTTP URL, e.g. `http://192.168.1.20:18745/mcp`.
+
+```sh
+curl -H "Authorization: Bearer $ABK_MCP_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' "$ABK_MCP_URL"
+```
+
+### HTTPS
+
+外部连接默认启用 HTTPS。复制证书并保存为 `abk.pem`，仅在当前客户端信任它。每次启动都会生成新证书，有效期 24 小时。证书初始化失败时不会自动切换至 HTTP。
+
+External connections default to HTTPS. Save the copied certificate as `abk.pem` and trust it only in the client. Each start generates a fresh certificate valid for 24 hours. Certificate errors never trigger a fallback to HTTP.
 
 ```sh
 curl --cacert abk.pem -H "Authorization: Bearer $ABK_MCP_TOKEN" \
