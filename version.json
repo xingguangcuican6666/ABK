@@ -16,11 +16,11 @@
       "versionName": "2.0.0",
       "versionCode": 20000,
       "downloadUrl": "https://nightly.link/xingguangcuican6666/ABK/workflows/build-abk-app/dev/abk-apks.zip",
-      "publishedAt": "2026-12-14T18:14:40Z",
-      "buildTimestampEpochMillis": 1797272080000,
+      "publishedAt": "2026-12-15T16:39:46Z",
+      "buildTimestampEpochMillis": 1797352786000,
       "sourceWorkflow": "Build ABK App",
-      "commitSha": "61cd54a01a0f3b52bdc7f3b15fb26aec5d7bbe57",
-      "runId": 49357698274
+      "commitSha": "326098144903b1292089586cabc63c44d1eb949d",
+      "runId": 49592095898
     },
     "dev": {
       "versionName": "2.0.0",
