@@ -1476,4 +1476,7 @@
     <string name="ws_ok">Build configuration loaded</string>
     <string name="ws_sync_confirm">Sync upstream into %1$s and reload the build configuration?</string>
     <string name="ws_rejected">GitHub rejected the build request. See the details below.</string>
+    <string name="ws_check_failed">Unable to check the workflow. Try again later.</string>
+    <string name="ws_overlay_attention">Build configuration unavailable</string>
+    <string name="ws_workflow_attention">Check workflow</string>
 </resources>

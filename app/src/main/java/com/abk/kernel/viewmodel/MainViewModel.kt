@@ -2020,6 +2020,7 @@ class MainViewModel @JvmOverloads constructor(
             is Result.Error -> "$file · " + workflowProblem(result)
             Result.Loading -> return
         }
+        currentCoroutineContext().ensureActive()
         _uiState.update {
             if (it.buildRepositoryLabel != snapshot.buildRepositoryLabel || it.user?.login != snapshot.user?.login ||
                 it.originCheckedAt != snapshot.originCheckedAt || it.repositoryLoading) it
@@ -2096,7 +2097,7 @@ class MainViewModel @JvmOverloads constructor(
                     error.message.contains(" · boolean") || error.message.contains(" · number") -> R.string.ws_inputs
                 else -> R.string.ws_rejected
             }
-            else -> R.string.build_workflow_required
+            else -> R.string.ws_check_failed
         }
         return text(hint) + "\n" + error.message
     }

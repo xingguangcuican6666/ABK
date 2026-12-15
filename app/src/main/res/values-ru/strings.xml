@@ -1403,4 +1403,7 @@
     <string name="ws_ok">Конфигурация загружена</string>
     <string name="ws_sync_confirm">Синхронизировать %1$s и обновить конфигурацию?</string>
     <string name="ws_rejected">GitHub отклонил запрос на сборку. Подробности ниже.</string>
+    <string name="ws_check_failed">Не удалось проверить процесс. Повторите позже.</string>
+    <string name="ws_overlay_attention">Конфигурация недоступна</string>
+    <string name="ws_workflow_attention">Проверьте процесс</string>
 </resources>

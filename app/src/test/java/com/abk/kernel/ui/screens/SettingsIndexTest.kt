@@ -1,6 +1,11 @@
 package com.abk.kernel.ui.screens
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,7 +72,9 @@ class SettingsIndexTest {
         label(R.string.settings_not_logged_in).performClick()
         label(R.string.settings_color_appearance).performClick()
         label(R.string.settings_language).performClick()
-        label(R.string.settings_notify_build).assertIsOn().performClick()
+        label(R.string.mcp_title).performScrollTo().assertHasClickAction()
+        label(R.string.mcp_copy).assertDoesNotExist()
+        label(R.string.settings_notify_build).performScrollTo().assertIsOn().performClick()
         for (panel in SettingsPanel.entries) label(panel.title).performScrollTo().performClick()
         label(R.string.settings_extensions_manage).performScrollTo().performClick()
         label(R.string.settings_about).performScrollTo().performClick()
@@ -75,7 +82,7 @@ class SettingsIndexTest {
         label(R.string.settings_export_diagnostics).performScrollTo().performClick()
         snapshot("settings-support")
         compose.runOnIdle {
-            assertEquals(listOf("login", "theme", "language", "notify:false", "Build", "Downloads",
+            assertEquals(listOf("login", "theme", "language", "notify:false", "Mcp", "Build", "Downloads",
                 "Security", "Updates", "extensions", "about", "licenses", "export"), actions)
         }
     }
@@ -89,5 +96,73 @@ class SettingsIndexTest {
         compose.onNodeWithText("manager content").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Manager").performClick()
         compose.onNodeWithText("manager content").assertDoesNotExist()
+    }
+
+    private fun renderMcp(token: String?) {
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                BlurScreenScaffold(MainUiState(blurEnabled = false).blurConfig,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    topBar = { AppTopBar(stringResource(R.string.mcp_title)) }) { height ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp).padding(top = height + 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        McpPreferences(token)
+                    }
+                }
+            }
+        }
+    }
+
+    @Config(qualifiers = "zh-rCN-w320dp-h640dp")
+    @Test fun mcpOffHidesConnectionActions() {
+        renderMcp(null)
+        label(R.string.mcp_enable).assertIsOff()
+        label(R.string.mcp_address).assertDoesNotExist()
+        label(R.string.mcp_copy).assertDoesNotExist()
+        label(R.string.mcp_submit).performScrollTo().assertIsDisplayed()
+        snapshot("settings-mcp-off")
+    }
+
+    @Test fun mcpConnectionShowsCopyFeedbackAndResets() {
+        renderMcp("sample-token")
+        label(R.string.mcp_enable).assertIsOn()
+        label(R.string.mcp_address).assertIsDisplayed()
+        label(R.string.mcp_copy).performClick()
+        label(R.string.mcp_copied).assertIsDisplayed()
+        snapshot("settings-mcp")
+        compose.mainClock.advanceTimeBy(2500)
+        label(R.string.mcp_copy).assertIsDisplayed()
+    }
+
+    @Test fun mcpAccessChangesAreSavedAndWorkspaceRevokesSubmission() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("mcp_access", 0)
+        val session = com.abk.kernel.agent.McpSession
+        val original = session.settings(context)
+        try {
+            renderMcp(null)
+            label(R.string.mcp_external).performClick()
+            label(R.string.mcp_external).assertIsOn()
+            label(R.string.mcp_https).assertIsOn().performClick()
+            label(R.string.mcp_http_warning).assertIsDisplayed()
+            snapshot("settings-mcp-http")
+            compose.onNodeWithText(context.getString(R.string.mcp_seconds, 30)).performClick()
+            label(R.string.mcp_read).performClick()
+            label(R.string.mcp_workspace).performScrollTo().performClick()
+            label(R.string.mcp_submit).performScrollTo().assertIsOff().assertIsNotEnabled()
+            snapshot("settings-mcp-access")
+            val saved = com.abk.kernel.agent.McpPolicy.load(prefs)
+            assertEquals(true, saved.allInterfaces)
+            assertEquals(false, saved.https)
+            assertEquals(30, saved.timeoutSeconds)
+            assertEquals(false, saved.allows(com.abk.kernel.agent.McpAccess.SUBMIT))
+            label(R.string.mcp_workspace).performScrollTo().performClick()
+            label(R.string.mcp_submit).performScrollTo().assertIsOff().assertIsEnabled()
+            label(R.string.mcp_submit).performClick()
+            label(R.string.mcp_submit).assertIsOn()
+        } finally {
+            compose.runOnIdle { session.update(context, original) }
+        }
     }
 }

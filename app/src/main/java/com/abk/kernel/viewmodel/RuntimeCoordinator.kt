@@ -182,7 +182,7 @@ class RuntimeCoordinator(
             val (access, runtimeStatus, runtimeError) = withContext(Dispatchers.IO) {
                 val managerAccess = resolveManagerAccess(rootGranted)
                 if (!managerAccess.hasNativeManagerPermission) {
-                    val snapshot = if (rootGranted) RootUtils.readManagerRuntimeSnapshot() else null
+                    val snapshot = if (rootGranted) RootUtils.prepareAndReadManagerRuntimeSnapshot() else null
                     val compatStatus = snapshot
                         ?.takeIf { it.manager.active }
                         ?.let {
@@ -200,7 +200,7 @@ class RuntimeCoordinator(
                         managerAccessErrorMessage(managerAccess, rootGranted)
                     )
                 }
-                val snapshot = RootUtils.readManagerRuntimeSnapshot()
+                val snapshot = RootUtils.prepareAndReadManagerRuntimeSnapshot()
                 if (!snapshot.manager.active) {
                     Triple(
                         managerAccess,

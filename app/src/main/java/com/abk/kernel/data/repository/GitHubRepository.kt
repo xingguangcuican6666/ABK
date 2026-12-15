@@ -38,9 +38,13 @@ open class GitHubRepository(
     // content on HTTP errors, especially after access to a private repository changes.
     private data class FileKey(val owner: String, val repo: String, val ref: String, val path: String)
     private data class CachedFile(val tag: String, val bytes: ByteArray)
-    private val workspaceFiles = android.util.LruCache<FileKey, CachedFile>(12)
+    private val workspaceFiles = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<FileKey, CachedFile>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FileKey, CachedFile>?) = size > 12
+        }
+    )
 
-    fun invalidateWorkspaceFiles() = workspaceFiles.evictAll()
+    fun invalidateWorkspaceFiles() = workspaceFiles.clear()
 
     private suspend fun workspaceFile(owner: String, repo: String, path: String, ref: String): retrofit2.Response<ResponseBody> {
         val client = apiService
@@ -503,7 +507,10 @@ open class GitHubRepository(
         return runCatching {
             val response = apiService.workflowByFile(owner, repo, workflowFile.substringAfterLast('/'))
             response.body()?.let { Result.Success(it) } ?: githubFailure(response)
-        }.getOrElse { Result.Error(it.message ?: workflowFile) }
+        }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            Result.Error(it.message ?: workflowFile)
+        }
     }
 
     private fun githubFailure(response: retrofit2.Response<*>): Result.Error {

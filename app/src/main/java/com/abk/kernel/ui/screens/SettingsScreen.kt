@@ -17,6 +17,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +49,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import com.abk.kernel.agent.McpSession
+import com.abk.kernel.agent.McpAccess
+import com.abk.kernel.agent.McpPolicy
+import com.abk.kernel.ui.components.AppFilterChip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -464,6 +470,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             when (selectedPanel) {
+                                SettingsPanel.Mcp -> McpPreferences()
                                 SettingsPanel.Build -> BuildPreferences(state, vm) { showKernelRunnerSettings = true }
                                 SettingsPanel.Downloads -> DownloadPreferences(state, vm)
                                 SettingsPanel.Security -> SecuritySettingsGroup(state, vm)
@@ -870,6 +877,7 @@ private fun SettingsPageBackground(
 }
 
 internal enum class SettingsPanel(val title: Int) {
+    Mcp(R.string.mcp_title),
     Build(R.string.settings_build_options),
     Downloads(R.string.settings_download_options),
     Security(R.string.settings_security),
@@ -1004,6 +1012,8 @@ internal fun SettingsIndex(
             SettingsLink(R.string.settings_language, Icons.Default.Language, onLanguage, stringResource(language))
             AppSwitchItem(title = stringResource(R.string.settings_notify_build), icon = Icons.Default.Notifications,
                 checked = state.notifyBuild, onCheckedChange = onNotify)
+            SettingsLink(SettingsPanel.Mcp.title, Icons.Default.Hub, { onOpenPanel(SettingsPanel.Mcp) },
+                stringResource(mcpStatus(McpSession.token.value != null, McpSession.busy.value)))
         }
         SettingsCategory(R.string.settings_section_workflow) {
             SettingsLink(SettingsPanel.Build.title, Icons.Default.Build,
@@ -1308,6 +1318,174 @@ private fun ManagerInjectedSettingsGroup(
             }
         }
     }
+}
+
+private fun mcpStatus(active: Boolean, busy: Boolean) = when {
+    busy && McpSession.stopping.value -> R.string.mcp_stopping
+    busy -> R.string.mcp_starting
+    active -> R.string.mcp_running
+    else -> R.string.mcp_off
+}
+
+@Composable
+internal fun McpPreferences(token: String? = McpSession.token.value) {
+    val context = LocalContext.current
+    val busy = McpSession.busy.value
+    val policy = McpSession.settings(context)
+    fun allow(group: McpAccess, granted: Boolean) {
+        val updated = if (granted) policy.access + group else policy.access - group
+        McpSession.update(context, policy.copy(access =
+            if (McpAccess.WORKSPACE in updated) updated else updated - McpAccess.SUBMIT))
+    }
+    SettingsPanelCard(compact = true) {
+        AppSwitchItem(
+            title = stringResource(R.string.mcp_enable),
+            icon = Icons.Default.Hub,
+            subtitle = stringResource(mcpStatus(token != null, busy)) + " · " + stringResource(R.string.mcp_lifetime),
+            checked = token != null,
+            enabled = !busy,
+            onCheckedChange = { McpSession.toggle(context, it) }
+        )
+        val error = McpSession.error.value
+        AnimatedVisibility(error != null) {
+            AppListItem(title = stringResource(error ?: R.string.mcp_error),
+                leadingContent = { Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error) })
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = token != null,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+        ) {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                SettingsCategory(R.string.mcp_connection) {
+                    val urls = McpSession.urls
+                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, urls.first().takeIf { token != null }, urls.first())
+                    if (urls.size > 1) {
+                        var more by remember(token) { mutableStateOf(false) }
+                        AppListItem(title = stringResource(R.string.mcp_other_addresses),
+                            leadingIcon = Icons.Default.Lan, onClick = { more = !more },
+                            trailingContent = { Icon(if (more) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) })
+                        AnimatedVisibility(more) {
+                            Column {
+                                urls.drop(1).forEach { url ->
+                                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, url.takeIf { token != null }, url)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                    McpCopyItem(R.string.mcp_copy, Icons.Default.Key, token, stringResource(R.string.mcp_rotates))
+                    McpSession.certificate?.let {
+                        McpCopyItem(R.string.mcp_cert, Icons.Default.Verified, it, stringResource(R.string.mcp_trust))
+                    }
+                }
+            }
+        }
+        SettingsCategory(R.string.mcp_access) {
+            AppSwitchItem(
+                title = stringResource(R.string.mcp_external), icon = Icons.Default.Lan,
+                subtitle = stringResource(when {
+                    token != null -> if (policy.allInterfaces) R.string.mcp_external_active else R.string.mcp_local_active
+                    policy.allInterfaces -> R.string.mcp_external_hint
+                    else -> R.string.mcp_local
+                }),
+                checked = policy.allInterfaces, enabled = token == null && !busy,
+                onCheckedChange = { McpSession.update(context, policy.copy(allInterfaces = it)) }
+            )
+            AnimatedVisibility(policy.allInterfaces) {
+                AppSwitchItem(
+                    title = stringResource(R.string.mcp_https), icon = Icons.Default.Lock,
+                    subtitle = stringResource(if (policy.https) R.string.mcp_https_hint else R.string.mcp_http_warning),
+                    checked = policy.https, enabled = token == null && !busy,
+                    onCheckedChange = { McpSession.update(context, policy.copy(https = it)) }
+                )
+            }
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val groups = McpAccess.entries.filter { it != McpAccess.SUBMIT }
+            AppListItem(title = stringResource(R.string.mcp_read), leadingIcon = Icons.Default.Visibility,
+                subtitle = stringResource(R.string.mcp_scope, groups.count { policy.allows(it) }, groups.size),
+                onClick = { expanded = !expanded },
+                trailingContent = { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) })
+            AnimatedVisibility(expanded) {
+                Column(Modifier.padding(start = 16.dp)) {
+                    groups.forEach { group ->
+                        val (title, icon) = when (group) {
+                            McpAccess.DEVICE -> R.string.mcp_device to Icons.Default.PhoneAndroid
+                            McpAccess.MODULES -> R.string.mcp_modules to Icons.Default.Extension
+                            McpAccess.WORKSPACE -> R.string.mcp_workspace to Icons.Default.Folder
+                            McpAccess.RUNS -> R.string.mcp_runs to Icons.Default.History
+                            McpAccess.ARTIFACTS -> R.string.mcp_artifacts to Icons.Default.Download
+                            McpAccess.SUBMIT -> return@forEach
+                        }
+                        AppSwitchItem(title = stringResource(title), icon = icon, checked = policy.allows(group),
+                            enabled = !busy, onCheckedChange = { allow(group, it) })
+                    }
+                }
+            }
+            val workspace = policy.allows(McpAccess.WORKSPACE)
+            AppSwitchItem(title = stringResource(R.string.mcp_submit), icon = Icons.Default.VerifiedUser,
+                checked = policy.allows(McpAccess.SUBMIT), enabled = workspace && !busy,
+                subtitle = stringResource(if (workspace) R.string.mcp_consent else R.string.mcp_need_workspace),
+                onCheckedChange = { allow(McpAccess.SUBMIT, it) })
+            AnimatedVisibility(policy.allows(McpAccess.SUBMIT)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 44.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    McpPolicy.timeouts.forEach { seconds ->
+                        AppFilterChip(selected = policy.timeoutSeconds == seconds, enabled = !busy,
+                            onClick = { McpSession.update(context, policy.copy(timeoutSeconds = seconds)) },
+                            label = { Text(stringResource(R.string.mcp_seconds, seconds)) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun McpCopyItem(title: Int, icon: ImageVector, value: String?, detail: String) {
+    val context = LocalContext.current
+    var feedback by remember(value) { mutableStateOf<Int?>(null) }
+    var attempt by remember(value) { mutableIntStateOf(0) }
+    LaunchedEffect(attempt) {
+        if (attempt > 0) {
+            delay(2200)
+            feedback = null
+        }
+    }
+    AppListItem(
+        title = stringResource(feedback ?: title),
+        subtitle = detail,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        leadingIcon = icon,
+        selected = feedback == R.string.mcp_copied,
+        enabled = value != null && !McpSession.busy.value,
+        trailingContent = {
+            Crossfade(feedback, label = "mcp-copy") { result ->
+                val failed = result == R.string.mcp_copy_failed
+                Icon(when (result) {
+                    R.string.mcp_copied -> Icons.Default.CheckCircle
+                    R.string.mcp_copy_failed -> Icons.Default.Error
+                    else -> Icons.Default.ContentCopy
+                }, null, Modifier.size(21.dp), tint = if (failed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary)
+            }
+        },
+        onClick = {
+            val copied = runCatching {
+                val clip = android.content.ClipData.newPlainText("ABK MCP", checkNotNull(value))
+                if (Build.VERSION.SDK_INT >= 33) {
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                checkNotNull(context.getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(clip)
+            }.isSuccess
+            feedback = if (copied) R.string.mcp_copied else R.string.mcp_copy_failed
+            attempt++
+        }
+    )
 }
 
 @Composable

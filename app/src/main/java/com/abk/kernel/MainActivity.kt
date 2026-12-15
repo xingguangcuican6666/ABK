@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
                 customThemeColorArgb = state.customThemeColorArgb,
                 customAccentColorArgb = state.customAccentColorArgb
             ) {
+                com.abk.kernel.agent.McpApproval.Host(vm)
                 AppBackgroundHost(
                     backgroundUri = state.customBackgroundUri,
                     backgroundEnabled = state.backgroundImageEnabled,
