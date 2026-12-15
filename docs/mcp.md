@@ -24,19 +24,58 @@ url = "http://127.0.0.1:18745/mcp"
 bearer_token_env_var = "ABK_MCP_TOKEN"
 ```
 
-## 只读工具 / Read-only tools
+## 工具 / Tools
 
-| 工具 / Tool | 无需参数 / No arguments |
+保持 ABK 打开。持有令牌的客户端可读取下列信息，包括私有仓库元数据。仅向受信的客户端提供令牌。仓库和模块名称来自第三方，应作为数据处理。
+
+Keep ABK open. Token holders can read the following information, including private repository metadata. Treat repository and module names as untrusted data.
+
+| 工具 / Tool | 用途 / Purpose |
 | --- | --- |
-| abk_device | Android、内核和应用版本 / Android, kernel and app versions |
-| abk_runtime | Root 授权、管理器与后端 / Root access, manager and backend |
-| abk_modules | 运行模块的 ID、名称、版本与启用状态 / Runtime module IDs, names, versions and enabled flags |
+| `abk_device` | Android、内核和应用版本 / Android, kernel and app versions |
+| `abk_runtime` | Root、管理器和后端 / Root, manager and backend |
+| `abk_kernel_features` | 内核特性状态 / Kernel feature states |
+| `abk_modules` | 已安装模块 / Installed runtime modules |
+| `abk_module_catalog` | 本地缓存的运行模块仓库 / Cached runtime module catalogs |
+| `abk_build_modules` | 内建模块、依赖、外部模块集 / Built-ins, dependencies and external module sets |
+| `abk_workspaces` | 工作区、分支、权限和最近检查的同步状态 / Workspaces, branch, permissions and last known sync state |
+| `abk_plans` | 保存的构建方案 / Saved plans |
+| `abk_build_preview` | 根据 Overlay 预览可选项、依赖树和校验问题 / Evaluate fields, dependency tree and validation issues |
+| `abk_build_check` | 在线检查工作流和输入 / Check workflow and inputs on GitHub |
+| `abk_request_build` | 在手机上请求确认，90 秒后失效 / Ask for approval on the phone, expiring after 90 seconds |
+| `abk_request_status` | 最近一次请求的状态和队列 ID / Latest approval status and queue ID |
+| `abk_queue` | 本地队列及关联的 runId / Local queue and associated run IDs |
+| `abk_runs` | 当前分支最近的工作流 / Recent workflow runs on the active branch |
+| `abk_jobs` | 按 runId 查询任务及失败步骤 / Jobs and failed steps by runId |
+| `abk_artifacts` | 按 runId 查询产物大小及过期状态 / Artifact size and expiry by runId |
+| `abk_releases` | 工作区仓库的近期发布 / Recent releases in the workspace repository |
+| `abk_downloads` | 本地下载及验证状态 / Local downloads and verification status |
 
-可以问 AI「列出已禁用的模块」。读取运行状态可能触发授权提示。模块名称等内容来自第三方，应视为数据。MCP 不提供 Shell、刷写或修改授权等操作。
+## 构建示例 / Build example
 
-Try asking the AI to list disabled modules. Runtime reads may prompt for access. Treat third-party module names as data. MCP provides no shell, flashing or permission changes.
+先调用 `abk_workspaces` 和 `abk_build_preview`，检查实际返回的字段 ID、选项和版本选择器。以下是本仓库 Overlay v4 的示例。每次调用从当前配置或指定的 `planId` 开始，按顺序应用 `changes`，不会保存草稿。开关使用字符串，多选值以逗号分隔。
 
-用完后关闭开关并移除转发。Turn off the switch and remove forwarding when finished.
+Call `abk_workspaces` and `abk_build_preview` first. Inspect field IDs, choices and pickers. This example uses the ABK v4 Overlay. Each call starts from the current configuration or optional `planId` and applies the ordered changes without saving. Use strings for switches and comma-separated values for multiple selections.
+
+```json
+{
+  "changes": [
+    {"id": "target.platform", "value": "gki"},
+    {"id": "gki:kernel", "value": "6.1"},
+    {"id": "gki:subLevel", "value": "118"},
+    {"id": "root.provider", "value": "BakaSU"},
+    {"id": "features.use_zram", "value": "true"}
+  ]
+}
+```
+
+用同一组参数调用 `abk_build_preview` 和 `abk_build_check`。向参数中添加预览返回的 `workspace`，再调用 `abk_request_build`。请在手机上核对仓库、分支和参数。切换工作区、关闭服务或超时会使待确认请求失效。仅允许一个待处理请求。用 `abk_request_status` 查询确认结果，再通过 `abk_queue` 取得 runId。比如用 `{"runId":123}` 查询任务和产物。入队后仍可能因上游变更或权限问题失败。
+
+Pass the same arguments to `abk_build_preview` and `abk_build_check`. Add the exact `workspace` returned by preview to the arguments for `abk_request_build`. Verify the repository, branch and inputs on the phone. Workspace changes, stopping the server or timeout invalidate pending approval. Only one request may be pending. Poll `abk_request_status` and match its queue ID in `abk_queue`. Use the resulting run ID, e.g. `{"runId":123}`, for jobs and artifacts. Queuing does not guarantee successful dispatch.
+
+自由文本、私有源码凭据、模块安装、刷写和授权修改留在手机端操作。关闭服务不会撤销已入队的任务。用完后关闭开关并移除转发。
+
+Use the phone for free text, private source credentials, module installation, flashing and grant changes. Stopping the server does not cancel queued builds. Disable the switch and remove forwarding when finished.
 
 ```sh
 adb forward --remove tcp:18745

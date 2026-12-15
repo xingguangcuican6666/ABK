@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 import java.util.Base64
@@ -31,11 +33,22 @@ internal object McpSession {
                 if (enable) {
                     val secret = Base64.getUrlEncoder().withoutPadding()
                         .encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
-                    val next = McpServer(PORT, secret, BuildConfig.VERSION_NAME) { read(app, it) }
+                    val next = McpServer(PORT, secret, BuildConfig.VERSION_NAME) { name, args ->
+                        if (secret != token.value || busy.value) throw McpFailure("Session ended")
+                        when (name) {
+                            "abk_device", "abk_runtime", "abk_modules", "abk_kernel_features" -> read(app, name)
+                            "abk_request_status" -> McpApproval.status
+                            else -> {
+                                val vm = McpApproval.model ?: throw McpFailure("Open ABK on the phone")
+                                runBlocking { withTimeout(30_000) { vm.mcpCall(name, args, secret) } }
+                            }
+                        }
+                    }
                     withContext(Dispatchers.IO) { next.start(5000, true) }
                     server = next
                     token.value = secret
                 } else {
+                    McpApproval.reset()
                     withContext(Dispatchers.IO) { server?.stop() }
                     server = null
                     token.value = null
@@ -55,6 +68,9 @@ internal object McpSession {
             mapOf("rootGranted" to it.rootGranted, "access" to it.managerAccessKind,
                 "manager" to it.runtimeStatus?.manager?.displayName, "workMode" to it.runtimeStatus?.workMode,
                 "backend" to it.runtimeStatus?.runtimeBackend?.displayName, "schema" to it.runtimeStatus?.schema)
+        }
+        "abk_kernel_features" -> AbkAgentFacade.kernelFeatures(context).items.map {
+            mapOf("id" to it.id, "checked" to it.checked, "available" to it.enabled, "status" to it.status)
         }
         "abk_modules" -> checkNotNull(AbkAgentFacade.runtime(context).runtimeStatus).modules.map {
             mapOf("id" to it.id, "name" to it.name, "version" to it.version, "enabled" to it.enabled)

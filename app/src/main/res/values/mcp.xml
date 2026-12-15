@@ -1,6 +1,8 @@
 <resources>
     <string name="mcp_title">MCP 服务</string>
-    <string name="mcp_summary">允许持有令牌的 AI 只读访问设备信息、运行状态和模块列表。仅限本机，进程退出后关闭。</string>
+    <string name="mcp_summary">持有令牌的 AI 可读取设备、模块、工作区、构建记录和产物信息。提交构建需在手机上确认。仅限本机，退出进程后关闭。</string>
+    <string name="mcp_approve_title">允许 MCP 提交这次构建？</string>
+    <string name="mcp_approve">加入构建队列</string>
     <string name="mcp_copy">复制访问令牌</string>
     <string name="mcp_error">无法切换 MCP 服务，请检查端口 18745 是否被占用。</string>
 </resources>

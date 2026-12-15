@@ -1,0 +1,123 @@
+package com.abk.kernel.agent
+
+import com.abk.kernel.data.model.*
+import com.abk.kernel.viewmodel.MainUiState
+import com.abk.kernel.viewmodel.toInputMap
+import com.google.gson.JsonObject
+import java.util.Locale
+
+internal fun KernelBuildConfig.summary() = mapOf(
+    "target" to buildTarget, "android" to androidVersion, "kernel" to "$kernelVersion.$subLevel",
+    "root" to kernelsuVariant, "patch" to osPatchLevel
+)
+
+private fun FormSnapshot.controls() = (pages + routes.values).flatMap { it.nodes.flattenNodes() }
+    .filter { it.type in fields }
+
+private fun FormNode.choices(): List<String> = when (type) {
+    "switch", "checkbox" -> listOf("true", "false")
+    "select", "radio_card", "multi_select" -> options.map { it.value }
+    else -> emptyList()
+}
+
+private fun FormSnapshot.pickers(config: KernelBuildConfig): Map<String, List<String>> {
+    val types = (pages + routes.values).flatMap { it.nodes.flattenNodes() }.map { it.type }
+    return when {
+        "gki_versions" in types && config.buildTarget == BUILD_TARGET_GKI -> mapOf(
+            "gki:kernel" to KernelSupport.kernelVersions(),
+            "gki:subLevel" to KernelSupport.subLevelOptions(config.androidVersion, config.kernelVersion),
+            "gki:patch" to KernelSupport.patchLevelOptions(config.androidVersion, config.kernelVersion, config.subLevel)
+        )
+        "device_picker" in types && config.buildTarget == BUILD_TARGET_ONEPLUS ->
+            mapOf("oneplus:manifest" to KernelSupport.onePlusDeviceManifestOptions)
+        else -> emptyMap()
+    }
+}
+
+internal class McpBuild(state: MainUiState, args: JsonObject) {
+    val workspace = state.buildRepositoryLabel ?: throw McpFailure("Select a workspace in ABK")
+    private val branch = state.buildBranch.orEmpty()
+    private val overlay = state.buildOverlay ?: throw McpFailure("Reload the workspace Overlay in ABK")
+    private val form = overlay.form?.localized(Locale.getDefault())
+    private val scope = form?.scope(workspace)
+    private val plan = args.get("planId")?.let { id ->
+        state.buildPlans.find { it.id == id.asString } ?: throw McpFailure("Unknown planId")
+    }
+    private val base = plan?.config ?: state.buildConfig
+    private fun evaluate(c: KernelBuildConfig) = form?.evaluate(c, workspace, branch, c.toInputMap())
+
+    val config: KernelBuildConfig
+    init {
+        var next = KernelSupport.normalize(base.copy(
+            buildTarget = overlay.workflows.keys.singleOrNull()?.takeIf { form != null } ?: base.buildTarget,
+            overlayScope = scope, overlayValues = base.overlayValues.takeIf { scope != null && scope == base.overlayScope }
+        ))
+        for (entry in args.getAsJsonArray("changes") ?: com.google.gson.JsonArray()) {
+            val id = entry.asJsonObject.get("id").asString
+            val value = entry.asJsonObject.get("value").asString
+            val snapshot = evaluate(next) ?: throw McpFailure("Overlay does not support field updates")
+            val picker = snapshot.pickers(next)[id]
+            if (picker != null) {
+                if (value !in picker) throw McpFailure("Unsupported kernel or device selection")
+                next = KernelSupport.normalize(when (id) {
+                    "gki:kernel" -> next.copy(kernelVersion = value, androidVersion = KernelSupport.androidForKernel(value))
+                    "gki:subLevel" -> next.copy(subLevel = value)
+                    "gki:patch" -> next.copy(osPatchLevel = value)
+                    "oneplus:manifest" -> next.copy(onePlusDeviceManifest = value)
+                    else -> throw McpFailure("Unknown picker")
+                })
+                continue
+            }
+            val node = snapshot.controls().firstOrNull { it.id == id && it.interactive && id !in snapshot.disabled }
+                ?: throw McpFailure("Hidden, disabled or unknown field")
+            val choices = node.choices()
+            val selected = if (node.type == "multi_select") value.split(',').filter { it.isNotEmpty() } else listOf(value)
+            if (choices.isEmpty() || selected.any { it !in choices } || selected.distinct().size != selected.size)
+                throw McpFailure("Expected an advertised field choice")
+            val event = form!!.handleEvent(next, workspace, branch, snapshot, node, value) { it.toInputMap() }
+            if (event.error != null) throw McpFailure("Overlay event validation failed")
+            next = KernelSupport.normalize(event.config)
+        }
+        config = next
+    }
+
+    val workflow = overlay.workflow(config.buildTarget)
+    private val snapshot = evaluate(config)
+    val inputs = snapshot?.inputs ?: config.toInputMap()
+    private val modules = form?.modules.orEmpty()
+    private val tree = modules.moduleTree(modules.selectedModules(config, inputs))
+    private val issues = buildList {
+        if (workflow == null) add("Missing workflow")
+        addAll(snapshot?.errors?.keys.orEmpty().map { "Invalid stage: $it" })
+        if (KernelSupport.validateCustomSource(config) != null) add("Invalid source configuration")
+        if (config.buildTarget == BUILD_TARGET_CUSTOM_SOURCE && config.sourceAccessMode == SOURCE_ACCESS_GITHUB_PRIVATE)
+            add("Use the app for private source credentials")
+    }
+
+    fun validate() {
+        if (issues.isNotEmpty()) throw McpFailure(issues.joinToString())
+    }
+
+    fun preview() = mapOf(
+        "workspace" to workspace, "workflow" to workflow, "config" to config.summary(),
+        "pickers" to snapshot?.pickers(config),
+        "manifest" to config.onePlusDeviceManifest.takeIf { config.buildTarget == BUILD_TARGET_ONEPLUS },
+        "issues" to issues, "inputNames" to inputs.keys,
+        "modules" to tree.map { mapOf("id" to it.module.id, "depth" to it.depth) },
+        "fields" to snapshot?.controls()?.map { node ->
+            val choices = node.choices()
+            mapOf("id" to node.id, "label" to node.title, "type" to node.type,
+                "editable" to (choices.isNotEmpty() && node.interactive && node.id !in snapshot.disabled),
+                "choices" to choices, "value" to snapshot.values[node.id]?.takeIf { choices.isNotEmpty() })
+        }
+    )
+
+    // Render locally only. Never serialize raw workflow inputs or the config to MCP.
+    fun confirmation() = listOfNotNull(workspace, workflow, plan?.name,
+        config.summary().values.joinToString(" · "),
+        tree.joinToString(" · ") { it.module.name },
+        inputs.entries.joinToString("\n") { (key, value) ->
+            val sensitive = Regex("token|password|secret|key|pat$|auth", RegexOption.IGNORE_CASE)
+            "$key = " + if (sensitive.containsMatchIn(key)) "••••" else value
+        }).joinToString("\n\n")
+}

@@ -12,7 +12,7 @@ import org.junit.Test
 
 class McpServerTest {
     private val calls = mutableListOf<String>()
-    private val server = McpServer(0, "secret", "test") { calls.add(it); "ok" }
+    private val server = McpServer(0, "secret", "test") { name, _ -> calls.add(name); "ok" }
     private val client = OkHttpClient()
 
     @Before fun start() = server.start(5000, true)
@@ -39,12 +39,28 @@ class McpServerTest {
         post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", 202)
         val names = rpc("tools/list").getAsJsonObject("result").getAsJsonArray("tools")
             .map { it.asJsonObject.get("name").asString }
-        assertEquals(listOf("abk_device", "abk_runtime", "abk_modules"), names)
-        names.forEach {
+        assertEquals(mcpTools.keys.toList(), names)
+        val simple = names.filter { mcpTools.getValue(it).required.isEmpty() }
+        simple.forEach {
             assertEquals(false, rpc("tools/call", """{"name":"$it","arguments":{}}""")
                 .getAsJsonObject("result").get("isError").asBoolean)
         }
-        assertEquals(names, calls)
+        assertEquals(simple, calls)
+    }
+
+    @Test fun requiresExplicitWorkspaceAndStrictParameters() {
+        for (params in listOf(
+            """{"name":"abk_request_build","arguments":{}}""",
+            """{"name":"abk_jobs","arguments":{"runId":-1}}""",
+            """{"name":"abk_request_build","arguments":{"workspace":"a/b@main","approve":true}}""",
+            """{"name":"abk_build_preview","arguments":{"changes":[{"id":"root.provider"}]}}"""
+        )) {
+            assertEquals(-32602, rpc("tools/call", params).getAsJsonObject("error").get("code").asInt)
+        }
+        assertEquals(emptyList<String>(), calls)
+        val valid = """{"name":"abk_jobs","arguments":{"runId":123}}"""
+        assertEquals(false, rpc("tools/call", valid).getAsJsonObject("result").get("isError").asBoolean)
+        assertEquals(listOf("abk_jobs"), calls)
     }
 
     @Test fun rejectsUnauthorizedAndUnsupportedCalls() {

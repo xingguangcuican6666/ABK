@@ -1,6 +1,8 @@
 <resources>
     <string name="mcp_title">MCP server</string>
-    <string name="mcp_summary">AI clients with the token can read device info, runtime status and modules. Local only. Stops when the app process exits.</string>
+    <string name="mcp_summary">Token holders can read device, module, workspace, run and artifact metadata. Builds require approval on this phone. Local only until process exit.</string>
+    <string name="mcp_approve_title">Allow this MCP build?</string>
+    <string name="mcp_approve">Queue build</string>
     <string name="mcp_copy">Copy access token</string>
     <string name="mcp_error">Cannot toggle MCP. Check port 18745.</string>
 </resources>
