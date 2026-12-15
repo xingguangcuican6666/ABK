@@ -5,4 +5,5 @@
     <string name="mcp_approve">Queue build</string>
     <string name="mcp_copy">Copy access token</string>
     <string name="mcp_error">Cannot toggle MCP. Check port 18745.</string>
+    <string name="mcp_hint">Let AI clients connect locally with a token</string>
 </resources>

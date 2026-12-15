@@ -5,4 +5,5 @@
     <string name="mcp_approve">В очередь</string>
     <string name="mcp_copy">Скопировать токен</string>
     <string name="mcp_error">Проверьте порт 18745.</string>
+    <string name="mcp_hint">Локальное подключение ИИ по токену</string>
 </resources>

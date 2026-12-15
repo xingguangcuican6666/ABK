@@ -1005,6 +1005,7 @@ internal fun SettingsIndex(
             SettingsLink(R.string.settings_language, Icons.Default.Language, onLanguage, stringResource(language))
             AppSwitchItem(title = stringResource(R.string.settings_notify_build), icon = Icons.Default.Notifications,
                 checked = state.notifyBuild, onCheckedChange = onNotify)
+            McpSettingsItem()
         }
         SettingsCategory(R.string.settings_section_workflow) {
             SettingsLink(SettingsPanel.Build.title, Icons.Default.Build,
@@ -1312,6 +1313,37 @@ private fun ManagerInjectedSettingsGroup(
 }
 
 @Composable
+private fun McpSettingsItem() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        val token = McpSession.token.value
+        SwitchSettingsItem(
+            icon = Icons.Default.Hub,
+            title = stringResource(R.string.mcp_title),
+            subtitle = stringResource(if (token == null) R.string.mcp_hint else R.string.mcp_summary),
+            checked = token != null,
+            enabled = !McpSession.busy.value,
+            onCheckedChange = { McpSession.toggle(context, it) }
+        )
+        if (McpSession.failed.value) {
+            Text(stringResource(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
+        }
+        if (token != null) {
+            Text(McpSession.URL, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
+            AppTextButton(onClick = {
+                val clip = android.content.ClipData.newPlainText("ABK MCP", token)
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+            }) { Text(stringResource(R.string.mcp_copy)) }
+        }
+    }
+}
+
+@Composable
 private fun SecuritySettingsGroup(
     state: MainUiState,
     vm: MainViewModel,
@@ -1350,32 +1382,6 @@ private fun SecuritySettingsGroup(
     }
     LaunchedEffect(canManageKeys) {
         if (canManageKeys) vm.refreshCustomSourceSecretStatus()
-    }
-    SettingsPanelCard {
-        val token = McpSession.token.value
-        SwitchSettingsItem(
-            icon = Icons.Default.VerifiedUser,
-            title = stringResource(R.string.mcp_title),
-            subtitle = stringResource(R.string.mcp_summary),
-            checked = token != null,
-            enabled = !McpSession.busy.value,
-            onCheckedChange = { McpSession.toggle(context, it) }
-        )
-        if (McpSession.failed.value) {
-            Text(stringResource(R.string.mcp_error), color = MaterialTheme.colorScheme.error)
-        }
-        if (token != null) {
-            Text(McpSession.URL, style = MaterialTheme.typography.bodyMedium)
-            AppTextButton(onClick = {
-                val clip = android.content.ClipData.newPlainText("ABK MCP", token)
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    clip.description.extras = android.os.PersistableBundle().apply {
-                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-                    }
-                }
-                context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
-            }) { Text(stringResource(R.string.mcp_copy)) }
-        }
     }
     SettingsPanelCard {
         SwitchSettingsItem(

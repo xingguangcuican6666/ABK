@@ -5,4 +5,5 @@
     <string name="mcp_approve">加入构建队列</string>
     <string name="mcp_copy">复制访问令牌</string>
     <string name="mcp_error">无法切换 MCP 服务，请检查端口 18745 是否被占用。</string>
+    <string name="mcp_hint">允许外部 AI 通过令牌连接本机</string>
 </resources>
