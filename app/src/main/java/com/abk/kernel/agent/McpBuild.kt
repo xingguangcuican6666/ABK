@@ -6,12 +6,29 @@ import com.abk.kernel.viewmodel.toInputMap
 import com.google.gson.JsonObject
 import java.util.Locale
 
-internal fun KernelBuildConfig.summary() = mapOf(
-    "target" to buildTarget, "android" to androidVersion, "kernel" to "$kernelVersion.$subLevel",
-    "root" to kernelsuVariant, "patch" to osPatchLevel
-)
+private val numeric = setOf("number_input", "slider")
 
-private fun FormSnapshot.controls() = (pages + routes.values).flatMap { it.nodes.flattenNodes() }
+private fun FormSnapshot.visibleNodes() = (pages + routes.values).flatMap { it.nodes.flattenNodes() }
+
+private fun FormSnapshot.summary(config: KernelBuildConfig) = buildMap {
+    for (node in visibleNodes()) {
+        if (node.type in fields && (node.choices().isNotEmpty() || node.type in numeric))
+            valuesForSummary(node, this@summary.values)?.let { put(node.id, it) }
+        when (node.type) {
+            "gki_versions" -> {
+                put("gki:kernel", config.kernelVersion)
+                put("gki:subLevel", config.subLevel)
+                put("gki:patch", config.osPatchLevel)
+            }
+            "device_picker" -> put("oneplus:manifest", config.onePlusDeviceManifest)
+        }
+    }
+}
+
+private fun valuesForSummary(node: FormNode, values: Map<String, String>): String? =
+    values[node.id]?.takeIf { node.type !in numeric || it.toIntOrNull() != null }
+
+private fun FormSnapshot.controls() = visibleNodes()
     .filter { it.type in fields }
 
 private fun FormNode.choices(): List<String> = when (type) {
@@ -21,7 +38,7 @@ private fun FormNode.choices(): List<String> = when (type) {
 }
 
 private fun FormSnapshot.pickers(config: KernelBuildConfig): Map<String, List<String>> {
-    val types = (pages + routes.values).flatMap { it.nodes.flattenNodes() }.map { it.type }
+    val types = visibleNodes().filter { it.interactive }.map { it.type }
     return when {
         "gki_versions" in types && config.buildTarget == BUILD_TARGET_GKI -> mapOf(
             "gki:kernel" to KernelSupport.kernelVersions(),
@@ -48,6 +65,9 @@ internal class McpBuild(state: MainUiState, args: JsonObject) {
 
     val config: KernelBuildConfig
     init {
+        if (args.get("workspace")?.asString?.let { it != workspace } == true ||
+            args.get("overlayScope")?.asString?.let { it != scope } == true)
+            throw McpFailure("Workspace or Overlay changed. Refresh abk_build_preview")
         var next = KernelSupport.normalize(base.copy(
             buildTarget = overlay.workflows.keys.singleOrNull()?.takeIf { form != null } ?: base.buildTarget,
             overlayScope = scope, overlayValues = base.overlayValues.takeIf { scope != null && scope == base.overlayScope }
@@ -72,7 +92,10 @@ internal class McpBuild(state: MainUiState, args: JsonObject) {
                 ?: throw McpFailure("Hidden, disabled or unknown field")
             val choices = node.choices()
             val selected = if (node.type == "multi_select") value.split(',').filter { it.isNotEmpty() } else listOf(value)
-            if (choices.isEmpty() || selected.any { it !in choices } || selected.distinct().size != selected.size)
+            if (node.type in numeric) {
+                if (value.toIntOrNull()?.let { it in node.min..node.max } != true)
+                    throw McpFailure("Expected integer in ${node.min}..${node.max}")
+            } else if (choices.isEmpty() || selected.any { it !in choices } || selected.distinct().size != selected.size)
                 throw McpFailure("Expected an advertised field choice")
             val event = form!!.handleEvent(next, workspace, branch, snapshot, node, value) { it.toInputMap() }
             if (event.error != null) throw McpFailure("Overlay event validation failed")
@@ -98,23 +121,34 @@ internal class McpBuild(state: MainUiState, args: JsonObject) {
         if (issues.isNotEmpty()) throw McpFailure(issues.joinToString())
     }
 
+    private val summary = snapshot?.summary(config).orEmpty()
+
     fun preview() = mapOf(
-        "workspace" to workspace, "workflow" to workflow, "config" to config.summary(),
+        "workspace" to workspace, "workflow" to workflow, "config" to summary,
+        "overlayScope" to scope, "schema" to form?.schema,
+        "pages" to snapshot?.let { view ->
+            (view.pages + view.routes.values).map { page ->
+                mapOf("id" to page.stage.id, "title" to page.stage.title,
+                    "route" to (page.stage.id in view.routes),
+                    "controls" to page.nodes.flattenNodes().map { it.id.ifEmpty { it.type } })
+            }
+        },
         "pickers" to snapshot?.pickers(config),
-        "manifest" to config.onePlusDeviceManifest.takeIf { config.buildTarget == BUILD_TARGET_ONEPLUS },
         "issues" to issues, "inputNames" to inputs.keys,
         "modules" to tree.map { mapOf("id" to it.module.id, "depth" to it.depth) },
         "fields" to snapshot?.controls()?.map { node ->
             val choices = node.choices()
             mapOf("id" to node.id, "label" to node.title, "type" to node.type,
-                "editable" to (choices.isNotEmpty() && node.interactive && node.id !in snapshot.disabled),
-                "choices" to choices, "value" to snapshot.values[node.id]?.takeIf { choices.isNotEmpty() })
+                "editable" to ((choices.isNotEmpty() || node.type in numeric) && node.interactive && node.id !in snapshot.disabled),
+                "choices" to choices, "value" to summary[node.id],
+                "labels" to node.options.associate { it.value to it.label },
+                "range" to if (node.type in numeric) listOf(node.min, node.max) else null)
         }
     )
 
     // Render locally only. Never serialize raw workflow inputs or the config to MCP.
     fun confirmation() = listOfNotNull(workspace, workflow, plan?.name,
-        config.summary().values.joinToString(" · "),
+
         tree.joinToString(" · ") { it.module.name },
         inputs.entries.joinToString("\n") { (key, value) ->
             val sensitive = Regex("token|password|secret|key|pat$|auth", RegexOption.IGNORE_CASE)

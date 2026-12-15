@@ -51,6 +51,12 @@ Keep ABK open. Token holders can read the following information, including priva
 | `abk_releases` | 工作区仓库的近期发布 / Recent releases in the workspace repository |
 | `abk_downloads` | 本地下载及验证状态 / Local downloads and verification status |
 
+## 工作区发现 / Workspace discovery
+
+工具名保持稳定。切换仓库、分支或重载 Overlay 后，请重新调用 `abk_build_preview`。按 `pages` 查看当前步骤和可达子页，按 `fields` 查看字段 ID、选项标签和整数范围，按 `pickers` 查看页面声明的原生选择器。修改联动字段后重新预览。后续调用可携带 `workspace` 和 `overlayScope`，不匹配时会拒绝旧草稿。数字也以字符串提交。方案列表仅返回 ID 和名称，传入 `planId` 预览具体方案。
+
+Tool names remain stable. After switching repositories or branches or reloading Overlay, call `abk_build_preview` again. Inspect `pages` for visible steps and reachable routes, `fields` for field IDs, labels and integer ranges, and `pickers` for declared native selectors. Preview again after changes that affect visibility. Pass `workspace` and `overlayScope` on subsequent calls to reject stale drafts. Send integer values as strings. Plans expose IDs and names. Preview a plan by passing its `planId`.
+
 ## 构建示例 / Build example
 
 先调用 `abk_workspaces` 和 `abk_build_preview`，检查实际返回的字段 ID、选项和版本选择器。以下是本仓库 Overlay v4 的示例。每次调用从当前配置或指定的 `planId` 开始，按顺序应用 `changes`，不会保存草稿。开关使用字符串，多选值以逗号分隔。

@@ -30,7 +30,7 @@ internal data class McpTool(
             when (it) {
                 "runId" -> mapOf("type" to "integer", "minimum" to 1)
                 "changes" -> mapOf("type" to "array", "maxItems" to 32,
-                    "description" to "Ordered visible field updates. Use string true/false or comma-separated option values.",
+                    "description" to "Ordered visible field updates. Use string true/false, integers as strings or comma-separated choices. Pass workspace and overlayScope from the latest preview.",
                     "items" to mapOf("type" to "object", "properties" to mapOf("id" to string, "value" to string),
                         "required" to listOf("id", "value"), "additionalProperties" to false))
                 else -> string
@@ -43,7 +43,7 @@ internal data class McpTool(
     }
 }
 
-private val draft = setOf("planId", "changes")
+private val draft = setOf("planId", "changes", "workspace", "overlayScope")
 private val run = setOf("runId")
 internal val mcpTools = mapOf(
     "abk_device" to McpTool("Read Android release, kernel release and ABK version."),
@@ -54,7 +54,7 @@ internal val mcpTools = mapOf(
     "abk_plans" to McpTool("List saved build plans and IDs. Omit planId to use the current configuration."),
     "abk_build_preview" to McpTool("Evaluate workspace Overlay, return workflow, fields, choices and validation without saving. Apply changes in order.", draft),
     "abk_build_check" to McpTool("Check draft against the current GitHub workflow before submission.", draft, network = true),
-    "abk_request_build" to McpTool("Request phone approval to queue a build. Use workspace from abk_build_preview. Poll abk_request_status.", draft + "workspace", setOf("workspace"), true, true),
+    "abk_request_build" to McpTool("Request phone approval to queue a build. Use workspace from abk_build_preview. Poll abk_request_status.", draft, setOf("workspace"), true, true),
     "abk_request_status" to McpTool("Check the last phone approval. After approval follow abk_queue and abk_runs."),
     "abk_queue" to McpTool("Read local build queue and linked GitHub run IDs."),
     "abk_runs" to McpTool("List latest GitHub Actions runs for the active branch.", network = true),

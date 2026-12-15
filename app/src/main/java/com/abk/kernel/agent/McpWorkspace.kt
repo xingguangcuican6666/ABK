@@ -23,7 +23,7 @@ internal fun MainUiState.mcpCatalog(name: String): Any? = when (name) {
         "origin" to workspaceOrigin.name, "actionsEnabled" to health.actionsEnabled,
         "loading" to repositoryLoading, "overlayLoaded" to (buildOverlay != null),
         "workflows" to buildOverlay?.workflows)
-    "abk_plans" -> buildPlans.map { mapOf("id" to it.id, "name" to it.name, "config" to it.config.summary()) }
+    "abk_plans" -> buildPlans.map { mapOf("id" to it.id, "name" to it.name) }
     "abk_queue" -> buildQueue.map { mapOf("id" to it.id, "name" to it.name, "status" to it.status.name,
         "runId" to it.runId, "runNumber" to it.runNumber) }
     "abk_downloads" -> downloadedArtifacts.map { mapOf("name" to it.name, "size" to it.sizeBytes,
@@ -62,7 +62,6 @@ internal suspend fun MainViewModel.mcpCall(name: String, args: JsonObject, sessi
             github.preflight(repo, branch, file, draft.inputs).checked()
             if (name == "abk_build_check") mapOf("valid" to true, "preview" to draft.preview())
             else withContext(Dispatchers.Main) {
-                if (args.get("workspace").asString != draft.workspace) throw McpFailure("Workspace changed")
                 McpApproval.request(this@mcpCall, state, draft, session)
             }
         }
