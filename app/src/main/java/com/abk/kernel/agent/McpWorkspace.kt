@@ -41,7 +41,7 @@ internal fun MainUiState.mcpCatalog(name: String): Any? = when (name) {
     else -> null
 }
 
-internal suspend fun MainViewModel.mcpCall(name: String, args: JsonObject, session: String): Any {
+internal suspend fun MainViewModel.mcpCall(name: String, args: JsonObject, session: String, access: McpPolicy): Any {
     val state = uiState.value
     if (name == "abk_workspaces") return checkNotNull(state.mcpCatalog(name))
     if (state.repositoryLoading) throw McpFailure("Workspace is loading")
@@ -62,6 +62,7 @@ internal suspend fun MainViewModel.mcpCall(name: String, args: JsonObject, sessi
             github.preflight(repo, branch, file, draft.inputs).checked()
             if (name == "abk_build_check") mapOf("valid" to true, "preview" to draft.preview())
             else withContext(Dispatchers.Main) {
+                if (access !== McpSession.settings(getApplication())) throw McpFailure("Settings changed")
                 McpApproval.request(this@mcpCall, state, draft, session)
             }
         }

@@ -134,4 +134,31 @@ class SettingsIndexTest {
         compose.mainClock.advanceTimeBy(2500)
         label(R.string.mcp_copy).assertIsDisplayed()
     }
+
+    @Test fun mcpAccessChangesAreSavedAndWorkspaceRevokesSubmission() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("mcp_access", 0)
+        val session = com.abk.kernel.agent.McpSession
+        val original = session.settings(context)
+        try {
+            renderMcp(null)
+            label(R.string.mcp_wifi).performClick()
+            label(R.string.mcp_wifi).assertIsOn()
+            compose.onNodeWithText(context.getString(R.string.mcp_seconds, 30)).performClick()
+            label(R.string.mcp_read).performClick()
+            label(R.string.mcp_workspace).performScrollTo().performClick()
+            label(R.string.mcp_submit).performScrollTo().assertIsOff().assertIsNotEnabled()
+            snapshot("settings-mcp-access")
+            val saved = com.abk.kernel.agent.McpPolicy.load(prefs)
+            assertEquals(true, saved.wifi)
+            assertEquals(30, saved.timeoutSeconds)
+            assertEquals(false, saved.allows(com.abk.kernel.agent.McpAccess.SUBMIT))
+            label(R.string.mcp_workspace).performScrollTo().performClick()
+            label(R.string.mcp_submit).performScrollTo().assertIsOff().assertIsEnabled()
+            label(R.string.mcp_submit).performClick()
+            label(R.string.mcp_submit).assertIsOn()
+        } finally {
+            compose.runOnIdle { session.update(context, original) }
+        }
+    }
 }

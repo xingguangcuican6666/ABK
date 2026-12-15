@@ -3,6 +3,7 @@ package com.abk.kernel.agent
 import com.google.gson.JsonParser
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.tls.decodeCertificatePem
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
@@ -12,7 +13,8 @@ import org.junit.Test
 
 class McpServerTest {
     private val calls = mutableListOf<String>()
-    private val server = McpServer(0, "secret", "test") { name, _ -> calls.add(name); "ok" }
+    @Volatile private var permissions = McpPolicy()
+    private val server = McpServer(0, "secret", "test", policy = { permissions }) { name, _ -> calls.add(name); "ok" }
     private val client = OkHttpClient()
 
     @Before fun start() = server.start(5000, true)
@@ -94,5 +96,49 @@ class McpServerTest {
         post(request, 401)
         post("""{"jsonrpc":"2.0","method":"tools/list","id":2}""", 401)
         assertEquals(listOf("abk_device"), calls)
+    }
+
+    @Test fun permissionsFilterDiscoveryAndBlockCachedToolNamesImmediately() {
+        fun names() = rpc("tools/list").getAsJsonObject("result").getAsJsonArray("tools")
+            .map { it.asJsonObject.get("name").asString }.toSet()
+        for (group in McpAccess.entries) {
+            permissions = McpPolicy(access = McpAccess.entries.toSet() - group)
+            val disabled = mcpTools.filterValues { it.access == group }.keys
+            assertEquals(emptySet<String>(), names().intersect(disabled))
+            for (name in disabled) {
+                val error = rpc("tools/call", """{"name":"$name"}""").getAsJsonObject("error")
+                assertEquals("Tool disabled in ABK settings", error.get("message").asString)
+            }
+        }
+        permissions = McpPolicy(access = setOf(McpAccess.SUBMIT))
+        assertEquals(emptySet<String>(), names())
+        permissions = McpPolicy(access = setOf(McpAccess.MODULES))
+        assertEquals(setOf("abk_modules", "abk_module_catalog"), names())
+        assertEquals(emptyList<String>(), calls)
+        rpc("tools/call", """{"name":"abk_modules"}""")
+        assertEquals(listOf("abk_modules"), calls)
+    }
+
+    @Test fun httpsRequiresTheSessionCertificateAndBearerToken() {
+        val ip = java.net.InetAddress.getByName("127.0.0.1") as java.net.Inet4Address
+        val lan = McpLan.forAddress(ip)
+        val secure = McpServer(0, "token", "test", lan) { _, _ -> "ok" }
+        secure.start(5000, true)
+        try {
+            val trust = okhttp3.tls.HandshakeCertificates.Builder()
+                .addTrustedCertificate(lan.certificate.decodeCertificatePem()).build()
+            val trusted = client.newBuilder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
+            val request = Request.Builder().url("https://127.0.0.1:${secure.listeningPort}/mcp")
+                .post("""{"jsonrpc":"2.0","method":"ping","id":1}""".toRequestBody("application/json".toMediaType()))
+                .build()
+            org.junit.Assert.assertThrows(javax.net.ssl.SSLHandshakeException::class.java) {
+                client.newCall(request).execute().close()
+            }
+            trusted.newCall(request).execute().use { assertEquals(401, it.code) }
+            trusted.newCall(request.newBuilder().header("Authorization", "Bearer token").build()).execute()
+                .use { assertEquals(200, it.code) }
+        } finally {
+            secure.stop()
+        }
     }
 }

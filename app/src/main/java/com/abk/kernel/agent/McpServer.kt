@@ -11,8 +11,14 @@ internal class McpServer(
     port: Int,
     private val token: String,
     private val version: String,
+    private val lan: McpLan? = null,
+    private val policy: () -> McpPolicy = { McpPolicy() },
     private val invokeTool: (String, JsonObject) -> Any
-) : NanoHTTPD("127.0.0.1", port) {
+) : NanoHTTPD(lan?.address ?: "127.0.0.1", port) {
+    init {
+        if (lan != null) makeSecure(lan.socketFactory, lan.protocols)
+    }
+
     private val gson = GsonBuilder().serializeNulls().create()
     private val protocols = listOf("2025-06-18", "2025-03-26")
 
@@ -43,7 +49,9 @@ internal class McpServer(
             .apply { addHeader("Connection", "close") }
         if (revoked) return reject(Response.Status.UNAUTHORIZED)
         if (session.uri != "/mcp") return reject(Response.Status.NOT_FOUND)
-        if ("origin" in headers || headers["host"]?.substringBefore(':') !in setOf("127.0.0.1", "localhost"))
+        val host = headers["host"]?.substringBefore(':')
+        val validHost = if (lan == null) host == "127.0.0.1" || host == "localhost" else host == lan.address
+        if ("origin" in headers || !validHost)
             return reject(Response.Status.FORBIDDEN)
         if (!MessageDigest.isEqual("Bearer $token".toByteArray(), headers["authorization"].orEmpty().toByteArray()))
             return reject(Response.Status.UNAUTHORIZED).apply { addHeader("WWW-Authenticate", "Bearer") }
@@ -84,6 +92,7 @@ internal class McpServer(
             if (!it.isJsonObject) return error(-32602, "Invalid params")
             it.asJsonObject
         }
+        val permissions = policy()
         val result = when (method) {
             "initialize" -> mapOf(
                 "protocolVersion" to (params?.string("protocolVersion")?.takeIf { it in protocols } ?: protocols.first()),
@@ -91,14 +100,18 @@ internal class McpServer(
                 "serverInfo" to mapOf("name" to "abk", "version" to version)
             )
             "ping" -> emptyMap<String, Any>()
-            "tools/list" -> mapOf("tools" to mcpTools.map { (name, tool) -> tool.describe(name) })
+            "tools/list" -> mapOf("tools" to mcpTools
+                .filterValues { permissions.allows(it.access) }
+                .map { (name, tool) -> tool.describe(name) })
             "tools/call" -> {
                 val name = params?.string("name") ?: return error(-32602, "Missing tool")
                 val tool = mcpTools[name] ?: return error(-32602, "Unknown tool")
+                if (!permissions.allows(tool.access)) return error(-32602, "Tool disabled in ABK settings")
                 val args = params.get("arguments") ?: JsonObject()
                 if (!args.isJsonObject || !tool.accepts(args.asJsonObject)) return error(-32602, "Invalid arguments")
                 if (revoked) return error(-32603, "Session ended")
                 val data = runCatching { gson.toJson(invokeTool(name, args.asJsonObject)) }
+                if (!policy().allows(tool.access)) return error(-32602, "Access revoked")
                 val reason = (data.exceptionOrNull() as? McpFailure)?.message ?: "Runtime data unavailable"
                 mapOf("isError" to data.isFailure, "content" to listOf(mapOf(
                     "type" to "text", "text" to data.getOrDefault(reason)

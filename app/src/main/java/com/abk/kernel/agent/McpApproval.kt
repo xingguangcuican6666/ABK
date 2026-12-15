@@ -22,11 +22,12 @@ import kotlinx.coroutines.delay
 internal object McpApproval {
     @Volatile var model: MainViewModel? = null
         private set
-    private class Pending(val state: MainUiState, val draft: McpBuild, val session: String) {
-        val deadline = android.os.SystemClock.elapsedRealtime() + 90_000
+    private class Pending(val state: MainUiState, val draft: McpBuild, val session: String, timeout: Int) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeout * 1000L
         fun valid(vm: MainViewModel): Boolean {
             val now = vm.uiState.value
-            return vm === model && session == McpSession.token.value && !McpSession.busy.value &&
+            return McpSession.settings(vm.getApplication()).allows(McpAccess.SUBMIT) &&
+                vm === model && session == McpSession.token.value && !McpSession.busy.value &&
                 android.os.SystemClock.elapsedRealtime() < deadline && now.isLoggedIn && now.canSubmitBuild &&
                 !now.repositoryLoading && now.health.actionsEnabled != false && now.user == state.user &&
                 now.forkRepo?.id == state.forkRepo?.id && now.buildRepositoryLabel == draft.workspace &&
@@ -44,7 +45,7 @@ internal object McpApproval {
     }
 
     fun request(vm: MainViewModel, state: MainUiState, draft: McpBuild, session: String): Map<String, String> {
-        val item = Pending(state, draft, session)
+        val item = Pending(state, draft, session, McpSession.settings(vm.getApplication()).timeoutSeconds)
         if (!item.valid(vm)) throw McpFailure("Workspace or session changed")
         if (pending != null) throw McpFailure("Already awaiting approval")
         pending = item
@@ -83,7 +84,7 @@ internal object McpApproval {
             }
         }
         LaunchedEffect(item) {
-            delay(90_000)
+            delay((item.deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             finish(false)
         }
         AlertDialog(

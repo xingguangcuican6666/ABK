@@ -50,6 +50,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import com.abk.kernel.agent.McpSession
+import com.abk.kernel.agent.McpAccess
+import com.abk.kernel.agent.McpPolicy
+import com.abk.kernel.ui.components.AppFilterChip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -1328,17 +1331,23 @@ private fun mcpStatus(active: Boolean, busy: Boolean) = when {
 internal fun McpPreferences(token: String? = McpSession.token.value) {
     val context = LocalContext.current
     val busy = McpSession.busy.value
+    val policy = McpSession.settings(context)
+    fun allow(group: McpAccess, granted: Boolean) {
+        val updated = if (granted) policy.access + group else policy.access - group
+        McpSession.update(context, policy.copy(access =
+            if (McpAccess.WORKSPACE in updated) updated else updated - McpAccess.SUBMIT))
+    }
     SettingsPanelCard(compact = true) {
         AppSwitchItem(
             title = stringResource(R.string.mcp_enable),
             icon = Icons.Default.Hub,
-            subtitle = stringResource(mcpStatus(token != null, busy)),
+            subtitle = stringResource(mcpStatus(token != null, busy)) + " · " + stringResource(R.string.mcp_lifetime),
             checked = token != null,
             enabled = !busy,
             onCheckedChange = { McpSession.toggle(context, it) }
         )
         AnimatedVisibility(McpSession.failed.value) {
-            AppListItem(title = stringResource(R.string.mcp_error),
+            AppListItem(title = stringResource(if (policy.wifi) R.string.mcp_wifi_error else R.string.mcp_error),
                 leadingContent = { Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error) })
         }
     }
@@ -1350,19 +1359,63 @@ internal fun McpPreferences(token: String? = McpSession.token.value) {
         ) {
             Column(Modifier.padding(bottom = 12.dp)) {
                 SettingsCategory(R.string.mcp_connection) {
-                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, McpSession.URL, McpSession.URL)
+                    McpCopyItem(R.string.mcp_address, Icons.Default.Link, McpSession.url.takeIf { token != null }, McpSession.url)
                     HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                     McpCopyItem(R.string.mcp_copy, Icons.Default.Key, token, stringResource(R.string.mcp_rotates))
+                    McpSession.certificate?.let {
+                        McpCopyItem(R.string.mcp_cert, Icons.Default.Verified, it, stringResource(R.string.mcp_trust))
+                    }
                 }
             }
         }
         SettingsCategory(R.string.mcp_access) {
-            AppListItem(title = stringResource(R.string.mcp_local), leadingIcon = Icons.Default.PhoneAndroid,
-                subtitle = stringResource(R.string.mcp_lifetime))
+            AppSwitchItem(
+                title = stringResource(R.string.mcp_wifi), icon = Icons.Default.Wifi,
+                subtitle = stringResource(when {
+                    token != null -> if (policy.wifi) R.string.mcp_wifi_active else R.string.mcp_local_active
+                    policy.wifi -> R.string.mcp_wifi_hint
+                    else -> R.string.mcp_local
+                }),
+                checked = policy.wifi, enabled = token == null && !busy,
+                onCheckedChange = { McpSession.update(context, policy.copy(wifi = it)) }
+            )
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val groups = McpAccess.entries.filter { it != McpAccess.SUBMIT }
             AppListItem(title = stringResource(R.string.mcp_read), leadingIcon = Icons.Default.Visibility,
-                subtitle = stringResource(R.string.mcp_scope))
-            AppListItem(title = stringResource(R.string.mcp_submit), leadingIcon = Icons.Default.VerifiedUser,
-                subtitle = stringResource(R.string.mcp_consent))
+                subtitle = stringResource(R.string.mcp_scope, groups.count { policy.allows(it) }, groups.size),
+                onClick = { expanded = !expanded },
+                trailingContent = { Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) })
+            AnimatedVisibility(expanded) {
+                Column(Modifier.padding(start = 16.dp)) {
+                    groups.forEach { group ->
+                        val (title, icon) = when (group) {
+                            McpAccess.DEVICE -> R.string.mcp_device to Icons.Default.PhoneAndroid
+                            McpAccess.MODULES -> R.string.mcp_modules to Icons.Default.Extension
+                            McpAccess.WORKSPACE -> R.string.mcp_workspace to Icons.Default.Folder
+                            McpAccess.RUNS -> R.string.mcp_runs to Icons.Default.History
+                            McpAccess.ARTIFACTS -> R.string.mcp_artifacts to Icons.Default.Download
+                            McpAccess.SUBMIT -> return@forEach
+                        }
+                        AppSwitchItem(title = stringResource(title), icon = icon, checked = policy.allows(group),
+                            enabled = !busy, onCheckedChange = { allow(group, it) })
+                    }
+                }
+            }
+            val workspace = policy.allows(McpAccess.WORKSPACE)
+            AppSwitchItem(title = stringResource(R.string.mcp_submit), icon = Icons.Default.VerifiedUser,
+                checked = policy.allows(McpAccess.SUBMIT), enabled = workspace && !busy,
+                subtitle = stringResource(if (workspace) R.string.mcp_consent else R.string.mcp_need_workspace),
+                onCheckedChange = { allow(McpAccess.SUBMIT, it) })
+            AnimatedVisibility(policy.allows(McpAccess.SUBMIT)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 44.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    McpPolicy.timeouts.forEach { seconds ->
+                        AppFilterChip(selected = policy.timeoutSeconds == seconds, enabled = !busy,
+                            onClick = { McpSession.update(context, policy.copy(timeoutSeconds = seconds)) },
+                            label = { Text(stringResource(R.string.mcp_seconds, seconds)) })
+                    }
+                }
+            }
         }
     }
 }
