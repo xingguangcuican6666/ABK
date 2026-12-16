@@ -2627,6 +2627,11 @@ jobs:
             echo "已为 ${{ inputs.android_version }}-${{ inputs.kernel_version }} 2024-11 补充 vm_flags_clear helper"
           fi
 
+      - name: 修复 EROFS LZ4 就地解压余量
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          python3 "$GITHUB_WORKSPACE/.github/scripts/patch-erofs-lz4-margin.py" .
+
       - name: 应用 Unicode 绕过修复
         if: inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU'
         env:
