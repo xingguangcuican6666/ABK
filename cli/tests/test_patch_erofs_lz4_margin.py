@@ -99,6 +99,36 @@ class PatchErofsLz4MarginTests(unittest.TestCase):
             )
             self.assertNotIn("(((compressedSize) >> 8) + 32)", patched)
 
+    def test_patches_header_and_guarded_fallback_together(self):
+        expected_source = DECOMPRESSOR_HEADER.replace("+ 32", "+ 65")
+        expected_header = LZ4_HEADER.replace("+ 32", "+ 65")
+        for fallback in (32, 65):
+            for header in (32, 65):
+                with self.subTest(fallback=fallback, header=header), tempfile.TemporaryDirectory() as tmp:
+                    root = pathlib.Path(tmp)
+                    source = self._write(
+                        root, "fs/erofs/decompressor.c", DECOMPRESSOR_HEADER.replace("+ 32", f"+ {fallback}")
+                    )
+                    lz4 = self._write(root, "include/linux/lz4.h", LZ4_HEADER.replace("+ 32", f"+ {header}"))
+
+                    for _ in range(2):
+                        result = self._run(root)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(source.read_text(encoding="utf-8"), expected_source)
+                        self.assertEqual(lz4.read_text(encoding="utf-8"), expected_header)
+
+    def test_unknown_header_definition_does_not_partially_patch_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = self._write(root, "fs/erofs/decompressor.c", DECOMPRESSOR_HEADER)
+            self._write(root, "include/linux/lz4.h", LZ4_HEADER.replace("+ 32", "+ 48"))
+
+            result = self._run(root)
+
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("lz4.h", result.stderr)
+            self.assertEqual(source.read_text(encoding="utf-8"), DECOMPRESSOR_HEADER)
+
     def test_accepts_header_style_whitespace(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             kernel_dir = pathlib.Path(temp_dir)
