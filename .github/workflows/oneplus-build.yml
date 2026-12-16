@@ -373,6 +373,13 @@ jobs:
             sed -i 's/ -dirty//g' "$script"
           done
 
+      - name: 修复 EROFS LZ4 就地解压余量
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/.github/scripts/patch-erofs-lz4-margin.py" \
+            "$GITHUB_WORKSPACE/oneplus_workspace/kernel_workspace/kernel_platform/common"
+
       - name: 配置 defconfig
         shell: bash
         run: |
