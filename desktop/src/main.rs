@@ -4,7 +4,7 @@ mod local_build;
 mod local_build_paths;
 mod proxy;
 
-use crate::agent::RemoteAgentClient;
+use crate::agent::{AgentSession, RemoteAgentClient};
 use crate::commands::{
     build_adb_detect_command, build_adb_forward_command, build_adb_push_command,
     build_adb_remove_forward_command, build_adb_shell_command, build_adb_start_agent_command,
@@ -77,6 +77,7 @@ struct AppState {
 struct InnerState {
     agent: RemoteAgentClient,
     connection: RwLock<ConnectionState>,
+    agent_lifecycle: tokio::sync::Mutex<()>,
     logs: Mutex<VecDeque<LogEntry>>,
     tasks: Mutex<HashMap<String, LocalTask>>,
     task_order: Mutex<VecDeque<String>>,
@@ -90,6 +91,8 @@ struct ConnectionState {
     serial: Option<String>,
     agent_host: String,
     agent_port: u16,
+    #[serde(skip)]
+    agent_session: Option<AgentSession>,
     connected: bool,
     mode: ConnectionMode,
     last_error: Option<String>,
@@ -381,12 +384,14 @@ impl AppState {
                     serial: None,
                     agent_host: DEFAULT_AGENT_HOST.into(),
                     agent_port: DEFAULT_AGENT_PORT,
+                    agent_session: None,
                     connected: false,
                     mode: ConnectionMode::Disconnected,
                     last_error: None,
                     last_detected: Vec::new(),
                     last_detect_raw: String::new(),
                 }),
+                agent_lifecycle: tokio::sync::Mutex::new(()),
                 logs: Mutex::new(VecDeque::new()),
                 tasks: Mutex::new(HashMap::new()),
                 task_order: Mutex::new(VecDeque::new()),
@@ -515,15 +520,14 @@ impl AppState {
         writer(&mut guard)
     }
 
-    fn base_agent_url(&self) -> Result<String> {
+    fn agent_session(&self) -> Result<AgentSession> {
         let connection = self.connection();
         if !connection.connected {
             return Err(anyhow!("device service not connected"));
         }
-        Ok(format!(
-            "http://{}:{}",
-            connection.agent_host, connection.agent_port
-        ))
+        connection
+            .agent_session
+            .ok_or_else(|| anyhow!("device service has no authenticated session"))
     }
 }
 
@@ -709,18 +713,14 @@ async fn local_health(
 ) -> Result<Json<Value>, ApiError> {
     let connection = state.connection();
     let port = query.port.unwrap_or(connection.agent_port);
-    let agent_health = if connection.connected {
-        state
+    let agent_health = match connection.agent_session.as_ref() {
+        Some(session) if connection.connected && port == connection.agent_port => state
             .inner
             .agent
-            .get_json(
-                &format!("http://{}:{}", connection.agent_host, port),
-                "/api/v1/health",
-            )
+            .get_json(session, "/api/v1/health")
             .await
-            .ok()
-    } else {
-        None
+            .ok(),
+        _ => None,
     };
     Ok(Json(json!({
         "status": "ok",
@@ -766,12 +766,14 @@ async fn connect_device(
     State(state): State<AppState>,
     Json(request): Json<ConnectRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    let _lifecycle = state.inner.agent_lifecycle.lock().await;
     let serial = match resolve_connect_serial(request.serial.as_deref(), &state.connection()) {
         Ok(serial) => serial,
         Err(error) => {
             let message = error.message.clone();
             state.update_connection(|connection| {
                 connection.connected = false;
+                connection.agent_session = None;
                 connection.mode = ConnectionMode::Disconnected;
                 connection.last_error = Some(message.clone());
             });
@@ -779,14 +781,19 @@ async fn connect_device(
         }
     };
     let port = request.port.unwrap_or(DEFAULT_AGENT_PORT);
+    if port == 0 {
+        return Err(ApiError::bad_request("agent port must not be zero"));
+    }
 
+    let session = AgentSession::new(port);
     let forward = build_adb_forward_command(&serial, port);
-    let start = build_adb_start_agent_command(&serial, port);
+    let start = build_adb_start_agent_command(&serial, port, session.token());
     state.update_connection(|connection| {
         connection.serial = Some(serial.clone());
         connection.agent_port = port;
         connection.agent_host = DEFAULT_AGENT_HOST.into();
         connection.connected = false;
+        connection.agent_session = None;
         connection.last_error = None;
     });
 
@@ -799,29 +806,16 @@ async fn connect_device(
             format!("started phone agent on port {port} for {serial}"),
         );
 
-        wait_for_agent(
-            &state,
-            &format!("http://{}:{}", DEFAULT_AGENT_HOST, port),
-            Duration::from_secs(20),
-        )
-        .await?;
-
-        state
-            .inner
-            .agent
-            .get_json(
-                &format!("http://{}:{}", DEFAULT_AGENT_HOST, port),
-                "/api/v1/health",
-            )
-            .await
-            .map_err(ApiError::from)
+        wait_for_agent(&state, &session, Duration::from_secs(20)).await
     }
     .await;
 
     match result {
         Ok(health) => {
             state.update_connection(|connection| {
+                connection.serial = Some(serial.clone());
                 connection.connected = true;
+                connection.agent_session = Some(session);
                 connection.mode = ConnectionMode::Abk;
                 connection.last_error = None;
             });
@@ -842,6 +836,7 @@ async fn connect_device(
                 .ok();
             state.update_connection(|connection| {
                 connection.connected = false;
+                connection.agent_session = None;
                 connection.mode = ConnectionMode::AdbFallback;
                 connection.last_error = Some(message.clone());
             });
@@ -856,8 +851,13 @@ async fn connect_device(
 }
 
 async fn disconnect_device(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    let _lifecycle = state.inner.agent_lifecycle.lock().await;
     let connection = state.connection();
     let serial = connection.serial.unwrap_or_default();
+    state.update_connection(|current| {
+        current.connected = false;
+        current.agent_session = None;
+    });
     run_blocking_command(build_adb_stop_agent_command(&serial))
         .await
         .ok();
@@ -2931,14 +2931,14 @@ async fn proxy_module_webui_file_impl(
             relative_path
         )
     };
-    let base_url = state
-        .base_agent_url()
+    let session = state
+        .agent_session()
         .map_err(|error| ApiError::service_unavailable(error.to_string()))?;
     let response = state
         .inner
         .agent
         .request(
-            &base_url,
+            &session,
             reqwest_method(Method::GET)?,
             &path,
             &HeaderMap::new(),
@@ -3157,15 +3157,15 @@ async fn proxy_agent_json_with_status(
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, ApiError> {
-    let base_url = state
-        .base_agent_url()
+    let session = state
+        .agent_session()
         .map_err(|error| ApiError::service_unavailable(error.to_string()))?;
     let response = match method {
         Method::GET => state
             .inner
             .agent
             .request(
-                &base_url,
+                &session,
                 reqwest_method(method)?,
                 path,
                 &HeaderMap::new(),
@@ -3176,7 +3176,7 @@ async fn proxy_agent_json_with_status(
         Method::POST => state
             .inner
             .agent
-            .post_json(&base_url, path, &body.unwrap_or_else(|| json!({})))
+            .post_json(&session, path, &body.unwrap_or_else(|| json!({})))
             .await
             .map_err(ApiError::from)?,
         other => return Err(ApiError::bad_request(format!("unsupported method {other}"))),
@@ -3208,13 +3208,13 @@ async fn proxy_binary_response(
     headers: HeaderMap,
     body: Option<Vec<u8>>,
 ) -> Result<Response<Body>, ApiError> {
-    let base_url = state
-        .base_agent_url()
+    let session = state
+        .agent_session()
         .map_err(|error| ApiError::service_unavailable(error.to_string()))?;
     let response = state
         .inner
         .agent
-        .request(&base_url, reqwest_method(method)?, path, &headers, body)
+        .request(&session, reqwest_method(method)?, path, &headers, body)
         .await
         .map_err(ApiError::from)?;
     into_streaming_response(response).await
@@ -3245,13 +3245,20 @@ async fn run_blocking_command(spec: crate::commands::CommandSpec) -> Result<Stri
 
 async fn wait_for_agent(
     state: &AppState,
-    base_url: &str,
+    session: &AgentSession,
     timeout: Duration,
-) -> Result<(), ApiError> {
+) -> Result<Value, ApiError> {
     let started = std::time::Instant::now();
     loop {
-        match state.inner.agent.get_json(base_url, "/api/v1/health").await {
-            Ok(_) => return Ok(()),
+        match state.inner.agent.get_json(session, "/api/v1/health").await {
+            Ok(health) if health.get("authentication").and_then(Value::as_str) == Some("adb-session") => {
+                return Ok(health);
+            }
+            Ok(_) => {
+                return Err(ApiError::service_unavailable(
+                    "phone agent does not support authenticated sessions; update the ABK app",
+                ));
+            }
             Err(error) if started.elapsed() < timeout => {
                 state.log(
                     "device.connect",
@@ -4657,6 +4664,21 @@ fn now_ms() -> u64 {
 mod tests {
     use super::*;
     use crate::local_build::LocalBuildBackendKind;
+
+    #[test]
+    fn connection_state_does_not_expose_the_agent_credential() {
+        let session = AgentSession::new(DEFAULT_AGENT_PORT);
+        let token = session.token().to_owned();
+        let state = ConnectionState {
+            connected: true,
+            agent_session: Some(session),
+            ..ConnectionState::default()
+        };
+        let serialized = serde_json::to_string(&state).unwrap();
+        assert!(!serialized.contains("agentSession"));
+        assert!(!serialized.contains(&token));
+        assert!(!format!("{state:?}").contains(&token));
+    }
 
     #[test]
     fn parses_adb_detect_output() {
