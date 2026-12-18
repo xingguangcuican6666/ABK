@@ -102,7 +102,8 @@
         <service
             android:name=".agent.AbkAgentService"
             android:foregroundServiceType="dataSync"
-            android:exported="true" />
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
 
         <receiver
             android:name=".extensions.AbkExtensionBootReceiver"
