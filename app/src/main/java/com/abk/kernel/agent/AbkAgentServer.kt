@@ -13,15 +13,31 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 internal class AbkAgentServer(
     private val context: Context,
-    private val host: String,
     port: Int,
-) : NanoHTTPD(host, port) {
+    token: String,
+) : NanoHTTPD(AbkAgentService.DEFAULT_HOST, port) {
+    init {
+        require(isValidToken(token)) { "Invalid Agent session credential" }
+    }
+
+    private val authorization = "Bearer $token".toByteArray(StandardCharsets.US_ASCII)
     private val gson = Gson()
 
     override fun serve(session: IHTTPSession): Response {
+        val supplied = session.headers["authorization"]
+        if (supplied == null || supplied.length != authorization.size ||
+            !MessageDigest.isEqual(authorization, supplied.toByteArray(StandardCharsets.UTF_8))
+        ) {
+            return jsonResponse(Response.Status.UNAUTHORIZED, mapOf("error" to "authentication required"))
+                .apply {
+                    addHeader("WWW-Authenticate", "Bearer")
+                    addHeader("Connection", "close")
+                }
+        }
         return try {
             val route = AbkAgentRoutes.parse(session.uri)
                 ?: return jsonResponse(
@@ -30,10 +46,12 @@ internal class AbkAgentServer(
                 )
             when (route) {
                 AbkAgentRoute.Health -> requireMethod(session, Method.GET) {
-                    jsonResponse(payload = AbkAgentFacade.health(context, listeningPort))
+                    jsonResponse(
+                        payload = AbkAgentFacade.health(context, listeningPort) + ("authentication" to "adb-session"),
+                    )
                 }
                 AbkAgentRoute.Session -> requireMethod(session, Method.GET) {
-                    jsonResponse(payload = AbkAgentFacade.session(context, host, listeningPort))
+                    jsonResponse(payload = AbkAgentFacade.session(context, AbkAgentService.DEFAULT_HOST, listeningPort))
                 }
                 AbkAgentRoute.Runtime -> requireMethod(session, Method.GET) {
                     jsonResponse(payload = AbkAgentFacade.runtime(context))
@@ -291,6 +309,12 @@ internal class AbkAgentServer(
                 ),
             )
         }
+    }
+
+    companion object {
+        private val tokenFormat = Regex("[0-9a-f]{64}")
+
+        fun isValidToken(token: String): Boolean = tokenFormat.matches(token)
     }
 
     private fun requireMethod(

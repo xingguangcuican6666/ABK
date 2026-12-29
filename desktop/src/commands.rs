@@ -7,13 +7,25 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CommandSpec {
     pub program: String,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub stdin: Option<String>,
+}
+
+impl std::fmt::Debug for CommandSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CommandSpec")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("cwd", &self.cwd)
+            .field("env", &self.env)
+            .field("has_stdin", &self.stdin.is_some())
+            .finish()
+    }
 }
 
 impl CommandSpec {
@@ -173,29 +185,23 @@ pub fn build_adb_remove_forward_command(serial: &str, port: u16) -> CommandSpec 
     }
 }
 
-pub fn build_adb_start_agent_command(serial: &str, port: u16) -> CommandSpec {
+pub fn build_adb_start_agent_command(serial: &str, port: u16, token: &str) -> CommandSpec {
     let mut args = adb_prefix(serial);
+    // Use stdin with no PTY so the token is not echoed or part of the host
+    // command line. Only the typed port is interpolated into the remote script.
     args.extend([
         "shell".into(),
-        "am".into(),
-        "start-foreground-service".into(),
-        "-a".into(),
-        "com.abk.kernel.agent.START".into(),
-        "-n".into(),
-        "com.abk.kernel/.agent.AbkAgentService".into(),
-        "--es".into(),
-        "host".into(),
-        "127.0.0.1".into(),
-        "--ei".into(),
-        "port".into(),
-        port.to_string(),
+        "-T".into(),
+        format!(
+            r#"IFS= read -r token && exec am start-foreground-service -a com.abk.kernel.agent.START -n com.abk.kernel/.agent.AbkAgentService --ei port {port} --es session_token "$token""#
+        ),
     ]);
     CommandSpec {
         program: "adb".into(),
         args,
         cwd: repo_root(),
         env: Vec::new(),
-        stdin: None,
+        stdin: Some(format!("{token}\n")),
     }
 }
 
@@ -391,13 +397,15 @@ mod tests {
 
     #[test]
     fn builds_start_agent_command_with_serial() {
-        let spec = build_adb_start_agent_command("ABC123", 48765);
+        let token = "a".repeat(64);
+        let spec = build_adb_start_agent_command("ABC123", 48765, &token);
         assert_eq!(spec.program, "adb");
-        assert_eq!(spec.args[0], "-s");
-        assert!(spec
-            .args
-            .contains(&"com.abk.kernel/.agent.AbkAgentService".into()));
-        assert!(spec.args.contains(&"48765".into()));
+        assert_eq!(&spec.args[..4], ["-s", "ABC123", "shell", "-T"]);
+        assert!(spec.args[4].contains("com.abk.kernel/.agent.AbkAgentService"));
+        assert!(spec.args[4].contains("--ei port 48765"));
+        assert!(!spec.display().contains(&token));
+        assert!(!format!("{spec:?}").contains(&token));
+        assert_eq!(spec.stdin.as_deref(), Some(format!("{token}\n").as_str()));
     }
 
     #[test]

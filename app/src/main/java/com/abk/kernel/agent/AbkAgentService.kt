@@ -8,9 +8,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.abk.kernel.MainActivity
+import java.io.IOException
 
 class AbkAgentService : Service() {
     private var server: AbkAgentServer? = null
@@ -18,35 +20,48 @@ class AbkAgentService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action ?: ACTION_START
-        return when (action) {
-            ACTION_STOP -> {
-                stopSelf()
-                START_NOT_STICKY
-            }
-            else -> {
-                val port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT)?.takeIf { it > 0 } ?: DEFAULT_PORT
-                val host = intent?.getStringExtra(EXTRA_HOST)?.ifBlank { DEFAULT_HOST } ?: DEFAULT_HOST
-                startForegroundInternal(port)
-                startOrRestartServer(host = host, port = port)
-                START_STICKY
-            }
+        if (intent == null) {
+            if (server == null) stopSelf(startId)
+            return START_NOT_STICKY
         }
+        when (intent.action) {
+            ACTION_STOP -> {
+                closeServer()
+                stopSelf(startId)
+            }
+            ACTION_START -> {
+                val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
+                val token = intent.getStringExtra(EXTRA_SESSION_TOKEN)
+                if (port !in 1..65535 || token == null || !AbkAgentServer.isValidToken(token)) {
+                    if (server == null) stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                closeServer()
+                startForegroundInternal(port)
+                val listener = AbkAgentServer(applicationContext, port, token)
+                try {
+                    listener.start(SOCKET_READ_TIMEOUT, false)
+                    server = listener
+                } catch (error: IOException) {
+                    listener.stop()
+                    Log.w(TAG, "Could not start the local Agent listener", error)
+                    stopSelf(startId)
+                }
+            }
+            else -> if (server == null) stopSelf(startId)
+        }
+        // Session credentials are ephemeral: never recreate the listener from a null intent.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        server?.stop()
-        server = null
+        closeServer()
         super.onDestroy()
     }
 
-    private fun startOrRestartServer(host: String, port: Int) {
-        val current = server
-        if (current != null && current.listeningPort == port) return
-        current?.stop()
-        server = AbkAgentServer(applicationContext, host, port).apply {
-            start(SOCKET_READ_TIMEOUT, false)
-        }
+    private fun closeServer() {
+        server?.stop()
+        server = null
     }
 
     private fun startForegroundInternal(port: Int) {
@@ -72,7 +87,7 @@ class AbkAgentService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("ABK Agent running")
-            .setContentText("Listening on 127.0.0.1:$port")
+            .setContentText("Listening on $DEFAULT_HOST:$port")
             .setOngoing(true)
             .setContentIntent(pendingIntent)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -98,11 +113,12 @@ class AbkAgentService : Service() {
     companion object {
         const val ACTION_START = "com.abk.kernel.agent.START"
         const val ACTION_STOP = "com.abk.kernel.agent.STOP"
-        const val EXTRA_HOST = "host"
+        const val EXTRA_SESSION_TOKEN = "session_token"
         const val EXTRA_PORT = "port"
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 48765
 
+        private const val TAG = "AbkAgentService"
         private const val CHANNEL_ID = "abk_agent"
         private const val NOTIFICATION_ID = 1203
         private const val SOCKET_READ_TIMEOUT = 5_000

@@ -1,24 +1,12 @@
 # ABK Agent Protocol v1
 
-Android ABK exposes a localhost-only HTTP API intended to be reached through `adb forward`.
+The Android Agent listens only on `127.0.0.1` (default port `48765`). Connect from the ABK desktop app with an authorized ADB device. The desktop sidecar establishes a fresh in-memory credential for each connection over ADB and authenticates every HTTP request, including health checks. Restart or reconnect from the desktop app after the phone process stops.
 
-Android 端仅在本机回环地址提供 HTTP API，通过 adb forward 转发。下例先转发默认端口，再启动前台服务。
+Android Agent 仅在 `127.0.0.1` 监听，默认端口为 `48765`。请在 ABK 桌面端连接已授权的 ADB 设备。桌面 sidecar 在每次连接时通过 ADB 建立新的内存会话凭证，所有 HTTP 请求均需认证，包括健康检查。手机进程停止后请从桌面端重新连接。
 
-默认地址和端口 / Default host and port:
+Update the Android app and desktop sidecar together. Forwarding the port alone is not an authenticated session. On Android builds that do not grant the platform `DUMP` permission to the ADB shell, the Agent cannot be started from the desktop.
 
-- Host: `127.0.0.1`
-- Port: `48765`
-
-Service start example:
-
-```bash
-adb forward tcp:48765 tcp:48765
-adb shell am start-foreground-service \
-  -a com.abk.kernel.agent.START \
-  -n com.abk.kernel/.agent.AbkAgentService \
-  --es host 127.0.0.1 \
-  --ei port 48765
-```
+请配套更新 Android 应用和桌面 sidecar。只转发端口不会建立认证会话。若设备系统没有给 ADB shell 授予平台 `DUMP` 权限，则无法从桌面端启动 Agent。
 
 ## 读取接口 / Read endpoints
 
