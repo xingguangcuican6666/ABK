@@ -1,0 +1,45 @@
+# abk-overlay-v2: overlay-v2.yaml
+# abk-overlay-v3-deps: overlay-v3.yaml
+# abk-overlay-v4: overlay-v4.yaml
+# Developer guide and input reference: docs/build-overlay.md
+# Place this file at the root of each selectable build branch.
+# The app reads it and dispatches workflows on the same branch.
+# For this test branch, choose codex/abk-ui-build-flow in the repository dialog.
+version: 1
+# Keys also determine the order of the target cards. Remove unsupported targets.
+workflows:
+  gki: kernel-custom.yml
+  custom_source: kernel-source.yml
+  oneplus: oneplus-custom.yml
+
+# target must come first. Other stages may be reordered.
+# Optional strings: title, hint, next. Omit to use the app language.
+# layout: cards or flat. Optional confirm: "..." asks before advancing.
+# spacing is in dp. validate: source checks the source before advancing.
+# Final review always validates the configuration.
+stages:
+  - id: target
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: version
+    layout: cards
+    spacing: 12
+    validate: source
+  - id: root
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: features
+    # Default order. Uncomment to customize after updating older clients.
+    # modules: [zram, oplus_lz4kd, bbg, ntsync, networking, rekernel, virtualization, oneplus_8e, oplus_bbr, oplus_proxy, oplus_unicode]
+    layout: cards
+    spacing: 12
+    validate: none
+  - id: extras
+    layout: cards
+    spacing: 12
+    validate: none
+    # OnePlus traditionally has four stages. Set true to include this one.
+    oneplus: false
+    sections: [summary, kernel_options, modules, stamp]

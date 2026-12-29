@@ -5,32 +5,60 @@ on:
   push:
     paths:
       - "app/**"
+      - "abk-ui/**"
+      - "app_dev/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle/**"
       - ".github/workflows/build-abk-app-dev.yml"
+      - ".github/actions/prepare-abk-app-inputs/**"
+      - ".github/scripts/patch-ksud-uapi-compat.py"
+      - ".github/scripts/patch-ksud-script-wait.py"
   pull_request:
     paths:
       - "app/**"
+      - "abk-ui/**"
+      - "app_dev/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle/**"
       - ".github/workflows/build-abk-app-dev.yml"
+      - ".github/actions/prepare-abk-app-inputs/**"
+      - ".github/scripts/patch-ksud-uapi-compat.py"
+      - ".github/scripts/patch-ksud-script-wait.py"
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'xingguangcuican6666/ABK') }}
+    runs-on: ${{ vars.APP_RUNNER || 'ubuntu-latest' }}
     permissions:
-      contents: read
+      contents: write
       actions: read
+      pull-requests: write
     env:
       HAS_RELEASE_SIGNING: ${{ secrets.ABK_RELEASE_KEYSTORE_BASE64 != '' && secrets.ABK_RELEASE_STORE_PASSWORD != '' && secrets.ABK_RELEASE_KEY_ALIAS != '' && secrets.ABK_RELEASE_KEY_PASSWORD != '' }}
       SUKISU_ULTRA_REPO: https://github.com/SukiSU-Ultra/SukiSU-Ultra.git
       SUKISU_ULTRA_REF: main
       SUKISU_KSUD_ABIS: arm64-v8a,armeabi-v7a,x86_64
     steps:
-      - name: Checkout
+      - name: Checkout pull request merge ref
+        if: ${{ github.event_name == 'pull_request' }}
         uses: actions/checkout@v6
+
+      - name: Checkout branch or tag ref
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Stamp app build metadata
+        run: |
+          echo "ABK_APP_UPDATE_METADATA_URL=https://raw.githubusercontent.com/xingguangcuican6666/ABK/dev/version.json" >> "$GITHUB_ENV"
+          echo "ABK_APP_BUILD_TIMESTAMP=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+          echo "ABK_APP_BUILD_TIMESTAMP_EPOCH_MILLIS=$(( $(date -u +%s) * 1000 ))" >> "$GITHUB_ENV"
+          echo "ABK_APP_BUILD_RUN_ID=${GITHUB_RUN_ID}" >> "$GITHUB_ENV"
+          echo "ABK_APP_BUILD_COMMIT_SHA=${GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "ABK_APP_BUILD_WORKFLOW_NAME=${GITHUB_WORKFLOW}" >> "$GITHUB_ENV"
 
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -40,6 +68,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK packages
         run: sdkmanager --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
@@ -48,13 +78,62 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      - name: Prepare ABK app inputs
+        id: abk-inputs
+        uses: ./.github/actions/prepare-abk-app-inputs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Cache ksud outputs
+        id: ksud-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/build/generated/abk-assets/main
+            app/build/generated/abk-jniLibs/main
+          key: abk-ksud-v1-${{ steps.abk-inputs.outputs.sukisu_commit }}-${{ steps.abk-inputs.outputs.ksud_abis_key }}-${{ steps.abk-inputs.outputs.workflow_digest }}
+
+      - name: Verify ksud cache
+        id: ksud-verify
+        run: |
+          set -euo pipefail
+          expected="${{ steps.abk-inputs.outputs.sukisu_commit }}"
+          props="app/build/generated/abk-assets/main/ksud/source.properties"
+          if [ "${{ steps.ksud-cache.outputs.cache-hit }}" != "true" ] || [ ! -f "$props" ]; then
+            echo "needs_rebuild=true" >> "$GITHUB_OUTPUT"
+            echo "ksud cache: miss"
+            exit 0
+          fi
+          actual="$(grep '^commit=' "$props" | cut -d= -f2- | tr -d '\r')"
+          if [ "$actual" != "$expected" ]; then
+            echo "ksud cache: stale (expected=$expected actual=$actual)"
+            rm -rf app/build/generated/abk-assets/main app/build/generated/abk-jniLibs/main
+            echo "needs_rebuild=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ksud cache: hit (commit=$actual)"
+            echo "needs_rebuild=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Rust toolchain
+        if: steps.ksud-verify.outputs.needs_rebuild == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,aarch64-unknown-linux-musl,x86_64-unknown-linux-musl
 
+      - name: Cache Cargo registry
+        if: steps.ksud-verify.outputs.needs_rebuild == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: abk-cargo-registry-v1-linux
+          restore-keys: abk-cargo-registry-v1-
+
       - name: Build bundled SukiSU-Ultra ksud assets
+        if: steps.ksud-verify.outputs.needs_rebuild == 'true'
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
         run: |
@@ -69,20 +148,10 @@ jobs:
           rm -rf "$source_dir" "$target_dir" "$jni_target_dir"
           git clone --depth 1 --branch "$SUKISU_ULTRA_REF" "$SUKISU_ULTRA_REPO" "$source_dir"
           commit="$(git -C "$source_dir" rev-parse HEAD)"
+          python3 .github/scripts/patch-ksud-uapi-compat.py "$source_dir"
+          python3 .github/scripts/patch-ksud-script-wait.py "$source_dir"
+          grep -q "ABK UAPI mismatch warning" "$source_dir/userspace/ksud/src/ksucalls.rs"
           mkdir -p "$target_dir" "$jni_target_dir"
-
-          SOURCE_DIR="$source_dir" python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          path = Path(os.environ["SOURCE_DIR"]) / "userspace/ksud/src/boot_patch.rs"
-          text = path.read_text()
-          old = """            } else {\n                let magiskboot_path = workdir.join(\"magiskboot\");\n                assets::copy_assets_to_file(\"magiskboot\", &magiskboot_path)\n                    .context(\"copy magiskboot failed\")?;\n                magiskboot_path\n            };\n            ensure!(magiskboot.exists(), \"{} is not exist\", magiskboot.display());\n            #[cfg(unix)]\n            let _ = std::fs::set_permissions(&magiskboot, std::fs::Permissions::from_mode(0o755));\n            magiskboot\n"""
-          new = """            } else {\n                let magiskboot_path = workdir.join(\"magiskboot\");\n                let magiskboot_bin = workdir.join(\"magiskboot.bin\");\n                assets::copy_assets_to_file(\"magiskboot\", &magiskboot_bin)\n                    .context(\"copy magiskboot failed\")?;\n                #[cfg(unix)]\n                {\n                    use std::io::Write;\n                    let mut wrapper = std::fs::File::create(&magiskboot_path)?;\n                    wrapper.write_all(b\"#!/system/bin/sh\\nLINKER=/apex/com.android.runtime/bin/linker64\\n[ -x \\\\\\\"$LINKER\\\\\\\" ] || LINKER=/system/bin/linker64\\nexec \\\\\\\"$LINKER\\\\\\\" \\\\\\\"$0.bin\\\\\\\" \\\\\\\"$@\\\\\\\"\\n\")?;\n                    let _ = std::fs::set_permissions(&magiskboot_path, std::fs::Permissions::from_mode(0o755));\n                    let _ = std::fs::set_permissions(&magiskboot_bin, std::fs::Permissions::from_mode(0o755));\n                }\n                magiskboot_path\n            };\n            ensure!(magiskboot.exists(), \"{} is not exist\", magiskboot.display());\n            #[cfg(unix)]\n            let _ = std::fs::set_permissions(&magiskboot, std::fs::Permissions::from_mode(0o755));\n            magiskboot\n"""
-          if old not in text:
-              raise SystemExit("failed to find magiskboot injection block in boot_patch.rs")
-          path.write_text(text.replace(old, new, 1))
-          PY
 
           setup_rust_build() {
             local triple="$1"
@@ -177,23 +246,12 @@ jobs:
               --manifest-path "$source_dir/Cargo.toml"
           }
 
-          magiskboot_url_for_abi() {
-            case "$1" in
-              arm64-v8a) printf '%s\n' "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/manager/app/src/main/jniLibs/arm64-v8a/libmagiskboot.so" ;;
-              x86_64) printf '%s\n' "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/manager/app/src/main/jniLibs/x86_64/libmagiskboot.so" ;;
-              armeabi-v7a) printf '%s\n' "" ;;
-              *)
-                echo "::error::Unsupported magiskboot ABI: $1"
-                return 1
-                ;;
-            esac
-          }
-
           {
             echo "source_repo=$repo_url"
             echo "ref=$SUKISU_ULTRA_REF"
             echo "commit=$commit"
             echo "abis=$SUKISU_KSUD_ABIS"
+            echo "patches=uapi_mismatch_warning"
             echo "built_by=.github/workflows/build-abk-app-dev.yml"
           } > "$target_dir/source.properties"
 
@@ -223,13 +281,6 @@ jobs:
               exit 1
             fi
             install -Dm755 "$ksuinit_binary" "$bin_dir/ksuinit"
-            magiskboot_url="$(magiskboot_url_for_abi "$abi")"
-            if [ -n "$magiskboot_url" ]; then
-              curl -fsSL "$magiskboot_url" -o "$bin_dir/magiskboot"
-              chmod 755 "$bin_dir/magiskboot"
-            else
-              echo "warning.$abi=magiskboot_missing_upstream" >> "$target_dir/source.properties"
-            fi
             setup_rust_build "$triple" 26
             cargo build \
               --target "$triple" \
@@ -273,10 +324,41 @@ jobs:
             echo "- Commit: $commit"
             echo "- ABIs: $SUKISU_KSUD_ABIS"
             echo "- Embedded ksuinit: aarch64-unknown-linux-musl, x86_64-unknown-linux-musl"
-            echo "- Embedded magiskboot: arm64-v8a, x86_64"
+            echo "- magiskboot: removed upstream (ksud uses bootimg crate)"
+            echo "- Patch: log UAPI mismatches without blocking bundled ksud"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Cache LKM assets
+        id: lkm-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/abk_lkm
+          key: abk-lkm-v1-${{ steps.abk-inputs.outputs.lkm_head_sha }}
+
+      - name: Verify LKM cache
+        id: lkm-verify
+        run: |
+          set -euo pipefail
+          expected="${{ steps.abk-inputs.outputs.lkm_head_sha }}"
+          props="app/src/main/assets/abk_lkm/source.properties"
+          if [ "${{ steps.lkm-cache.outputs.cache-hit }}" != "true" ] || [ ! -f "$props" ]; then
+            echo "needs_rebundle=true" >> "$GITHUB_OUTPUT"
+            echo "lkm cache: miss"
+            exit 0
+          fi
+          actual="$(grep '^head_sha=' "$props" | cut -d= -f2- | tr -d '\r')"
+          if [ "$actual" != "$expected" ]; then
+            echo "lkm cache: stale (expected=$expected actual=$actual)"
+            rm -rf app/src/main/assets/abk_lkm
+            mkdir -p app/src/main/assets/abk_lkm
+            echo "needs_rebundle=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "lkm cache: hit (head_sha=$actual)"
+            echo "needs_rebundle=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Bundle ABK LKM artifacts
+        if: steps.lkm-verify.outputs.needs_rebundle == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -316,22 +398,43 @@ jobs:
             curl -fsSL -L "$url" -o "$out"
           }
 
-          runs_json="$(api_get "https://api.github.com/repos/$repo/actions/workflows/$workflow/runs?status=success&per_page=1")"
-          run_id="$(printf '%s' "$runs_json" | jq -r '.workflow_runs[0].id // empty')"
-          run_sha="$(printf '%s' "$runs_json" | jq -r '.workflow_runs[0].head_sha // empty')"
+          # Reuse the run the inputs step already picked rather than asking the API a
+          # second time. Two independent lookups could name different runs -- and this
+          # one filters by created_at and live artifacts precisely because the newest
+          # "successful" run is not always the newest run, nor always bundleable.
+          run_id="${{ steps.abk-inputs.outputs.lkm_run_id }}"
+          run_sha="${{ steps.abk-inputs.outputs.lkm_head_sha }}"
           if [ -z "$run_id" ]; then
-            echo "::error::未找到 $repo 的成功 LKM action"
+            echo "::error::未找到 $repo 可用的成功 LKM action"
             exit 1
           fi
 
           artifacts_json="$(api_get "https://api.github.com/repos/$repo/actions/runs/$run_id/artifacts?per_page=100")"
           artifact_count=0
-          printf '%s' "$artifacts_json" | jq -r '.artifacts[] | select(.name | endswith("-lkm")) | [.name, .archive_download_url] | @tsv' |
+          # Only the stable tier: artifact names are <variant>-<track>-<kmi>-lkm, so a dev
+          # build of the same variant+KMI would land on the same <kmi>_kernelsu.ko and
+          # whichever downloaded last would win. dev-* artifacts are produced for inspection
+          # only, and are never bundled into the app.
+          printf '%s' "$artifacts_json" | jq -r '.artifacts[] |
+            select((.name | test("-stable-.*-lkm$")) or ((.name | endswith("-lkm")) and ((.name | contains("-stable-")) | not) and ((.name | contains("-dev-")) | not))) |
+            [.name, .archive_download_url] | @tsv' |
           while IFS=$'\t' read -r name url; do
             [ -n "$name" ] || continue
             variant="${name%%-*}"
             remainder="${name#*-}"
+            # Current names are <variant>-<track>-<kmi>-lkm; runs from before the track
+            # field existed are <variant>-<kmi>-lkm and stay downloadable for 90 days.
+            head="${remainder%%-*}"
+            if [ "$head" = "stable" ] || [ "$head" = "dev" ]; then
+              remainder="${remainder#*-}"
+            fi
             kmi="${remainder%-lkm}"
+            # lkm.yml renamed its "resukisu" artifacts to "bakasu" alongside the upstream,
+            # but runs published before that rename stay downloadable for 90 days. Fold the
+            # retired spelling onto the id RootUtils.ABK_LKM_VARIANTS now looks up.
+            case "$variant" in
+              resukisu) variant="bakasu" ;;
+            esac
             out_dir="$target_dir/$variant"
             tmp_dir="$(mktemp -d)"
             mkdir -p "$out_dir"
@@ -374,10 +477,9 @@ jobs:
       - name: Patch for Dev APK
         run: |
           cp -rvf "app_dev/build.gradle.kts" "app/build.gradle.kts"
-          cp -rvf "app_dev/strings.xml" "app/src/main/res/values/strings.xml"
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle :app:assembleDebug
 
       - name: Decode release keystore
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
@@ -468,7 +570,7 @@ jobs:
           ABK_RELEASE_STORE_PASSWORD: ${{ secrets.ABK_RELEASE_STORE_PASSWORD }}
           ABK_RELEASE_KEY_ALIAS: ${{ secrets.ABK_RELEASE_KEY_ALIAS }}
           ABK_RELEASE_KEY_PASSWORD: ${{ secrets.ABK_RELEASE_KEY_PASSWORD }}
-        run: gradle assembleRelease
+        run: gradle :app:assembleRelease
 
       - name: Verify signed release APK
         if: ${{ env.HAS_RELEASE_SIGNING == 'true' }}
@@ -481,6 +583,55 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$signed_apk"
 
+      - name: Prepare version metadata
+        if: ${{ github.repository == 'xingguangcuican6666/ABK' && github.event_name != 'pull_request' && github.ref_name == 'dev' }}
+        id: version
+        run: |
+          set -euo pipefail
+
+          git restore --staged --worktree version.json app/build.gradle.kts app/src/main/res/values/strings.xml 2>/dev/null || true
+
+          python .github/scripts/update-version-json.py \
+            --channel dev \
+            --workflow-name "${GITHUB_WORKFLOW}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --commit-sha "${GITHUB_SHA}" \
+            --published-at "${ABK_APP_BUILD_TIMESTAMP}" \
+            --build-timestamp-epoch-millis "${ABK_APP_BUILD_TIMESTAMP_EPOCH_MILLIS}"
+
+          if git diff --quiet -- version.json app/build.gradle.kts app/src/main/res/values/strings.xml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create version update PR
+        if: ${{ steps.version.outputs.changed == 'true' }}
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "chore(app): update unstable metadata (dev)"
+          title: "chore(app): update unstable metadata (dev)"
+          body: |
+            Automated update of unstable version metadata.
+
+            Changes:
+            - Updated version metadata
+            - Updated build information
+
+            Workflow: ${{ github.workflow }}
+            Run ID: ${{ github.run_id }}
+            Commit: ${{ github.sha }}
+
+          branch: bot/version-json-dev
+          base: dev
+          delete-branch: true
+
+          add-paths: |
+            version.json
+            app/build.gradle.kts
+            app/src/main/res/values/strings.xml
+
       - name: Upload APKs
         uses: actions/upload-artifact@v6
         with:
@@ -489,3 +640,5 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
             app/signing/abk-manager-cert.generated.env
+            LICENSE
+            THIRD_PARTY_NOTICES.md

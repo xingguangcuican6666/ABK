@@ -34,21 +34,21 @@ on:
 
       # ==================== KernelSU 配置 ====================
       kernelsu_variant:
-        description: "KernelSU 变体"
+        description: "Root 方案"
         type: choice
         options:
-          - SukiSU
-          - ReSukiSU
+          - None
+          - NyaSU
           - Official
-          #- Next
-        default: ReSukiSU
+          - BakaSU
+          - SukiSU
+        default: None
       kernelsu_branch:
-        description: "KSU 分支"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-        default: Stable(标准)
+          - "Stable(标准)"
+        default: "Stable(标准)"
 
       # ==================== 可选配置 ====================
       version:
@@ -109,11 +109,11 @@ on:
 
       # ==================== ZRAM 扩展选项 ====================
       zram_full_algo:
-        description: "启用 ZRAM 完整算法支持（LZO/LZ4/LZ4HC/LZ4K/LZ4KD/DEFLATE/842/ZSTD，默认 lzo-rle）"
+        description: "启用 ZRAM 完整算法支持（6.12 自动跳过 legacy LZ4K/LZ4KD/LZ4K_OPLUS）"
         type: boolean
         default: false
       zram_extra_algos:
-        description: "自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；仅在未启用完整算法时生效）"
+        description: "自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；6.12 会忽略 lz4k/lz4kd/lz4k_oplus）"
         type: string
         default: ""
         required: false
@@ -124,6 +124,16 @@ on:
         type: string
         default: ""
         required: false
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
+        type: string
+        default: ""
+        required: false
+      custom_kernel_options:
+        description: "自定义内核选项（每行一条 Kconfig/defconfig 片段）"
+        required: false
+        type: string
+        default: ""
 
       # ==================== 构建版本选择 ====================
       build_a12_5_10:
@@ -146,6 +156,7 @@ on:
         description: "Android 16 - 6.12"
         type: boolean
         default: false
+
       build_all:
         description: "构建全部版本（忽略上方单独版本选项）"
         type: boolean
@@ -155,10 +166,12 @@ jobs:
   # ==================== 获取管理器 ====================
   # 下载最新的 KernelSU 管理器 APK 和 SUSFS 模块
   get-manager:
+    if: ${{ inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU' }}
     uses: ./.github/workflows/get-manager.yml
     secrets: inherit
     with:
       kernelsu_variant: ${{ inputs.kernelsu_variant }}
+      ksu_branch: ${{ inputs.kernelsu_branch }}
 
   # ==================== Android 12 - 5.10 构建 ====================
   build-a12-5-10:
@@ -182,6 +195,8 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
   # ==================== Android 13 - 5.15 构建 ====================
@@ -206,6 +221,8 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
   # ==================== Android 14 - 6.1 构建 ====================
@@ -230,6 +247,8 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
   # ==================== Android 15 - 6.6 构建 ====================
@@ -254,6 +273,8 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
   # ==================== Android 16 - 6.12 构建 ====================
@@ -278,6 +299,33 @@ jobs:
       zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
       kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
+      called_from_main: true
+
+  # ==================== Android 17 - 6.18 构建 ====================
+  build-a17-6-18:
+    if: inputs.build_all
+    uses: ./.github/workflows/kernel-a17-6-18.yml
+    secrets: inherit
+    with:
+      kernelsu_variant: ${{ inputs.kernelsu_variant }}
+      kernelsu_branch: ${{ inputs.kernelsu_branch }}
+      version: ${{ inputs.version }}
+      build_time: ${{ inputs.build_time || '' }}
+      use_zram: ${{ inputs.use_zram }}
+      use_bbg: false
+      use_ddk: ${{ inputs.use_ddk }}
+      use_ntsync: ${{ inputs.use_ntsync || false }}
+      use_networking: ${{ inputs.use_networking || false }}
+      use_kpm: ${{ inputs.use_kpm }}
+      use_rekernel: ${{ inputs.use_rekernel }}
+      virtualization_support: ${{ inputs.virtualization_support }}
+      zram_full_algo: ${{ inputs.zram_full_algo }}
+      zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
+      kpm_password: ${{ inputs.kpm_password || '' }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
       called_from_main: true
 
   # ==================== 收集补丁冲突文件 ====================
@@ -291,6 +339,7 @@ jobs:
       - build-a14-6-1
       - build-a15-6-6
       - build-a16-6-12
+      - build-a17-6-18
     steps:
       - name: 下载冲突文件
         uses: actions/download-artifact@v8
@@ -335,6 +384,7 @@ jobs:
       - build-a14-6-1
       - build-a15-6-6
       - build-a16-6-12
+      - build-a17-6-18
 
     # ==================== 环境变量 ====================
     env:
@@ -349,31 +399,51 @@ jobs:
         run: |
           # KSU 显示名称
           case "${{ inputs.kernelsu_variant }}" in
-            "Next")      KSU_NAME="KernelSU-Next" ;;
             "Official")  KSU_NAME="KernelSU" ;;
             "SukiSU")    KSU_NAME="SukiSU" ;;
-            "ReSukiSU")  KSU_NAME="ReSukiSU" ;;
+            "BakaSU")    KSU_NAME="BakaSU" ;;
+            "NyaSU")     KSU_NAME="NyaSU" ;;
+            "None")      KSU_NAME="Rootless" ;;
           esac
           echo "KSU_NAME=$KSU_NAME" >> $GITHUB_ENV
+          echo "KSU_REF=None" >> $GITHUB_ENV
+          echo "KSU_URL=" >> $GITHUB_ENV
 
           # 版本信息
           KSU_VER="${{ needs.get-manager.outputs.ksuVer }}"
           SUS_VER="${{ needs.get-manager.outputs.susVer }}"
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            KSU_VER="None"
+            SUS_VER="Not included"
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            KSU_VER="NyaSU SDK"
+            SUS_VER="Not included"
+          fi
           echo "KSU_VER=$KSU_VER" >> $GITHUB_ENV
           echo "SUS_VER=$SUS_VER" >> $GITHUB_ENV
+          for suffix in gki_android12_5_10 gki_android13_5_15 gki_android14_6_1 gki_android15_6_6 gki_android16_6_12; do
+            echo "COMMIT_HASH_${suffix}=" >> $GITHUB_ENV
+            echo "COMMIT_URL_${suffix}=" >> $GITHUB_ENV
+          done
 
           # 功能开关显示
           echo "LZ4_STATUS=${{ inputs.use_zram && '开启' || '未开启' }}" >> $GITHUB_ENV
           echo "BBG_STATUS=${{ inputs.use_bbg && '支持' || '不支持' }}" >> $GITHUB_ENV
-          if [[ "${{ inputs.use_kpm }}" == "true" ]]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ] || [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "KPM_STATUS=未包含" >> $GITHUB_ENV
+          elif [[ "${{ inputs.use_kpm }}" == "true" ]]; then
             echo "KPM_STATUS=支持" >> $GITHUB_ENV
           else
             echo "KPM_STATUS=未开启" >> $GITHUB_ENV
           fi
 
           # Hook 类型
-          if [ "${{ inputs.kernelsu_variant }}" = "SukiSU" ] || [ "${{ inputs.kernelsu_variant }}" = "ReSukiSU" ]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "SukiSU" ] || [ "${{ inputs.kernelsu_variant }}" = "BakaSU" ]; then
             echo "HOOK_TYPE=SUSFS Inline Hooks" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "HOOK_TYPE=NyaSU SDK" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "HOOK_TYPE=None" >> $GITHUB_ENV
           else
             echo "HOOK_TYPE=KPROBE Hooks" >> $GITHUB_ENV
           fi
@@ -381,19 +451,28 @@ jobs:
           # Mount 类型
           if [ "${{ inputs.kernelsu_variant }}" = "Official" ]; then
             echo "MOUNT_TYPE=OVERLAYFS" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "MOUNT_TYPE=NyaSU" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "MOUNT_TYPE=None" >> $GITHUB_ENV
           else
             echo "MOUNT_TYPE=Magic Mount" >> $GITHUB_ENV
           fi
 
           # 分支显示
-          if [ "${{ inputs.kernelsu_branch }}" = "Dev(开发)" ]; then
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            echo "BRANCH_INFO=None" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: Rootless" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            echo "BRANCH_INFO=main" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: NyaSU" >> $GITHUB_ENV
+          elif [ "${{ inputs.kernelsu_branch }}" = "Dev(开发)" ]; then
             echo "BRANCH_INFO=Dev" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
           else
             echo "BRANCH_INFO=Stable" >> $GITHUB_ENV
+            echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
           fi
-
-          # 发布标题
-          echo "RELEASE_NAME=GKI Kernel: ${KSU_NAME} ${KSU_VER} + SUSFS ${SUS_VER}" >> $GITHUB_ENV
 
       # ==================== 验证构建状态 ====================
       # 确保所有选中的构建任务都成功完成
@@ -412,6 +491,7 @@ jobs:
           check_build "${{ inputs.build_a14_6_1 || inputs.build_all }}" "build-a14-6-1" "${{ needs.build-a14-6-1.result }}"
           check_build "${{ inputs.build_a15_6_6 || inputs.build_all }}" "build-a15-6-6" "${{ needs.build-a15-6-6.result }}"
           check_build "${{ inputs.build_a16_6_12 || inputs.build_all }}" "build-a16-6-12" "${{ needs.build-a16-6-12.result }}"
+          check_build "${{ inputs.build_all }}" "build-a17-6-18" "${{ needs.build-a17-6-18.result }}"
           [[ "$failed" -ne 0 ]] && exit 1 || true
 
       # ==================== 检出代码 ====================
@@ -421,12 +501,11 @@ jobs:
       # ==================== 确定 KSU 分支 ====================
       # 根据用户选择确定实际的 Git 分支
       - name: 确定 KSU 分支
-        if: inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'ReSukiSU'
+        if: ${{ inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU' && (inputs.kernelsu_branch == 'Dev(开发)' || inputs.kernelsu_variant == 'SukiSU' || inputs.kernelsu_variant == 'BakaSU') }}
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") BRANCH="main" ;;
-            "SukiSU"|"ReSukiSU") BRANCH="main" ;;
-            "Next") BRANCH="dev" ;;
+            "SukiSU"|"BakaSU") BRANCH="main" ;;
             *) echo "错误: 未知变体" >&2; exit 1 ;;
           esac
           echo "KSU_BRANCH=$BRANCH" >> $GITHUB_ENV
@@ -434,12 +513,12 @@ jobs:
       # ==================== 获取 KernelSU 提交信息 ====================
       # 获取当前使用的 KernelSU 版本的 Git 提交信息
       - name: 获取 KernelSU 提交信息
+        if: inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU'
         run: |
           case "${{ inputs.kernelsu_variant }}" in
             "Official") REPO_URL="https://github.com/tiann/KernelSU.git"; REPO_URL2="tiann/KernelSU" ;;
-            "Next") REPO_URL="https://github.com/KernelSU-Next/KernelSU-Next.git"; REPO_URL2="KernelSU-Next/KernelSU-Next" ;;
             "SukiSU") REPO_URL="https://github.com/SukiSU-Ultra/SukiSU-Ultra.git"; REPO_URL2="SukiSU-Ultra/SukiSU-Ultra" ;;
-            "ReSukiSU") REPO_URL="https://github.com/ReSukiSU/ReSukiSU.git"; REPO_URL2="ReSukiSU/ReSukiSU" ;;
+            "BakaSU") REPO_URL="https://github.com/Baka-SU/BakaSU.git"; REPO_URL2="Baka-SU/BakaSU" ;;
           esac
 
           branch_input="${{ inputs.kernelsu_branch }}"
@@ -447,26 +526,28 @@ jobs:
             branch_input="Stable(标准)"
           fi
 
-          OFFICIAL_STABLE_REF="3f388ef137c78e1ca0c92c0ada3b8717cdcc4302"
-          SUKISU_STABLE_REF="a992f224f5ea5a69b56ba20e925379c9a226f2b2"
-          RESUKISU_STABLE_REF="3d790eaaabe9e7e33d938bbf836e0f247121e79e"
+          # 与 .github/scripts/resolve-ksu-ref.sh 的 Stable 层保持一致：同一 commit 在
+          # 两处独立维护，漂移会让 App 构建与发布链路编出不同的内核管理器。
+          OFFICIAL_STABLE_REF="08a3b087e49227c8a6731c5f1114998b5e25255b"
+          SUKISU_STABLE_REF="cf87e3f4ddd3f6e5464d85acf56aaa6950e70841"
+          # Baka-SU/BakaSU 上游（2026-09 由 ReSukiSU/ReSukiSU 改名而来）没有 dev 分支，
+          # 故 BAKASU_DEV_REF 直接继承 BAKASU_STABLE_REF，两者同为 main HEAD。
+          BAKASU_STABLE_REF="9dbce02e511ea6b6305a238b84e456f6a92e1d0b"
 
           OFFICIAL_DEV_REF="$OFFICIAL_STABLE_REF"
           SUKISU_DEV_REF="$SUKISU_STABLE_REF"
-          RESUKISU_DEV_REF="$RESUKISU_STABLE_REF"
+          BAKASU_DEV_REF="$BAKASU_STABLE_REF"
 
           case "$branch_input" in
             "Stable(标准)")
               OFFICIAL_REF="$OFFICIAL_STABLE_REF"
               SUKISU_REF="$SUKISU_STABLE_REF"
-              RESUKISU_REF="$RESUKISU_STABLE_REF"
-              NEXT_REF="main"
+              BAKASU_REF="$BAKASU_STABLE_REF"
               ;;
             "Dev(开发)")
               OFFICIAL_REF="$OFFICIAL_DEV_REF"
               SUKISU_REF="$SUKISU_DEV_REF"
-              RESUKISU_REF="$RESUKISU_DEV_REF"
-              NEXT_REF="dev"
+              BAKASU_REF="$BAKASU_DEV_REF"
               ;;
             *) echo "错误: 未知 KSU 分支 $branch_input" >&2; exit 1 ;;
           esac
@@ -474,8 +555,7 @@ jobs:
           case "${{ inputs.kernelsu_variant }}" in
             "Official") KSU_REF="$OFFICIAL_REF"; KSU_URL="https://github.com/$REPO_URL2/commit/$KSU_REF" ;;
             "SukiSU") KSU_REF="$SUKISU_REF"; KSU_URL="https://github.com/$REPO_URL2/commit/$KSU_REF" ;;
-            "ReSukiSU") KSU_REF="$RESUKISU_REF"; KSU_URL="https://github.com/$REPO_URL2/commit/$KSU_REF" ;;
-            "Next") KSU_REF="$NEXT_REF"; KSU_URL="https://github.com/$REPO_URL2/tree/$KSU_REF" ;;
+            "BakaSU") KSU_REF="$BAKASU_REF"; KSU_URL="https://github.com/$REPO_URL2/commit/$KSU_REF" ;;
             *) echo "错误: 未知变体" >&2; exit 1 ;;
           esac
 
@@ -485,6 +565,7 @@ jobs:
       # ==================== 获取 SUSFS 提交信息 ====================
       # 获取各版本 SUSFS 的 Git 提交信息
       - name: 获取 SUSFS 提交信息
+        if: inputs.kernelsu_variant != 'None' && inputs.kernelsu_variant != 'NyaSU'
         run: |
           GITLAB_OWNER="simonpunk"
           GITLAB_REPO="susfs4ksu"
@@ -532,6 +613,7 @@ jobs:
           append_target "${{ inputs.build_a14_6_1 || inputs.build_all }}" "Android 14 / 6.1"
           append_target "${{ inputs.build_a15_6_6 || inputs.build_all }}" "Android 15 / 6.6"
           append_target "${{ inputs.build_a16_6_12 || inputs.build_all }}" "Android 16 / 6.12"
+          append_target "${{ inputs.build_all }}" "Android 17 / 6.18"
           if [[ -z "$build_targets" ]]; then
             build_targets="未选择"
           fi
@@ -552,10 +634,21 @@ jobs:
             echo "- 未获取到本次构建对应的 SUSFS 提交信息" > susfs_commits.md
           fi
 
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ]; then
+            KSU_UPSTREAM_INFO="- **KernelSU:** not included in this rootless build"
+            SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in this rootless build"
+          elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            KSU_UPSTREAM_INFO="- **NyaSU:** cloned from main and integrated through the NyaSU SDK"
+            SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in the NyaSU build"
+          else
+            KSU_UPSTREAM_INFO="- $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)"
+            SUSFS_UPSTREAM_INFO="$(cat susfs_commits.md)"
+          fi
+
           cat > release_body.md << EOF
           ## GKI Kernel Release
 
-          **$KSU_NAME $KSU_VER** + **SUSFS $SUS_VER**
+          **$KSU_NAME** · **KernelSU $KSU_VER** · **SUSFS $SUS_VER**
 
           | 项目 | 内容 |
           |:---|:---|
@@ -583,8 +676,7 @@ jobs:
 
           | 文件类型 | 用途 |
           |:---|:---|
-          | \`*_kernel-*.zip\` | AnyKernel3 内核刷入包 |
-          | \`*.img\` | boot、vendor_boot 等镜像文件 |
+          | \`*.bundle.zip\` | 已签名的 AnyKernel3 / boot 镜像刷入包 |
           | \`*.apk\` | KernelSU 管理器 |
           | \`susfs-*.zip\` | SUSFS 配套模块 |
           ---
@@ -619,11 +711,11 @@ jobs:
 
           **KernelSU**
 
-          - $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)
+          $KSU_UPSTREAM_INFO
 
           **SUSFS4KSU**
 
-          $(cat susfs_commits.md)
+          $SUSFS_UPSTREAM_INFO
 
           </details>
 
@@ -639,6 +731,17 @@ jobs:
       - name: 生成版本标签
         run: |
           # 获取 SUSFS 版本，如果 get-manager 被跳过则使用默认值
+          if [ "${{ inputs.kernelsu_variant }}" = "None" ] || [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+            tag_prefix="rootless"
+            if [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
+              tag_prefix="nyasu"
+            fi
+            NEW_TAG="${tag_prefix}-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
+            echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
+            git tag "$NEW_TAG"
+            git push --tags
+            exit 0
+          fi
           SUS_VERSION="${{ needs.get-manager.outputs.susVer }}"
           if [ -z "$SUS_VERSION" ]; then
             echo "警告: 未获取到 SUSFS 版本，使用默认版本号"
@@ -678,34 +781,64 @@ jobs:
             --notes-file release_body.md \
             $PRERELEASE_FLAG
 
+      - name: 准备 Release 合规包
+        run: |
+          set -euo pipefail
+          mkdir -p release-bundles
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("downloaded-artifacts")
+          manager_assets = []
+          kernel_assets = []
+
+          for file in sorted(root.rglob("*")):
+              if not file.is_file():
+                  continue
+              rel = file.relative_to(root)
+              rel_posix = rel.as_posix()
+              top = rel.parts[0] if rel.parts else ""
+              if "-Rejects/" in rel_posix:
+                  continue
+
+              if file.suffix.lower() == ".apk" or top.startswith("susfs-"):
+                  manager_assets.append(str(file))
+                  continue
+
+              if "_kernel-" in top and file.name.endswith(".bundle.zip"):
+                  kernel_assets.append(str(file))
+
+          Path("release-manager-module-bundles.txt").write_text(
+              "".join(f"{path}\n" for path in manager_assets),
+              encoding="utf-8"
+          )
+          Path("release-kernel-bundles.txt").write_text(
+              "".join(f"{path}\n" for path in kernel_assets),
+              encoding="utf-8"
+          )
+          PY
+
       # ==================== 上传管理器和模块 ====================
       - name: 上传管理器和 SUSFS 模块
         continue-on-error: true
         run: |
-          echo "准备上传 APK 与 SUSFS 模块..."
-          apk_count=$(find ./downloaded-artifacts -type f -name "*.apk" | wc -l || true)
-          sus_count=$(find ./downloaded-artifacts -type f -path "./downloaded-artifacts/susfs-*/*" | wc -l || true)
-          echo "APK files: ${apk_count}"
-          echo "SUSFS files: ${sus_count}"
-          find ./downloaded-artifacts -type f -name "*.apk" -print0 | \
-          while IFS= read -r -d '' f; do
+          echo "准备上传 APK 与 SUSFS 模块合规包..."
+          bundle_count=$(wc -l < release-manager-module-bundles.txt | tr -d '[:space:]')
+          echo "Bundle files: ${bundle_count}"
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
             gh release upload "$NEW_TAG" "$f" || true
-          done
-          find ./downloaded-artifacts -type f -path "./downloaded-artifacts/susfs-*/*" -print0 | \
-          while IFS= read -r -d '' f; do
-            gh release upload "$NEW_TAG" "$f" || true
-          done
+          done < release-manager-module-bundles.txt
 
       # ==================== 上传内核产物 ====================
       - name: 上传内核产物
         run: |
-          for file in ./downloaded-artifacts/*_kernel-*/*; do
-            [ -d "$file" ] && continue
-            # 跳过 -Rejects 目录中的文件（已在 collect-rejects 中汇总处理）
-            [[ "$file" == *-Rejects/* ]] && continue
+          while IFS= read -r file; do
+            [ -f "$file" ] || continue
             echo "上传 $file..."
             gh release upload "$NEW_TAG" "$file"
-          done
+          done < release-kernel-bundles.txt
 
       # ==================== 构建摘要 ====================
       - name: 构建摘要

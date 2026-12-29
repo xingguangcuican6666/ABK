@@ -1,0 +1,27 @@
+package com.abk.kernel.data.model
+
+internal val overlayIconNames = setOf(
+    "access_time", "account_circle", "adb", "add", "admin_panel_settings",
+    "apps", "archive", "arrow_back", "arrow_drop_down", "article",
+    "auto_awesome", "blur_on", "brightness_medium", "bug_report", "build",
+    "calendar_today", "call_split", "cancel", "check", "check_circle",
+    "check_circle_outline", "chevron_right", "close", "cloud_download", "cloud_off",
+    "cloud_upload", "code", "computer", "content_copy", "dark_mode",
+    "dashboard", "data_object", "delete", "delete_sweep", "description",
+    "dns", "done", "download", "edit", "error",
+    "expand_less", "expand_more", "extension", "filter_list", "flash_on",
+    "folder", "folder_delete", "folder_open", "folder_special", "fork_right",
+    "gavel", "history", "home", "image", "inbox",
+    "info", "insert_drive_file", "install_mobile", "inventory2", "key",
+    "keyboard_arrow_down", "keyboard_arrow_up", "language", "library_books", "light_mode",
+    "link", "lock", "lock_open", "logout", "memory",
+    "more_vert", "notifications", "open_in_browser", "open_in_new", "palette",
+    "password", "person", "phone_android", "play_arrow", "public",
+    "queue", "radio_button_unchecked", "refresh", "remove_circle", "remove_moderator",
+    "replay", "restart_alt", "rocket_launch", "route", "run_circle",
+    "schedule", "search", "security", "settings", "share",
+    "shield", "source", "speed", "star", "storage",
+    "swap_horiz", "swipe_left", "sync", "system_update", "terminal",
+    "timer", "tune", "unfold_more", "upload_file", "verified",
+    "verified_user", "visibility", "warning", "web", "widgets",
+)

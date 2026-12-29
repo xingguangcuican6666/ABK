@@ -1,0 +1,7 @@
+id=abk_packager_anykernel3
+name=anykernel3
+version=1.0
+versionCode=1
+abkSchema=1
+abkType=packager
+abkTargets=oneplus

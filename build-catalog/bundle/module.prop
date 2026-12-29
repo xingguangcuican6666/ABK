@@ -1,0 +1,7 @@
+id=abk_packager_bundle
+name=bundle
+version=1.0
+versionCode=1
+abkSchema=1
+abkType=packager
+abkTargets=gki,custom_source

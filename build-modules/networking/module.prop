@@ -1,0 +1,11 @@
+id=abk_networking
+name=IPSet + BBR
+version=1.0
+description=应用 Networking 增强 (IPSet + BBR)
+versionCode=100
+priority=50
+abkTargets=gki,custom_source
+abkSchema=1
+abkType=feature
+abkFlag=ABK_FEATURE_USE_NETWORKING
+abkInput=use_networking

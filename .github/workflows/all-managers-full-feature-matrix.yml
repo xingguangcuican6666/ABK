@@ -1,0 +1,287 @@
+name: Root 插件跨平台全矩阵编译
+
+permissions:
+  contents: write
+  actions: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_scope:
+        description: "构建范围"
+        required: true
+        type: choice
+        options:
+          - Both
+          - GKI
+          - OnePlus
+        default: Both
+      root_variants:
+        description: "Root 标识，逗号分隔（如 Official,BakaSU），留空自动发现全部方案"
+        type: string
+        required: false
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
+        required: false
+        type: string
+        default: ""
+      kernelsu_branch:
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
+        required: true
+        type: choice
+        options:
+          - "Stable(标准)"
+        default: "Stable(标准)"
+      version:
+        description: "GKI 自定义版本名 (可选)"
+        required: false
+        type: string
+        default: ""
+      revision:
+        description: "GKI 修订版本 (如 r11，仅 5.10 需要)"
+        required: false
+        type: string
+        default: "r11"
+      build_time:
+        description: "GKI 自定义构建时间 (可选，N或留空=当前UTC)"
+        required: false
+        type: string
+        default: "Sun Dec 01 08:10:00 UTC 2024"
+      kpm_password:
+        description: "GKI 自定义 KPM 超级密码（留空=使用默认密码）"
+        required: false
+        type: string
+        default: ""
+      enable_susfs:
+        description: "SUSFS（兼容参数，当前矩阵固定关闭）"
+        required: false
+        type: boolean
+        default: false
+      use_zram:
+        description: "GKI 启用 ZRAM 增强算法（6.12/6.18 跳过 legacy LZ4K 栈）"
+        required: false
+        type: boolean
+        default: true
+      zram_full_algo:
+        description: "GKI 启用 ZRAM 完整算法支持（6.12/6.18 自动跳过 legacy LZ4K/LZ4KD/LZ4K_OPLUS）"
+        required: false
+        type: boolean
+        default: true
+      zram_extra_algos:
+        description: "GKI 自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；6.12/6.18 会忽略 lz4k/lz4kd/lz4k_oplus）"
+        required: false
+        type: string
+        default: ""
+      use_bbg:
+        description: "GKI 启用 BBG 防格机"
+        required: false
+        type: boolean
+        default: true
+      use_ddk:
+        description: "GKI 启用 DDK 防格机 LSM"
+        required: false
+        type: boolean
+        default: true
+      use_ntsync:
+        description: "GKI 启用 NTsync"
+        required: false
+        type: boolean
+        default: true
+      use_networking:
+        description: "GKI 启用网络增强（IPSet + BBR）"
+        required: false
+        type: boolean
+        default: true
+      use_kpm:
+        description: "KPM（兼容参数，当前矩阵固定关闭）"
+        required: false
+        type: boolean
+        default: false
+      use_rekernel:
+        description: "GKI 启用 Re-Kernel 驱动"
+        required: false
+        type: boolean
+        default: true
+      supp_op:
+        description: "GKI 启用一加 8E 支持"
+        required: false
+        type: boolean
+        default: true
+      virtualization_support:
+        description: "GKI 虚拟化支持"
+        required: false
+        type: choice
+        options:
+          - "off"
+          - "on"
+          - "678"
+          - "123"
+          - "345"
+        default: "on"
+      custom_kernel_options:
+        description: "GKI 自定义内核选项（每行一条 Kconfig/defconfig 片段）"
+        required: false
+        type: string
+        default: ""
+      upload_aux_artifacts:
+        description: "GKI 上传辅助产物"
+        required: false
+        type: boolean
+        default: false
+      oneplus_options_json:
+        description: "OnePlus 专属开关 JSON；留空或 {} 使用默认"
+        required: false
+        type: string
+        default: '{"enable_susfs":false,"use_kpm":false,"use_lz4kd":true,"use_bbg":true,"use_bbr":true,"use_proxy_optimization":true,"use_unicode_bypass":true}'
+
+jobs:
+  prepare-variant-matrix:
+    name: 准备 Root 方案矩阵
+    runs-on: ubuntu-latest
+    outputs:
+      gki_matrix: ${{ steps.variant-matrix.outputs.gki_matrix }}
+      gki_count: ${{ steps.variant-matrix.outputs.gki_count }}
+      oneplus_matrix: ${{ steps.variant-matrix.outputs.oneplus_matrix }}
+      oneplus_count: ${{ steps.variant-matrix.outputs.oneplus_count }}
+      oneplus_enable_susfs: ${{ steps.variant-matrix.outputs.oneplus_enable_susfs }}
+      oneplus_use_kpm: ${{ steps.variant-matrix.outputs.oneplus_use_kpm }}
+      oneplus_use_lz4kd: ${{ steps.variant-matrix.outputs.oneplus_use_lz4kd }}
+      oneplus_use_bbg: ${{ steps.variant-matrix.outputs.oneplus_use_bbg }}
+      oneplus_use_bbr: ${{ steps.variant-matrix.outputs.oneplus_use_bbr }}
+      oneplus_use_proxy_optimization: ${{ steps.variant-matrix.outputs.oneplus_use_proxy_optimization }}
+      oneplus_use_unicode_bypass: ${{ steps.variant-matrix.outputs.oneplus_use_unicode_bypass }}
+    steps:
+      - name: 检出代码仓库
+        uses: actions/checkout@v6
+
+      - name: 生成 Root 方案矩阵
+        id: variant-matrix
+        shell: bash
+        env:
+          MATRIX_ROOT_VARIANTS: ${{ inputs.root_variants || '' }}
+          MATRIX_MODULES: ${{ inputs.nyasu_modules || '' }}
+          MATRIX_BUILD_SCOPE: ${{ inputs.build_scope }}
+          MATRIX_ONEPLUS_OPTIONS_JSON: ${{ inputs.oneplus_options_json || '{}' }}
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          sys.path.insert(0, ".github/scripts")
+          from root_matrix import matrices
+
+          oneplus_defaults = {
+              "enable_susfs": False,
+              "use_kpm": False,
+              "use_lz4kd": False,
+              "use_bbg": True,
+              "use_bbr": False,
+              "use_proxy_optimization": True,
+              "use_unicode_bypass": False,
+          }
+
+          def bool_value(key, value):
+              if isinstance(value, bool):
+                  return value
+              if isinstance(value, str) and value.lower() in {"true", "false"}:
+                  return value.lower() == "true"
+              raise SystemExit(f"OnePlus option {key} must be a boolean")
+
+          oneplus_options = dict(oneplus_defaults)
+          raw_oneplus_options = os.environ.get("MATRIX_ONEPLUS_OPTIONS_JSON", "").strip()
+          if raw_oneplus_options and raw_oneplus_options != "{}":
+              try:
+                  user_options = json.loads(raw_oneplus_options)
+              except json.JSONDecodeError as exc:
+                  raise SystemExit(f"Invalid oneplus_options_json: {exc}") from exc
+              if not isinstance(user_options, dict):
+                  raise SystemExit("oneplus_options_json must be a JSON object")
+              for key, value in user_options.items():
+                  if key not in oneplus_defaults:
+                      raise SystemExit(
+                          "Unknown OnePlus option: "
+                          f"{key}. Allowed: {', '.join(oneplus_defaults)}"
+                      )
+                  oneplus_options[key] = bool_value(key, value)
+
+          build_scope = os.environ.get("MATRIX_BUILD_SCOPE", "Both")
+          plans = matrices(build_scope)
+          oneplus_options.update(enable_susfs=False, use_kpm=False)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for target, rows in plans.items():
+                  matrix_json = json.dumps({"include": rows}, separators=(",", ":"))
+                  output.write(f"{target}_matrix={matrix_json}\n")
+                  output.write(f"{target}_count={len(rows)}\n")
+              for key, value in oneplus_options.items():
+                  output.write(f"oneplus_{key}={str(value).lower()}\n")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Root 插件跨平台全矩阵编译\n\n")
+              summary.write(f"- 构建范围: {build_scope}\n")
+              for target, rows in plans.items():
+                  summary.write(f"- {target}: {', '.join(r['ksu_variant'] for r in rows) or '跳过'}\n")
+              summary.write("- OnePlus 专属开关:\n")
+              for key in oneplus_defaults:
+                  summary.write(f"  - {key}: {oneplus_options[key]}\n")
+
+          print(plans)
+          PY
+
+  build-gki-full-matrix:
+    name: "GKI · ${{ matrix.ksu_variant }}"
+    needs: prepare-variant-matrix
+    if: ${{ inputs.build_scope != 'OnePlus' && needs.prepare-variant-matrix.outputs.gki_count != '0' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.gki_matrix) }}
+    uses: ./.github/workflows/kernel-full-feature-matrix.yml
+    secrets: inherit
+    with:
+      kernelsu_variant: ${{ matrix.ksu_variant }}
+      kernelsu_branch: ${{ inputs.kernelsu_branch }}
+      version: ${{ inputs.version }}
+      revision: ${{ inputs.revision }}
+      build_time: ${{ inputs.build_time }}
+      kpm_password: ${{ inputs.kpm_password }}
+      enable_susfs: ${{ inputs.enable_susfs }}
+      use_zram: ${{ inputs.use_zram }}
+      zram_full_algo: ${{ inputs.zram_full_algo }}
+      zram_extra_algos: ${{ inputs.zram_extra_algos }}
+      use_bbg: ${{ inputs.use_bbg }}
+      use_ddk: ${{ inputs.use_ddk }}
+      use_ntsync: ${{ inputs.use_ntsync }}
+      use_networking: ${{ inputs.use_networking }}
+      use_kpm: ${{ inputs.use_kpm }}
+      use_rekernel: ${{ inputs.use_rekernel }}
+      supp_op: ${{ inputs.supp_op }}
+      virtualization_support: ${{ inputs.virtualization_support }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
+      upload_aux_artifacts: ${{ inputs.upload_aux_artifacts }}
+      trigger_release: false
+
+  build-oneplus-full-matrix:
+    name: "OnePlus · ${{ matrix.ksu_variant }}"
+    needs: prepare-variant-matrix
+    if: ${{ inputs.build_scope != 'GKI' && needs.prepare-variant-matrix.outputs.oneplus_count != '0' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.prepare-variant-matrix.outputs.oneplus_matrix) }}
+    uses: ./.github/workflows/oneplus-full-feature-matrix.yml
+    secrets: inherit
+    with:
+      kernelsu_variant: ${{ matrix.ksu_variant }}
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      enable_susfs: ${{ needs.prepare-variant-matrix.outputs.oneplus_enable_susfs == 'true' }}
+      use_kpm: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_kpm == 'true' }}
+      use_lz4kd: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_lz4kd == 'true' }}
+      use_bbg: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_bbg == 'true' }}
+      use_bbr: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_bbr == 'true' }}
+      use_proxy_optimization: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_proxy_optimization == 'true' }}
+      use_unicode_bypass: ${{ needs.prepare-variant-matrix.outputs.oneplus_use_unicode_bypass == 'true' }}

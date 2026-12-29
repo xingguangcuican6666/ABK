@@ -2,17 +2,28 @@
 
 package com.abk.kernel.ui.theme
 
-import android.app.Activity
 import android.os.Build
+import com.abk.kernel.utils.findActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.abk.ui.Graphite
+import dev.abk.ui.Paper
+import dev.abk.ui.AbkTheme as ControlsTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.expressiveLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -24,12 +35,17 @@ import com.google.android.material.color.utilities.CorePalette
 import com.google.android.material.color.utilities.TonalPalette
 
 val LocalUiSurfaceAlpha = staticCompositionLocalOf { 1f }
+val LocalAppBackgroundEnabled = staticCompositionLocalOf { false }
 
 @Composable
 fun uiSurfaceColor(color: Color): Color {
     val alpha = LocalUiSurfaceAlpha.current
     return if (alpha >= 0.995f) color else color.copy(alpha = color.alpha * alpha)
 }
+
+@Composable
+fun appPageBackgroundColor(color: Color): Color =
+    if (LocalAppBackgroundEnabled.current) Color.Transparent else color
 
 @Composable
 fun AbkTheme(
@@ -45,23 +61,40 @@ fun AbkTheme(
         else -> isSystemInDarkTheme()
     }
 
+    val base = if (darkTheme) Graphite else Paper
     val context = LocalContext.current
     val useDynamicColor = dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
+    val source = when {
         useDynamicColor -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        else -> customExpressiveColorScheme(
+        else -> customColorScheme(
             darkTheme = darkTheme,
             themeColorArgb = customThemeColorArgb,
             accentColorArgb = customAccentColorArgb
         )
     }
 
+    // Preserve the user's accent source while keeping the shell neutral.
+    val custom = useDynamicColor || customThemeColorArgb != null
+    val accent = if (custom) source.primary else base.accent
+    val controls = base.copy(accent = accent, onAccent = if (custom) source.onPrimary else base.onAccent)
+    val colorScheme = source.copy(
+        primary = controls.accent, onPrimary = controls.onAccent,
+        background = base.background, onBackground = base.ink,
+        surface = base.background, onSurface = base.ink, onSurfaceVariant = base.muted,
+        surfaceContainerLowest = base.background, surfaceContainerLow = base.panel,
+        surfaceContainer = base.panel,
+        surfaceContainerHigh = androidx.compose.ui.graphics.lerp(base.panel, base.ink, .045f),
+        surfaceContainerHighest = androidx.compose.ui.graphics.lerp(base.panel, base.ink, .08f),
+        surfaceVariant = androidx.compose.ui.graphics.lerp(base.panel, base.ink, .08f),
+        outlineVariant = androidx.compose.ui.graphics.lerp(base.panel, base.ink, .15f)
+    )
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    val activity = context.findActivity()
+    if (activity != null && !view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
+            val window = activity.window
             window.statusBarColor = colorScheme.surface.toArgb()
             window.navigationBarColor = colorScheme.surface.toArgb()
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
@@ -69,19 +102,37 @@ fun AbkTheme(
         }
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
-        content = content
+    ControlsTheme(controls) {
+        MaterialTheme(colorScheme = colorScheme, shapes = AppShapes, typography = AppType,
+            motionScheme = MotionScheme.standard()) {
+            CompositionLocalProvider(LocalContentColor provides base.ink, content = content)
+        }
+    }
+}
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(7.dp), small = RoundedCornerShape(11.dp),
+    medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(22.dp)
+)
+
+private val AppType = Typography().run {
+    copy(
+        headlineLarge = headlineLarge.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold),
+        titleLarge = titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+        titleMedium = titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+        bodyLarge = bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
+        bodyMedium = bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
     )
 }
 
-private fun customExpressiveColorScheme(
+private fun customColorScheme(
     darkTheme: Boolean,
     themeColorArgb: Int?,
     accentColorArgb: Int?
 ): ColorScheme {
-    val base = if (darkTheme) darkColorScheme() else expressiveLightColorScheme()
+    val base = if (darkTheme) darkColorScheme() else lightColorScheme()
     val themeSeed = themeColorArgb ?: base.primary.toArgb()
     val primaryCore = CorePalette.of(themeSeed)
     val accentCore = accentColorArgb?.let { CorePalette.contentOf(it) }

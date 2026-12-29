@@ -1,0 +1,9 @@
+id=abk_control
+name=ABK Control
+version=1.0
+versionCode=100
+priority=90
+abkSchema=1
+abkType=feature
+abkRoots=Official,BakaSU,SukiSU
+abkControlCommit=097cb7ffe55e383094faad1b7f97c26e4ed141e4

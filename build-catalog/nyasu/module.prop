@@ -1,0 +1,8 @@
+id=abk_root_nyasu
+name=nyasu
+version=1.0
+versionCode=1
+abkSchema=1
+abkType=root
+abkTargets=gki,custom_source,oneplus
+abkVariant=NyaSU

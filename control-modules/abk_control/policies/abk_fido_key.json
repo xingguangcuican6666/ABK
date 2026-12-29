@@ -1,0 +1,6 @@
+{
+  "op": "replace",
+  "path": "KernelSU/kernel/selinux/rules.c",
+  "old": "    // Allow all binder transactions\n",
+  "new": "    /* ABK FIDO: allow kernel domain access to the persisted metadata store. */\n    ksu_allow(db, \"kernel\", \"metadata_file\", \"dir\", \"search\");\n    ksu_allow(db, \"kernel\", \"metadata_file\", \"file\", \"open\");\n    ksu_allow(db, \"kernel\", \"metadata_file\", \"file\", \"read\");\n    ksu_allow(db, \"kernel\", \"metadata_file\", \"file\", \"write\");\n    ksu_allow(db, \"kernel\", \"metadata_file\", \"file\", \"getattr\");\n\n    // Allow all binder transactions\n"
+}

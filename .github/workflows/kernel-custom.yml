@@ -18,6 +18,7 @@ on:
           - android14
           - android15
           - android16
+          - android17
         default: android12
       kernel_version:
         description: "内核版本"
@@ -29,6 +30,7 @@ on:
           - "6.1"
           - "6.6"
           - "6.12"
+          - "6.18"
         default: "5.10"
       sub_level:
         description: "子版本号 (如 66, 198, X)"
@@ -53,20 +55,18 @@ on:
         type: choice
         options:
           - None
+          - NyaSU
           - Official
-          #- Next
+          - BakaSU
           - SukiSU
-          - ReSukiSU
-        default: ReSukiSU
+        default: None
       kernelsu_branch:
-        description: "KSU 分支"
+        description: "兼容字段，Root 实现使用仓库内指定版本"
         required: true
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Custom(自定义)
-        default: Stable(标准)
+          - "Stable(标准)"
+        default: "Stable(标准)"
 
       # ==================== 可选配置 ====================
       custom_ref:
@@ -85,7 +85,7 @@ on:
 
       # ==================== 虚拟化支持配置 ====================
       virtualization_support:
-        description: "虚拟化支持 (5.10~6.6: 槽位补丁, 6.12: 开/关)"
+        description: "虚拟化支持 (5.10~6.6: 槽位补丁, 6.12/6.18: 开/关)"
         required: false
         type: choice
         options:
@@ -133,7 +133,7 @@ on:
         type: boolean
         default: false
       cancel_susfs:
-        description: "禁用 SUSFS"
+        description: "禁用 SUSFS（android17/6.18 会自动禁用：susfs4ksu 暂无 6.18 分支）"
         required: true
         type: boolean
         default: false
@@ -145,12 +145,12 @@ on:
 
       # ==================== ZRAM 扩展选项 ====================
       zram_full_algo:
-        description: "启用 ZRAM 完整算法支持（LZO/LZ4/LZ4HC/LZ4K/LZ4KD/DEFLATE/842/ZSTD，默认 lzo-rle）"
+        description: "启用 ZRAM 完整算法支持（6.12/6.18 自动跳过 legacy LZ4K/LZ4KD/LZ4K_OPLUS）"
         required: false
         type: boolean
         default: false
       zram_extra_algos:
-        description: "自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；仅在未启用完整算法时生效）"
+        description: "自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；6.12/6.18 会忽略 lz4k/lz4kd/lz4k_oplus）"
         required: false
         type: string
         default: ""
@@ -162,14 +162,14 @@ on:
         type: string
         default: ""
 
-      # ==================== 自定义外部模块 ====================
-      use_custom_external_modules:
-        description: "启用自定义外部模块注入"
+      # ==================== NyaSU 模块仓库 ====================
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
         required: false
-        type: boolean
-        default: false
-      custom_external_modules:
-        description: "自定义外部模块（链接;阶段，用 | 分隔多个，如 https://github.com/user/mod;after_patch|https://github.com/user/mod2;before_build）"
+        type: string
+        default: ""
+      custom_kernel_options:
+        description: "自定义内核选项（每行一条 Kconfig/defconfig 片段）"
         required: false
         type: string
         default: ""
@@ -186,28 +186,22 @@ jobs:
       os_patch_level: ${{ inputs.os_patch_level }}
       revision: ${{ inputs.revision || '' }}
       ksu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
+      ksu_branch: "Stable(标准)"
       custom_ref: ${{ inputs.custom_ref || '' }}
       version: ${{ inputs.version || '' }}
       build_time: ${{ inputs.build_time || '' }}
       use_zram: ${{ inputs.use_zram }}
-      use_bbg: ${{ inputs.use_bbg }}
+      use_bbg: ${{ inputs.use_bbg && !(inputs.android_version == 'android17' && inputs.kernel_version == '6.18') }}
       use_ddk: ${{ inputs.use_ddk }}
       use_ntsync: ${{ inputs.use_ntsync || false }}
       use_networking: ${{ inputs.use_networking || false }}
-      use_kpm: ${{ inputs.use_kpm }}
+      use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel || false }}
-      supp_op: ${{ inputs.supp_op || false }}
-      enable_susfs: ${{ !inputs.cancel_susfs }}
+      supp_op: ${{ inputs.supp_op && !(inputs.android_version == 'android17' && inputs.kernel_version == '6.18') }}
+      enable_susfs: false
       virtualization_support: ${{ inputs.virtualization_support || 'off' }}
       zram_full_algo: ${{ inputs.zram_full_algo || false }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
-      kpm_password: ${{ inputs.kpm_password || '' }}
-      use_custom_external_modules: ${{ inputs.use_custom_external_modules || false }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
-
-  get-ksu-manager:
-    uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
-    with:
-      kernelsu_variant: ${{ inputs.kernelsu_variant }}
+      kpm_password: ""
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}

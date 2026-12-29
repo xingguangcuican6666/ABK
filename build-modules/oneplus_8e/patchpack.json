@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "steps": [
+    {
+      "op": "copy",
+      "source": "files/hmbird_patch.c",
+      "path": "common/drivers/hmbird_patch.c"
+    },
+    {
+      "op": "append",
+      "path": "common/drivers/Makefile",
+      "text": "obj-y += hmbird_patch.o"
+    }
+  ],
+  "kernels": [
+    "5.10",
+    "5.15",
+    "6.1",
+    "6.6",
+    "6.12"
+  ]
+}

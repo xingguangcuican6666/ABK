@@ -8,23 +8,23 @@ on:
   workflow_dispatch:
     inputs:
       kernelsu_variant:
-        description: "KernelSU 变体"
+        description: "Root 方案"
         required: true
         type: choice
         options:
+          - None
+          - NyaSU
           - Official
-          - ReSukiSU
+          - BakaSU
           - SukiSU
-        default: ReSukiSU
+        default: None
       kernelsu_branch:
-        description: "KSU 分支"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
         required: true
         type: choice
         options:
-          - Stable(标准)
-          - Dev(开发)
-          - Custom(自定义)
-        default: Dev(开发)
+          - "Stable(标准)"
+        default: "Stable(标准)"
       version:
         description: "自定义版本名 (可选)"
         required: false
@@ -45,23 +45,28 @@ on:
         required: false
         type: string
         default: ""
+      nyasu_modules:
+        description: "构建模块仓库（每行一个仓库 URL，None 只应用匹配的 Linux 补丁）"
+        required: false
+        type: string
+        default: ""
       enable_susfs:
-        description: "启用 SUSFS"
+        description: "SUSFS（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_zram:
-        description: "启用 ZRAM 增强算法（6.12 会自动关闭）"
+        description: "启用 ZRAM 增强算法（6.12/6.18 跳过 legacy LZ4K 栈）"
         required: false
         type: boolean
         default: true
       zram_full_algo:
-        description: "启用 ZRAM 完整算法支持（6.12 会自动关闭）"
+        description: "启用 ZRAM 完整算法支持（6.12/6.18 自动跳过 legacy LZ4K/LZ4KD/LZ4K_OPLUS）"
         required: false
         type: boolean
         default: true
       zram_extra_algos:
-        description: "自定义 ZRAM 算法（逗号分隔，仅未启用完整算法时生效）"
+        description: "自定义 ZRAM 算法（逗号分隔，如 lzo,lz4,deflate,zstd；6.12/6.18 会忽略 lz4k/lz4kd/lz4k_oplus）"
         required: false
         type: string
         default: ""
@@ -86,10 +91,10 @@ on:
         type: boolean
         default: true
       use_kpm:
-        description: "启用 KPM 功能"
+        description: "KPM（兼容参数，当前矩阵固定关闭）"
         required: false
         type: boolean
-        default: true
+        default: false
       use_rekernel:
         description: "启用 Re-Kernel 驱动"
         required: false
@@ -101,7 +106,7 @@ on:
         type: boolean
         default: true
       virtualization_support:
-        description: "虚拟化支持 (5.10~6.6: 槽位补丁, 6.12: 开/关；on 在 5.10~6.6 自动使用 678)"
+        description: "虚拟化支持 (5.10~6.6: 槽位补丁, 6.12/6.18: 开/关；on 在 5.10~6.6 自动使用 678)"
         required: false
         type: choice
         options:
@@ -111,16 +116,109 @@ on:
           - "123"
           - "345"
         default: "off"
-      use_custom_external_modules:
-        description: "启用自定义外部模块注入"
-        required: false
-        type: boolean
-        default: false
-      custom_external_modules:
-        description: "自定义外部模块（repo;stage|repo;stage，stage=after_patch/before_build）"
+      custom_kernel_options:
+        description: "自定义内核选项（每行一条 Kconfig/defconfig 片段）"
         required: false
         type: string
         default: ""
+      upload_aux_artifacts:
+        description: "上传辅助产物"
+        required: false
+        type: boolean
+        default: false
+      trigger_release:
+        description: "触发补发 Release"
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      kernelsu_variant:
+        required: true
+        type: string
+      kernelsu_branch:
+        required: true
+        type: string
+      version:
+        required: false
+        type: string
+        default: ""
+      revision:
+        required: false
+        type: string
+        default: "r11"
+      nyasu_modules:
+        required: false
+        type: string
+        default: ""
+      build_time:
+        required: false
+        type: string
+        default: "Sun Dec 01 08:10:00 UTC 2024"
+      kpm_password:
+        required: false
+        type: string
+        default: ""
+      enable_susfs:
+        required: false
+        type: boolean
+        default: true
+      use_zram:
+        required: false
+        type: boolean
+        default: true
+      zram_full_algo:
+        required: false
+        type: boolean
+        default: true
+      zram_extra_algos:
+        required: false
+        type: string
+        default: ""
+      use_bbg:
+        required: false
+        type: boolean
+        default: true
+      use_ddk:
+        required: false
+        type: boolean
+        default: true
+      use_ntsync:
+        required: false
+        type: boolean
+        default: true
+      use_networking:
+        required: false
+        type: boolean
+        default: true
+      use_kpm:
+        required: false
+        type: boolean
+        default: true
+      use_rekernel:
+        required: false
+        type: boolean
+        default: true
+      supp_op:
+        required: false
+        type: boolean
+        default: true
+      virtualization_support:
+        required: false
+        type: string
+        default: "off"
+      custom_kernel_options:
+        required: false
+        type: string
+        default: ""
+      upload_aux_artifacts:
+        required: false
+        type: boolean
+        default: false
+      trigger_release:
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   prepare-matrix:
@@ -137,11 +235,14 @@ jobs:
         id: kernel-matrix
         shell: bash
         env:
+          MATRIX_MODULES: ${{ inputs.nyasu_modules || '' }}
           MATRIX_KSU_VARIANT: ${{ inputs.kernelsu_variant }}
-          MATRIX_KSU_BRANCH: ${{ inputs.kernelsu_branch }}
+          MATRIX_KSU_BRANCH: "Stable(标准)"
+          MATRIX_EFFECTIVE_USE_KPM: false
+          MATRIX_EFFECTIVE_KPM_PASSWORD: ""
           MATRIX_REVISION: ${{ inputs.revision || '' }}
           MATRIX_BUILD_TIME: ${{ inputs.build_time || '' }}
-          MATRIX_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          MATRIX_ENABLE_SUSFS: false
           MATRIX_USE_ZRAM: ${{ inputs.use_zram }}
           MATRIX_ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
           MATRIX_ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos || '' }}
@@ -150,12 +251,11 @@ jobs:
           MATRIX_VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
           MATRIX_USE_NTSYNC: ${{ inputs.use_ntsync }}
           MATRIX_USE_NETWORKING: ${{ inputs.use_networking }}
-          MATRIX_USE_KPM: ${{ inputs.use_kpm }}
-          MATRIX_KPM_PASSWORD: ${{ inputs.kpm_password || '' }}
+          MATRIX_USE_KPM: false
+          MATRIX_KPM_PASSWORD: ""
           MATRIX_USE_REKERNEL: ${{ inputs.use_rekernel }}
           MATRIX_SUPP_OP: ${{ inputs.supp_op }}
-          MATRIX_USE_CUSTOM_EXTERNAL_MODULES: ${{ inputs.use_custom_external_modules }}
-          MATRIX_CUSTOM_EXTERNAL_MODULES: ${{ inputs.custom_external_modules || '' }}
+          MATRIX_UPLOAD_AUX_ARTIFACTS: ${{ inputs.upload_aux_artifacts }}
         run: |
           set -euo pipefail
 
@@ -175,6 +275,10 @@ jobs:
           if not match:
               raise SystemExit("KNOWN_KERNEL_PAIRS block not found in build.yml")
 
+          import sys
+          sys.path.insert(0, ".github/scripts")
+          from root_matrix import row_filter
+          accepts = row_filter("gki")
           latest = {}
           for raw_line in match.group(1).splitlines():
               line = raw_line.strip()
@@ -193,7 +297,12 @@ jobs:
                   "kernel_version": kernel_version,
                   "sub_level": sub_level,
                   "os_patch_level": os_patch_level,
+                  "line_supported": not (
+                      android_version == "android17" and kernel_version == "6.18"
+                  ),
               }
+              if not accepts(row):
+                  continue
               key = (android_version, kernel_version, sub_level)
               if key not in latest or os_patch_level > latest[key]["os_patch_level"]:
                   latest[key] = row
@@ -204,6 +313,7 @@ jobs:
               "android14": 14,
               "android15": 15,
               "android16": 16,
+              "android17": 17,
           }
 
           def version_key(value):
@@ -217,6 +327,8 @@ jobs:
               )
 
           matrix = sorted(latest.values(), key=sort_key)
+          if not 1 <= len(matrix) <= 256:
+              raise SystemExit(f"Expected 1..256 compatible builds, got {len(matrix)}")
           matrix_json = json.dumps({"include": matrix}, separators=(",", ":"))
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -240,21 +352,20 @@ jobs:
               summary.write(f"- 修订版本: {env_value('MATRIX_REVISION')}\n")
               summary.write(f"- 构建时间: {env_value('MATRIX_BUILD_TIME', '当前 UTC')}\n")
               summary.write(f"- SUSFS: {env_enabled('MATRIX_ENABLE_SUSFS')}\n")
-              summary.write(f"- ZRAM: {env_enabled('MATRIX_USE_ZRAM')}（6.12 自动 off）\n")
-              summary.write(f"- ZRAM 完整算法: {env_enabled('MATRIX_ZRAM_FULL_ALGO')}（6.12 自动 off）\n")
+              summary.write(f"- ZRAM: {env_enabled('MATRIX_USE_ZRAM')}（6.12/6.18 自动 off）\n")
+              summary.write(f"- ZRAM 完整算法: {env_enabled('MATRIX_ZRAM_FULL_ALGO')}（6.12/6.18 自动 off）\n")
               summary.write(f"- ZRAM 额外算法: {env_value('MATRIX_ZRAM_EXTRA_ALGOS')}\n")
               summary.write(f"- BBG: {env_enabled('MATRIX_USE_BBG')}\n")
               summary.write(f"- DDK LSM: {env_enabled('MATRIX_USE_DDK')}\n")
               summary.write(f"- 虚拟化支持: {env_value('MATRIX_VIRTUALIZATION_SUPPORT', 'off')}\n")
               summary.write(f"- NTsync: {env_enabled('MATRIX_USE_NTSYNC')}\n")
               summary.write(f"- Networking: {env_enabled('MATRIX_USE_NETWORKING')}\n")
-              summary.write(f"- KPM: {env_enabled('MATRIX_USE_KPM')}\n")
-              summary.write(f"- KPM 密码: {'已自定义' if os.environ.get('MATRIX_KPM_PASSWORD', '') else '默认'}\n")
+              summary.write(f"- KPM: {env_enabled('MATRIX_EFFECTIVE_USE_KPM')}\n")
+              summary.write(f"- KPM 密码: {'已自定义' if os.environ.get('MATRIX_EFFECTIVE_KPM_PASSWORD', '') else '默认'}\n")
               summary.write(f"- Re-Kernel: {env_enabled('MATRIX_USE_REKERNEL')}\n")
               summary.write(f"- 一加 8E: {env_enabled('MATRIX_SUPP_OP')}\n")
-              summary.write(f"- 自定义外部模块: {env_enabled('MATRIX_USE_CUSTOM_EXTERNAL_MODULES')}\n")
-              summary.write(f"- 自定义外部模块参数: {env_value('MATRIX_CUSTOM_EXTERNAL_MODULES')}\n")
-              summary.write("- Android16/6.12: ZRAM off\n")
+              summary.write(f"- 上传辅助产物: {env_enabled('MATRIX_UPLOAD_AUX_ARTIFACTS')}\n")
+              summary.write("- Android16/6.12 与 Android17/6.18: 跳过 legacy LZ4K 补丁栈；Android17/6.18 额外关闭 SUSFS/BBG/一加8E\n")
               summary.write("- LTS: 已排除\n\n")
               for combo in sorted(counts):
                   summary.write(f"- {combo}: {counts[combo]}\n")
@@ -278,33 +389,33 @@ jobs:
       sub_level: ${{ matrix.sub_level }}
       os_patch_level: ${{ matrix.os_patch_level }}
       ksu_variant: ${{ inputs.kernelsu_variant }}
-      ksu_branch: ${{ inputs.kernelsu_branch }}
+      ksu_branch: "Stable(标准)"
       version: ${{ inputs.version || '' }}
       revision: ${{ inputs.revision || '' }}
       build_time: ${{ inputs.build_time || '' }}
-      use_zram: ${{ inputs.use_zram && matrix.kernel_version != '6.12' }}
-      use_bbg: ${{ inputs.use_bbg }}
+      use_zram: ${{ inputs.use_zram }}
+      use_bbg: ${{ inputs.use_bbg && matrix.line_supported }}
       use_ddk: ${{ inputs.use_ddk }}
       use_ntsync: ${{ inputs.use_ntsync }}
       use_networking: ${{ inputs.use_networking }}
-      use_kpm: ${{ inputs.use_kpm }}
+      use_kpm: false
       use_rekernel: ${{ inputs.use_rekernel }}
-      enable_susfs: ${{ inputs.enable_susfs }}
-      supp_op: ${{ inputs.supp_op }}
-      virtualization_support: ${{ inputs.virtualization_support == 'off' && 'off' || (matrix.kernel_version == '6.12' && 'on' || (inputs.virtualization_support == 'on' && '678' || inputs.virtualization_support)) }}
-      zram_full_algo: ${{ inputs.zram_full_algo && matrix.kernel_version != '6.12' }}
+      enable_susfs: false
+      supp_op: ${{ inputs.supp_op && matrix.line_supported }}
+      virtualization_support: ${{ inputs.virtualization_support == 'off' && 'off' || ((matrix.kernel_version == '6.12' || matrix.kernel_version == '6.18') && 'on' || (inputs.virtualization_support == 'on' && '678' || inputs.virtualization_support)) }}
+      zram_full_algo: ${{ inputs.zram_full_algo }}
       zram_extra_algos: ${{ inputs.zram_extra_algos || '' }}
-      kpm_password: ${{ inputs.kpm_password || '' }}
-      use_custom_external_modules: ${{ inputs.use_custom_external_modules }}
-      custom_external_modules: ${{ inputs.custom_external_modules || '' }}
-      upload_aux_artifacts: false
+      kpm_password: ""
+      nyasu_modules: ${{ inputs.nyasu_modules || '' }}
+      custom_kernel_options: ${{ inputs.custom_kernel_options || '' }}
+      upload_aux_artifacts: ${{ inputs.upload_aux_artifacts }}
 
   trigger-full-feature-release:
     name: 触发全属性矩阵 Release 补发
     needs:
       - prepare-matrix
       - build-full-feature-matrix
-    if: ${{ needs.prepare-matrix.outputs.count != '0' && needs.build-full-feature-matrix.result == 'success' && github.repository == 'xingguangcuican6666/ABK' }}
+    if: ${{ inputs.trigger_release && needs.prepare-matrix.outputs.count != '0' && needs.build-full-feature-matrix.result == 'success' && github.repository == 'xingguangcuican6666/ABK' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -313,25 +424,25 @@ jobs:
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       KSU_VARIANT: ${{ inputs.kernelsu_variant }}
-      KSU_BRANCH: ${{ inputs.kernelsu_branch }}
+      KSU_BRANCH: "Stable(标准)"
       VERSION: ${{ inputs.version || '' }}
       REVISION: ${{ inputs.revision || '' }}
       BUILD_TIME: ${{ inputs.build_time || '当前 UTC' }}
-      ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+      ENABLE_SUSFS: false
       USE_ZRAM: ${{ inputs.use_zram }}
       ZRAM_FULL_ALGO: ${{ inputs.zram_full_algo }}
       ZRAM_EXTRA_ALGOS: ${{ inputs.zram_extra_algos || '' }}
       USE_BBG: ${{ inputs.use_bbg }}
       USE_DDK: ${{ inputs.use_ddk }}
-      KPM_PASSWORD: ${{ inputs.kpm_password || '' }}
-      USE_KPM: ${{ inputs.use_kpm }}
+      KPM_PASSWORD: ""
+      USE_KPM: false
       USE_REKERNEL: ${{ inputs.use_rekernel }}
       SUPP_OP: ${{ inputs.supp_op }}
-      USE_CUSTOM_EXTERNAL_MODULES: ${{ inputs.use_custom_external_modules }}
-      CUSTOM_EXTERNAL_MODULES: ${{ inputs.custom_external_modules || '' }}
+      CUSTOM_KERNEL_OPTIONS: ${{ inputs.custom_kernel_options || '' }}
       USE_NTSYNC: ${{ inputs.use_ntsync }}
       USE_NETWORKING: ${{ inputs.use_networking }}
       VIRTUALIZATION_SUPPORT: ${{ inputs.virtualization_support }}
+      UPLOAD_AUX_ARTIFACTS: ${{ inputs.upload_aux_artifacts }}
     steps:
       - name: 触发补发 Release 工作流
         shell: bash
@@ -362,16 +473,16 @@ jobs:
             zram_extra_algos_label="无"
           fi
 
-          if [ -n "$CUSTOM_EXTERNAL_MODULES" ]; then
-            custom_modules_label="$CUSTOM_EXTERNAL_MODULES"
+          if [ -n "$CUSTOM_KERNEL_OPTIONS" ]; then
+            custom_kernel_options_label="已设置"
           else
-            custom_modules_label="无"
+            custom_kernel_options_label="无"
           fi
 
           if [ "$VIRTUALIZATION_SUPPORT" = "off" ]; then
             virtualization_support_label="off"
           else
-            virtualization_support_label="${VIRTUALIZATION_SUPPORT}（6.12 自动使用 on）"
+            virtualization_support_label="${VIRTUALIZATION_SUPPORT}（6.12/6.18 自动使用 on）"
           fi
 
           release_metadata="$(
@@ -391,11 +502,11 @@ jobs:
               --arg kpm_password "$kpm_password_label" \
               --arg use_rekernel "$USE_REKERNEL" \
               --arg supp_op "$SUPP_OP" \
-              --arg use_custom_external_modules "$USE_CUSTOM_EXTERNAL_MODULES" \
-              --arg custom_external_modules "$custom_modules_label" \
+              --arg custom_kernel_options "$custom_kernel_options_label" \
               --arg use_ntsync "$USE_NTSYNC" \
               --arg use_networking "$USE_NETWORKING" \
               --arg virtualization_support "$virtualization_support_label" \
+              --arg upload_aux_artifacts "$UPLOAD_AUX_ARTIFACTS" \
               '{
                 ksu_variant: $ksu_variant,
                 ksu_branch: $ksu_branch,
@@ -412,11 +523,11 @@ jobs:
                 kpm_password: $kpm_password,
                 use_rekernel: $use_rekernel,
                 supp_op: $supp_op,
-                use_custom_external_modules: $use_custom_external_modules,
-                custom_external_modules: $custom_external_modules,
+                custom_kernel_options: $custom_kernel_options,
                 use_ntsync: $use_ntsync,
                 use_networking: $use_networking,
-                virtualization_support: $virtualization_support
+                virtualization_support: $virtualization_support,
+                upload_aux_artifacts: $upload_aux_artifacts
               }'
           )"
           release_metadata_base64="$(printf '%s' "$release_metadata" | base64 -w0)"
@@ -440,7 +551,7 @@ jobs:
             echo "- Release 标题: ${release_title}"
             echo "- 虚拟化支持: ${VIRTUALIZATION_SUPPORT}"
             echo "- SUSFS: ${ENABLE_SUSFS}"
-            echo "- ZRAM: ${USE_ZRAM}（6.12 自动 off）"
+            echo "- ZRAM: ${USE_ZRAM}（6.12/6.18 自动 off）"
             echo "- BBG: ${USE_BBG}"
             echo "- DDK LSM: ${USE_DDK}"
             echo "- NTsync: ${USE_NTSYNC}"
@@ -448,8 +559,7 @@ jobs:
             echo "- KPM: ${USE_KPM}"
             echo "- Re-Kernel: ${USE_REKERNEL}"
             echo "- 一加 8E: ${SUPP_OP}"
-            echo "- 自定义注入: ${USE_CUSTOM_EXTERNAL_MODULES}"
-            echo "- 自定义注入参数列表: ${custom_modules_label}"
+            echo "- 上传辅助产物: ${UPLOAD_AUX_ARTIFACTS}"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "已触发补发 Release 工作流: ${release_title}"

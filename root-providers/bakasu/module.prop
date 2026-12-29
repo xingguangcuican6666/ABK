@@ -1,0 +1,12 @@
+id=abk_root_bakasu
+name=BakaSU
+version=177b01445693
+versionCode=1
+priority=100
+rootRepository=https://github.com/Baka-SU/BakaSU.git
+rootCommit=177b01445693d697d8d0bfb03b9a07debbdd9053
+abkSchema=1
+abkType=root
+abkVariant=BakaSU
+depends=abk_control
+abkControlAdapter=signature
