@@ -178,6 +178,9 @@ def builtin_index() -> dict[str, Path]:
 def stage_manifests(target: str, variant: str):
     for path in sorted((CATALOG / "build-catalog").glob("*/module.prop")):
         meta = read_manifest(path.parent)
+        # Optional catalog entries are selected by the same flags as SDK features.
+        if meta.kind == "feature" and os.getenv(meta.props["abkFlag"], "").lower() != "true":
+            continue
         if meta.accepts("abkTargets", target) and meta.props.get("abkVariant", variant) == variant:
             yield meta
 
@@ -258,6 +261,8 @@ def resolve_catalog(packs: list[ModulePack], target: str, variant: str, kernel: 
         if sum(m.kind == kind for m in selected) != expected:
             raise BuildPreparationError(f"{target}/{variant}: 需要 {expected} 个 {kind} 模块")
     for m in selected:
+        if m.props.get("abkRequiresRoot") == "true" and not any(item.kind == "root" for item in selected):
+            raise BuildPreparationError(f"{m.module_id}: 需要 Root 实现")
         for field, value in (("abkTargets", target), ("abkKernels", kernel), ("abkRoots", variant)):
             if value is not None and not m.accepts(field, value):
                 raise BuildPreparationError(f"{m.module_id}: {field} 不支持 {value}")
@@ -1016,6 +1021,9 @@ def prepare_build(
     target = os.getenv("ABK_TARGET", "gki")
     packs = resolve_dependencies(packs, target, root_solution)
     catalog = resolve_catalog(packs, target, root_solution, kernel_version, provider_pack)
+    for module in catalog:
+        if module.props.get("abkAvailable") == "false":
+            raise BuildPreparationError(f"{module.module_id}: 尚未提供模块补丁")
     print("构建模块:", ", ".join(f"{m.kind}/{m.module_id}" for m in catalog))
 
     if not packs and active_nyasu_root is None:
@@ -1093,6 +1101,12 @@ def overlay_index(version=3) -> str:
             row.update(input=m.props["abkInput"], values=m.items("abkValues") or ["true"])
         if m.items("abkTargets"):
             row["targets"] = m.items("abkTargets")
+        if m.props.get("abkAvailable") == "false":
+            row["available"] = False
+        if m.props.get("abkRequiresRoot") == "true":
+            row["requiresRoot"] = True
+        if m.items("conflicts"):
+            row["conflicts"] = m.items("conflicts")
         if m.items("abkRoots"):
             row["roots"] = m.items("abkRoots")
         if m.items("depends"):

@@ -31,6 +31,8 @@ conflicts=example_legacy
 | abkTargets | 构建目标，支持 gki、custom_source、oneplus |
 | abkKernels | 内核版本线，精确匹配。补丁级别、日期范围由 patchpack 继续检查 |
 | abkRoots | 允许的工作流 Root 值，KernelSU 使用 Official |
+| abkRequiresRoot | true 要求构建计划中存在实际的 root 模块，不自动选择实现 |
+| abkAvailable | false 表示仅发布清单，选择后构建准备会报错 |
 | abkExcludeCpuPrefix | 禁用的 CPU 前缀 |
 | depends | 递归加载的补丁模块 ID，多个 ID 用逗号分隔 |
 | abkMinVersions | 每项写作 ID:整数。要求相应模块存在，若有顺序依赖还需填写 depends |

@@ -66,13 +66,13 @@ jobs:
     env:
       ABK_TARGET: oneplus
       ABK_FEATURE_USE_BBG: ${{ inputs.use_bbg }}
+      ABK_FEATURE_ENABLE_SUSFS: ${{ inputs.enable_susfs }}
       CPU: ${{ inputs.cpu }}
       DEVICE_MANIFEST: ${{ inputs.device_manifest }}
       ANDROID_VERSION: ${{ inputs.android_version }}
       KERNEL_VERSION: ${{ inputs.kernel_version }}
       NYASU_MODULES: ${{ inputs.nyasu_modules }}
       KSU_VARIANT: ${{ inputs.ksu_variant }}
-      ENABLE_SUSFS: ${{ inputs.enable_susfs && inputs.ksu_variant != 'None' && inputs.ksu_variant != 'NyaSU' }}
       USE_KPM: ${{ inputs.use_kpm && (inputs.ksu_variant == 'SukiSU' || inputs.ksu_variant == 'BakaSU') }}
       USE_LZ4KD: ${{ inputs.use_lz4kd }}
       USE_BBG: ${{ inputs.use_bbg }}
@@ -95,18 +95,10 @@ jobs:
           if [ "$KSU_VARIANT" != "SukiSU" ] && [ "$KSU_VARIANT" != "BakaSU" ]; then
             effective_kpm="false"
           fi
-          if [ "$KSU_VARIANT" = "None" ]; then
-            ENABLE_SUSFS="false"
+          if [ "$ENABLE_SUSFS" = "true" ]; then
+            echo "::error::SUSFS 插件暂未提供：旧工作流内实现已移除，新插件需要按 Root 与内核版本重做兼容层。请关闭 SUSFS 后重试。"
+            exit 1
           fi
-          case "$ANDROID_VERSION/$KERNEL_VERSION" in
-            android14/6.1|android15/6.6|android16/6.12) ;;
-            *)
-              if [ "$ENABLE_SUSFS" = "true" ]; then
-                echo "::warning::OnePlus SUSFS supports android14/6.1, android15/6.6, and android16/6.12; disabling for $ANDROID_VERSION/$KERNEL_VERSION."
-              fi
-              ENABLE_SUSFS="false"
-              ;;
-          esac
           effective_proxy="$USE_PROXY_OPTIMIZATION"
           if [[ "$CPU" == mt* ]]; then
             effective_proxy="false"
@@ -168,7 +160,6 @@ jobs:
             echo "EFFECTIVE_KPM=$effective_kpm"
             echo "EFFECTIVE_USE_LZ4KD=$effective_lz4kd"
             echo "EFFECTIVE_PROXY_OPTIMIZATION=$effective_proxy"
-            echo "EFFECTIVE_ENABLE_SUSFS=$ENABLE_SUSFS"
             echo "DEVICE_LABEL=$device_label"
             echo "DEVICE_ARTIFACT_ID=$device_artifact_id"
           } >> "$GITHUB_ENV"
@@ -187,7 +178,6 @@ jobs:
           echo "KSU 变体      : $KSU_VARIANT"
           echo "KSU 分支      : OnePlus upstream"
           echo "构建时间      : OnePlus upstream"
-          echo "SUSFS 状态    : $ENABLE_SUSFS"
           echo "ZRAM 增强     : $effective_lz4kd"
           echo "ZRAM 完整算法 : false"
           echo "ZRAM 额外算法 : lz4kd=$effective_lz4kd"
@@ -303,7 +293,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.ccache_${{ inputs.device_manifest }}_${{ inputs.ksu_variant }}
-          key: oneplus-ccache-${{ runner.os }}-${{ inputs.device_manifest }}-${{ inputs.ksu_variant }}-${{ inputs.enable_susfs }}
+          key: oneplus-ccache-${{ runner.os }}-${{ inputs.device_manifest }}-${{ inputs.ksu_variant }}
           restore-keys: |
             oneplus-ccache-${{ runner.os }}-${{ inputs.device_manifest }}-${{ inputs.ksu_variant }}-
             oneplus-ccache-${{ runner.os }}-
@@ -501,9 +491,6 @@ jobs:
             algo_label="base"
           fi
           artifact_name="${DEVICE_ARTIFACT_ID}_${variant_label}_${algo_label}_AnyKernel3"
-          if [ "$EFFECTIVE_ENABLE_SUSFS" = "true" ]; then
-            artifact_name="${artifact_name}_with-SUSFS"
-          fi
           image_artifact_name="${DEVICE_ARTIFACT_ID}_${variant_label}_${algo_label}_raw-image-debug"
           cd AnyKernel3
           zip -q -r9 "../${artifact_name}.zip" ./*
