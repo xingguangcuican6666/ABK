@@ -24,9 +24,9 @@ module_index:
   - {"id": "abk_virtualization", "name": "Droidspaces", "kind": "feature", "version": "7.5.0", "input": "virtualization_support", "values": ["678", "345", "123", "on"], "targets": ["gki", "custom_source"]}
   - {"id": "abk_zram", "name": "ZRAM", "kind": "feature", "version": "1.0", "input": "use_zram", "values": ["true"], "targets": ["gki", "custom_source"]}
   - {"id": "abk_control", "name": "ABK Control", "kind": "feature", "version": "1.0", "roots": ["Official", "BakaSU", "SukiSU"]}
-  - {"id": "abk_root_bakasu", "name": "BakaSU", "kind": "root", "version": "ee6f4c6d95ac", "input": "root.variant", "values": ["BakaSU"], "depends": ["abk_control"]}
-  - {"id": "abk_root_kernelsu", "name": "KernelSU", "kind": "root", "version": "64b69190d1af", "input": "root.variant", "values": ["Official"], "depends": ["abk_control"]}
-  - {"id": "abk_root_sukisu", "name": "SukiSU", "kind": "root", "version": "4af427006d57", "input": "root.variant", "values": ["SukiSU"], "depends": ["abk_control"]}
+  - {"id": "abk_root_bakasu", "name": "BakaSU", "kind": "root", "version": "177b01445693", "input": "root.variant", "values": ["BakaSU"], "depends": ["abk_control"]}
+  - {"id": "abk_root_kernelsu", "name": "KernelSU", "kind": "root", "version": "a3958a6a5f03", "input": "root.variant", "values": ["Official"], "depends": ["abk_control"]}
+  - {"id": "abk_root_sukisu", "name": "SukiSU", "kind": "root", "version": "c8051be35821", "input": "root.variant", "values": ["SukiSU"], "depends": ["abk_control"]}
   - {"id": "abk_packager_anykernel3", "name": "anykernel3", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["oneplus"], "targets": ["oneplus"]}
   - {"id": "abk_packager_bundle", "name": "bundle", "kind": "packager", "version": "1.0", "input": "build.target", "values": ["gki", "custom_source"], "targets": ["gki", "custom_source"]}
   - {"id": "abk_kernel_custom_source", "name": "@kernel.custom_source", "kind": "kernel", "version": "1.0", "input": "build.target", "values": ["custom_source"], "targets": ["custom_source"]}
