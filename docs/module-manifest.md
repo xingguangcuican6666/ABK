@@ -126,7 +126,11 @@ abkSettings=files/settings/settings.json
 
 [SDK](https://github.com/xingguangcuican6666/NyaSU/pull/4) 在编译前校验声明并生成只读描述。声明中的 schema 为 1，title 为插件名称，groups 是分组列表。每组包含 id、title、items。支持 switch、select、slider、number、info。所有键在插件内唯一。参见[模板示例](https://github.com/xingguangcuican6666/ABK_module_template/blob/main/GUIDE.md#plugin-settings)。
 
-插件通过 common 树内建驱动包含 `<linux/abk_plugin.h>`，注册与 module.prop 同 ID 的长期有效 abk_plugin_ops。读取和写入均使用有符号 32 位整数。开关使用 0 和 1。回调返回 0 或负 errno，在互斥锁中执行，不得重入注册表。释放数据前注销。注册失败应保留插件自身的安全默认行为。声明没有对应回调时客户端不会显示入口。启动值由插件设置。storage 为 runtime（默认）或 plugin（插件自行持久化）。恢复默认逐项写入，遇错停止并回读，已成功的写入不会回滚。只读 info 跳过重置。
+插件通过 common 树内建驱动包含 `<linux/abk_plugin.h>`，注册与 module.prop 同 ID 的长期有效 abk_plugin_ops。读取和写入均使用有符号 32 位整数。开关使用 0 和 1。回调返回 0 或负 errno，在互斥锁中执行，不得重入注册表。释放数据前注销。注册失败应保留插件自身的安全默认行为。声明没有对应回调时客户端不会显示入口。启动值由插件设置。storage 支持 runtime（默认）、plugin（插件自行持久化）和 persistent（ABK 恢复已验证的编辑）。恢复默认逐项写入，遇错停止并回读，已成功的写入不会回滚。只读 info 跳过重置。
+
+### 开机恢复
+
+只有选择 persistent 的插件才由 Android 客户端保存配置。ABK 在应用私有的免备份目录记录用户修改且设备回读一致的字段。用户解锁后触发恢复。系统未投递启动广播或管理器权限尚未就绪时，打开设置页可重试。同次启动已恢复的字段不会重复写入。内核 release、version、架构、访问通道或插件声明变化时跳过旧设置。应用清除数据或卸载后记录消失。请勿依赖客户端完成内核早期初始化。
 
 ### 传输与验证
 
