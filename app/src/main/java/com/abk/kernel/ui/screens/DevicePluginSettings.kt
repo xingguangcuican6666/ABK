@@ -20,7 +20,7 @@ import com.abk.kernel.ui.components.AppDialog
 import com.abk.kernel.ui.components.AppListItem
 import com.abk.kernel.ui.components.AppSwitchItem
 import com.abk.kernel.ui.components.AppTextButton
-import com.abk.kernel.utils.pluginTransport
+import com.abk.kernel.utils.PluginSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,18 +28,26 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun DevicePluginSettings(nativeManager: Boolean) = key(nativeManager) {
-    val store = remember { pluginTransport(nativeManager) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var plugins by remember { mutableStateOf(emptyList<DevicePlugin>()) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(store) { plugins = withContext(Dispatchers.IO) { store.load() } }
+    LaunchedEffect(Unit) {
+        val (snapshot, ok) = withContext(Dispatchers.IO) {
+            PluginSession.use(context, nativeManager) { it.restore() }
+        }
+        plugins = snapshot
+        if (!ok) Toast.makeText(context, R.string.plugin_restore_failed, Toast.LENGTH_LONG).show()
+    }
     DevicePluginList(plugins, busy) { id, field, value ->
-        if (!busy) {
+        val plugin = plugins.singleOrNull { it.id == id }
+        if (!busy && plugin != null) {
             busy = true
             scope.launch {
                 try {
-                    val (snapshot, ok) = withContext(Dispatchers.IO) { store.update(id, field, value) }
+                    val (snapshot, ok) = withContext(Dispatchers.IO) {
+                        PluginSession.use(context, nativeManager) { it.edit(plugin, field, value) }
+                    }
                     plugins = snapshot
                     if (!ok) Toast.makeText(context, R.string.settings_operation_incomplete, Toast.LENGTH_LONG).show()
                 } finally {
@@ -72,6 +80,9 @@ internal fun DevicePluginList(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (plugin.storage == "persistent") {
+                    Text(stringResource(R.string.plugin_persistent), style = MaterialTheme.typography.bodySmall)
+                }
                 plugin.groups.forEach { group ->
                     Text(group.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     group.fields.forEach { field ->
@@ -147,7 +158,7 @@ private fun PluginEditor(field: PluginField, busy: Boolean, change: (Int) -> Uni
                 supportingText = { Text(stringResource(R.string.plugin_range, field.min, field.max, field.step) + unit) },
                 trailingIcon = {
                     AppTextButton(enabled = !busy && valid != null && valid != field.value,
-                        onClick = { valid?.let(change) }) { Text(stringResource(R.string.save)) }
+                        onClick = { valid?.let(change); draft = field.value.toString() }) { Text(stringResource(R.string.save)) }
                 })
         }
     }

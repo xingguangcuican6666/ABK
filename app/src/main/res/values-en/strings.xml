@@ -584,6 +584,8 @@
     <!-- Settings -->
     <string name="settings_section_general">General</string>
     <string name="settings_section_workflow">Builds and downloads</string>
+    <string name="plugin_persistent">ABK restores your edits after reboot and unlock. Reset clears saved values.</string>
+    <string name="plugin_restore_failed">Some plugin settings could not be restored. Check the current values.</string>
     <string name="settings_plugins">Plugin settings</string>
     <string name="plugin_reset">Reset</string>
     <string name="plugin_reset_confirm">Reset %1$s to defaults?</string>

@@ -610,6 +610,8 @@
     <!-- Settings -->
     <string name="settings_section_general">常用设置</string>
     <string name="settings_section_workflow">构建与下载</string>
+    <string name="plugin_persistent">ABK 会在重启解锁后恢复你修改的设置。恢复默认会清除保存的值。</string>
+    <string name="plugin_restore_failed">部分插件设置未能恢复，请核对当前值。</string>
     <string name="settings_plugins">插件设置</string>
     <string name="plugin_reset">恢复默认</string>
     <string name="plugin_reset_confirm">恢复“%1$s”的默认设置？</string>

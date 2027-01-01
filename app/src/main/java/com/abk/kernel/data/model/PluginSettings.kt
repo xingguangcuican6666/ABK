@@ -6,7 +6,7 @@ import com.google.gson.JsonParser
 
 internal data class DevicePlugin(
     val id: String, val title: String, val version: String,
-    val groups: List<PluginGroup>
+    val groups: List<PluginGroup>, val storage: String, val descriptor: String
 ) {
     val fields get() = groups.flatMap { it.fields }
 }
@@ -71,7 +71,9 @@ private fun parseDevicePlugin(row: JsonObject): DevicePlugin {
         })
     }
     require(index == values.size())
-    return DevicePlugin(spec.id(), spec.label("title"), spec.label("version"), groups)
+    val storage = if (spec.has("storage")) spec.label("storage") else "runtime"
+    require(storage in setOf("runtime", "plugin", "persistent"))
+    return DevicePlugin(spec.id(), spec.label("title"), spec.label("version"), groups, storage, spec.toString())
 }
 
 internal fun devicePlugins(raw: String?): List<DevicePlugin> {
@@ -89,9 +91,11 @@ internal fun devicePlugins(raw: String?): List<DevicePlugin> {
 internal class PluginSettingsStore(private val read: () -> String?, private val write: (String) -> Boolean) {
     fun load() = devicePlugins(read())
 
-    fun update(id: String, key: String?, value: Int?): Pair<List<DevicePlugin>, Boolean> {
+    fun update(id: String, key: String?, value: Int?, descriptor: String? = null): Pair<List<DevicePlugin>, Boolean> {
         val current = load()
-        val fields = current.singleOrNull { it.id == id }?.fields ?: return current to false
+        val plugin = current.singleOrNull { it.id == id } ?: return current to false
+        if (descriptor != null && plugin.descriptor != descriptor) return current to false
+        val fields = plugin.fields
         val expected = if (key == null && value == null) {
             fields.mapNotNull { field -> field.initial?.let { field.id to it } }.toMap()
         } else {
@@ -102,7 +106,7 @@ internal class PluginSettingsStore(private val read: () -> String?, private val 
         if (expected.isEmpty()) return current to false
         val accepted = write(if (key == null) "plugin $id" else "plugin $id $key $value")
         val actual = load()
-        val result = actual.singleOrNull { it.id == id }?.fields.orEmpty().associate { it.id to it.value }
+        val result = actual.singleOrNull { it.id == id && it.descriptor == plugin.descriptor }?.fields.orEmpty().associate { it.id to it.value }
         return actual to (accepted && expected.all { (k, v) -> result[k] == v })
     }
 }

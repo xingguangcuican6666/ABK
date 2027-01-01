@@ -584,6 +584,8 @@
     <!-- Settings -->
     <string name="settings_section_general">Основные</string>
     <string name="settings_section_workflow">Сборки и загрузки</string>
+    <string name="plugin_persistent">ABK восстановит изменения после перезагрузки и разблокировки. Сброс удалит сохранённые значения.</string>
+    <string name="plugin_restore_failed">Не удалось восстановить часть настроек плагинов. Проверьте текущие значения.</string>
     <string name="settings_plugins">Настройки плагинов</string>
     <string name="plugin_reset">Сбросить</string>
     <string name="plugin_reset_confirm">Сбросить настройки %1$s?</string>
