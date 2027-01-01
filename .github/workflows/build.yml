@@ -1068,6 +1068,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Check out plugin fixture
+        uses: actions/checkout@v6
+        with:
+          repository: xingguangcuican6666/ABK_module_template
+          ref: a930ac9be70c53a3156d65be7f6b19bcbe1749f6
+          path: test-template
+          persist-credentials: false
+
       - name: 准备 Root 方案与 SDK 构建模块
         env:
           NYASU_MODULES: ${{ inputs.nyasu_modules }}
@@ -4806,6 +4814,17 @@ jobs:
             echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
             echo "当前虚拟化补丁版本: ${VIRTUALIZATION_PATCHES_REF:-未启用}"
             echo "如果日期不同或相差过远则补丁失效、编译失败"
+
+      - name: Verify linked plugin and persistent settings descriptor
+        run: |
+          set -eu
+          cd "$KERNEL_ROOT"
+          image=bazel-bin/common/kernel_aarch64/Image
+          if [ -f build/build.sh ]; then image=out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image; fi
+          grep -aFq 'example_build_note:' "$image"
+          grep -aFq '"storage":"persistent"' "$image"
+          grep -aFq '"id":"example_build_note"' "$image"
+          sha256sum "$image" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: 记录编译缓存统计
         id: compiler-stats

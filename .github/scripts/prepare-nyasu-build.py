@@ -712,9 +712,11 @@ def apply_patchpacks(
     worktree_root.mkdir(parents=True, exist_ok=True)
     sdk_root = nyasu or worktree_root / "sdk-only"
     if not nyasu and not sdk_root.exists():
-        run(["git", "clone", "--depth", "1", "--branch", "main", "--filter=blob:none",
+        run(["git", "clone", "--depth", "1", "--branch", "feat/abk-plugin-settings-sdk", "--filter=blob:none",
              "--sparse", NYASU_REPOSITORY, str(sdk_root)])
         git(sdk_root, "sparse-checkout", "set", "sdk")
+    if subprocess.check_output(["git", "-C", str(sdk_root), "rev-parse", "HEAD"], text=True).strip() != "c62dd2f05f6f40aa6996f2cb53a49f2beebebdcf":
+        raise BuildPreparationError("Unexpected test SDK revision")
     sdk = sdk_root / "sdk"
     if not (sdk / "ksuhook" / "patchpack.py").is_file():
         raise BuildPreparationError("当前 NyaSU SDK 不支持 patchpack.json")
@@ -1062,7 +1064,7 @@ def prepare_build(
     if root_solution == "NyaSU":
         if nyasu_root.exists():
             raise BuildPreparationError(f"NyaSU clone 目标已存在: {nyasu_root}")
-        run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
+        run(["git", "clone", "--depth", "1", "--branch", "feat/abk-plugin-settings-sdk", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
         configure_git_identity(nyasu_root)
         active_nyasu_root = nyasu_root
 
@@ -1082,6 +1084,13 @@ def prepare_build(
         provider = kernel_root / "KernelSU"
         provider_pack, url = checkout_provider(root_solution, provider)
         module_repositories.append((provider_pack, url))
+    sample = CATALOG / "test-template"
+    shutil.copyfile(sample / "files/settings/patchpack.settings.json", sample / "patchpack.json")
+    with (sample / "module.prop").open("a") as f:
+        f.write("\nabkSettings=files/settings/settings.json\nabkControlApi=1\n")
+    spec = sample / "files/settings/settings.json"
+    spec.write_text(spec.read_text().replace('"runtime"', '"persistent"'))
+    module_repositories.append((sample, "https://github.com/xingguangcuican6666/ABK_module_template"))
     module_repositories.extend(builtin_repositories())
     packs = [
         pack
