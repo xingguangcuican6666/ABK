@@ -657,3 +657,75 @@ def test_provider_policy_requires_matching_reviewed_module(tmp_path):
         prepare.reviewed_policy(other)
     fido = dependency_fixture(tmp_path / "fido", "abk_fido_key", "abkProviderPolicy=abk_fido_key")
     assert prepare.reviewed_policy(fido)["path"] == "KernelSU/kernel/selinux/rules.c"
+
+
+def test_settings_absent_is_noop(tmp_path):
+    pack, = prepare.discover_packs(prepare.CATALOG / "build-modules/bbg", "local")
+    prepare.stage_plugin_settings(tmp_path, None, [(pack, [])], tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_settings_rejects_unrecognized_transport(tmp_path):
+    core = tmp_path / "core.c"
+    core.write_text("unsupported")
+    with pytest.raises(prepare.BuildPreparationError):
+        prepare.attach_plugin_transport(core)
+    assert core.read_text() == "unsupported"
+
+
+@pytest.mark.parametrize("variant", prepare.ROOT_SOLUTIONS)
+def test_plugin_settings_across_providers(tmp_path, variant):
+    import os
+    sdk = Path(os.getenv("ABK_TEST_SDK_REPO", SCRIPT.parents[3] / "NyaSU"))
+    if not (sdk / "sdk/ksuhook/plugin_settings.py").is_file():
+        pytest.skip("Requires a NyaSU checkout with plugin settings SDK v1")
+    plugin = tmp_path / "demo"
+    plugin.mkdir()
+    (plugin / "module.prop").write_text("id=demo\nabkSettings=settings.json\nabkControlApi=1\n")
+    (plugin / "patchpack.json").write_text('{"format":1,"steps":[]}')
+    (plugin / "settings.json").write_text(
+        '{"schema":1,"title":"Demo","groups":[{"id":"main","title":"Main","items":'
+        '[{"id":"flag","title":"Flag","type":"switch","default":false}]}]}')
+    pack, = prepare.discover_packs(plugin, "test", root_solution=variant)
+    kernel = tmp_path / "common"
+    (kernel / "drivers").mkdir(parents=True)
+    (kernel / "drivers/Makefile").write_text("# drivers\n")
+    provider = None
+    if variant != "None":
+        provider = tmp_path / "provider"
+        if variant == "NyaSU":
+            shutil.copytree(sdk / "kernel/abk_control", provider / "kernel/abk_control")
+        else:
+            path = prepare.CATALOG / "root-providers" / prepare.PROVIDERS[variant]
+            (provider / "kernel").mkdir(parents=True)
+            prepare.stage_provider_control(provider, sdk, prepare.read_manifest(path).props["abkControlAdapter"])
+    prepare.stage_plugin_settings(kernel, provider, [(pack, [])], sdk)
+    directory = kernel / "drivers/abk_plugins"
+    assert '"demo"' in (directory / "settings.inc").read_text()
+    assert (directory / "standalone.c").exists() == (provider is None)
+    if provider:
+        source = (provider / "kernel/abk_control/core.c").read_text()
+        assert "abk_plugins_snapshot()" in source and "abk_plugins_command(command)" in source
+
+
+@pytest.mark.parametrize("sdk_only", [False, True])
+def test_nyasu_checkout_uses_catalog_commit(tmp_path, monkeypatch, sdk_only):
+    remote = tmp_path / "remote"
+    init_repo(remote, {"sdk/version": "pinned", "kernel/version": "pinned"})
+    commit = git(remote, "rev-parse", "HEAD")
+    (remote / "sdk/version").write_text("newer")
+    git(remote, "commit", "-am", "advance main")
+    catalog = tmp_path / "build-catalog/nyasu"
+    catalog.mkdir(parents=True)
+    manifest = catalog / "module.prop"
+    monkeypatch.setattr(prepare, "CATALOG", tmp_path)
+    monkeypatch.setattr(prepare, "NYASU_REPOSITORY", remote.as_uri())
+    dest = tmp_path / "checkout"
+    for ref in ("main", commit):
+        manifest.write_text(f"id=abk_root_nyasu\nabkType=root\nrootCommit={ref}\n")
+        if ref == "main":
+            with pytest.raises(prepare.BuildPreparationError, match="rootCommit"):
+                prepare.checkout_nyasu(dest, sdk_only=sdk_only)
+    assert prepare.checkout_nyasu(dest, sdk_only=sdk_only) == commit
+    assert (dest / "sdk/version").read_text() == "pinned"
+    assert (dest / "kernel/version").exists() == (not sdk_only)

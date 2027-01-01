@@ -26,7 +26,7 @@ on:
         type: string
         default: ""
       kernelsu_branch:
-        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 使用构建目录固定的提交并忽略此项"
         required: true
         type: choice
         options:

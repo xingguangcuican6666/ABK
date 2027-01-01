@@ -1,0 +1,48 @@
+name: Plugin settings contract
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/tests/test_prepare_nyasu_build.py"
+      - "build-catalog/nyasu/module.prop"
+      - "control-modules/abk_control/module.prop"
+      - ".github/tests/test_plugin_contract.py"
+      - ".github/tests/plugin_settings_host.c"
+      - ".github/workflows/plugin-settings.yml"
+      - ".github/scripts/prepare-nyasu-build.py"
+      - "control-modules/abk_control/plugins/**"
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: xingguangcuican6666/NyaSU
+          ref: 63f0710466effe2a571a69a245c334b50fd3699e
+          path: test-sdk
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: xingguangcuican6666/ABK_module_template
+          ref: a0e6d100aee400669bec819eebc2b482259626a9
+          path: test-template
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install 'pytest>=8,<10'
+      - name: Verify SDK generation and C callbacks with the optional example
+        env:
+          ABK_TEST_SDK_REPO: test-sdk
+          ABK_TEST_PLUGIN_TEMPLATE: test-template
+        run: python -m pytest -q .github/tests/test_plugin_contract.py .github/tests/test_prepare_nyasu_build.py -k 'settings or plugin_contract or nyasu_checkout'

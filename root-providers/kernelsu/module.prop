@@ -1,10 +1,10 @@
 id=abk_root_kernelsu
 name=KernelSU
-version=a3958a6a5f03
+version=0225fe278031
 versionCode=1
 priority=100
 rootRepository=https://github.com/tiann/KernelSU.git
-rootCommit=a3958a6a5f0349feda5ee86e65cc95ad62e55f20
+rootCommit=0225fe2780312e9a8187eb289356c78da5551d86
 abkSchema=1
 abkType=root
 abkVariant=Official
