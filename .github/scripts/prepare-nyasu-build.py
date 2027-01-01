@@ -715,6 +715,9 @@ def apply_patchpacks(
         run(["git", "clone", "--depth", "1", "--branch", "feat/abk-plugin-settings-sdk", "--filter=blob:none",
              "--sparse", NYASU_REPOSITORY, str(sdk_root)])
         git(sdk_root, "sparse-checkout", "set", "sdk")
+    revision = "c62dd2f05f6f40aa6996f2cb53a49f2beebebdcf"
+    git(sdk_root, "fetch", "--depth=1", "--no-tags", "origin", revision)
+    git(sdk_root, "checkout", "--detach", revision)
     if subprocess.check_output(["git", "-C", str(sdk_root), "rev-parse", "HEAD"], text=True).strip() != "c62dd2f05f6f40aa6996f2cb53a49f2beebebdcf":
         raise BuildPreparationError("Unexpected test SDK revision")
     sdk = sdk_root / "sdk"
