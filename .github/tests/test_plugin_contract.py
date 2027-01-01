@@ -70,6 +70,8 @@ def test_plugin_contract(tmp_path, monkeypatch, storage):
         assert before == after == []
         assert initial[0]["spec"]["id"] == pack.module_id
         assert initial[0]["spec"]["storage"] == storage
+        assert initial[0]["spec"]["i18n"]["zh"]["Log changes"] == "记录设置变化"
+        assert initial[0]["spec"]["groups"][0]["items"][1]["visibleWhen"] == {"id": "enabled", "equals": 1}
         assert initial[0]["values"] == [0, 0, 1, 10, 0]
         assert enabled[0]["values"] == [1, 0, 1, 10, 1]
         assert reset[0]["values"] == [0, 0, 1, 10, 1]
