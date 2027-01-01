@@ -24,14 +24,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: xingguangcuican6666/NyaSU
-          ref: c62dd2f05f6f40aa6996f2cb53a49f2beebebdcf
+          ref: 63f0710466effe2a571a69a245c334b50fd3699e
           path: test-sdk
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
           repository: xingguangcuican6666/ABK_module_template
-          ref: a930ac9be70c53a3156d65be7f6b19bcbe1749f6
+          ref: a0e6d100aee400669bec819eebc2b482259626a9
           path: test-template
           persist-credentials: false
       - uses: actions/setup-python@v6
