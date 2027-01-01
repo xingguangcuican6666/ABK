@@ -41,10 +41,10 @@ class KernelRunnerSettingsStoreTest {
         enqueueWorkflows()
         enqueueVariables()
         val settings = success(store.read("owner", "repo", "dev"))
-        assertTrue(settings.gki.supported)
-        assertTrue(settings.oneplus.supported)
-        assertFalse(settings.gki.selfHostedEnabled)
-        assertEquals("", settings.gki.labels)
+        assertTrue(settings.configs.getValue(KernelRunnerTarget.GKI).supported)
+        assertTrue(settings.configs.getValue(KernelRunnerTarget.ONEPLUS).supported)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
+        assertEquals("", settings.configs.getValue(KernelRunnerTarget.GKI).labels)
         assertEquals("/repos/owner/repo/contents/.github/workflows/build.yml?ref=dev", server.takeRequest().path)
         server.takeRequest()
         assertEquals("/repos/owner/repo/actions/variables?per_page=30&page=1", server.takeRequest().path)
@@ -55,9 +55,9 @@ class KernelRunnerSettingsStoreTest {
         enqueueWorkflows()
         enqueueVariables(mapOf("KERNEL_RUNNER" to "[\"self-hosted\",\"abk\"]", "ONEPLUS_RUNNER" to "oplus"))
         val settings = success(store.read("owner", "repo", "dev"))
-        assertTrue(settings.gki.selfHostedEnabled)
-        assertTrue(settings.oneplus.selfHostedEnabled)
-        assertEquals("oplus", settings.oneplus.labels)
+        assertTrue(settings.configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
+        assertTrue(settings.configs.getValue(KernelRunnerTarget.ONEPLUS).selfHostedEnabled)
+        assertEquals("oplus", settings.configs.getValue(KernelRunnerTarget.ONEPLUS).labels)
     }
 
     @Test
@@ -65,16 +65,16 @@ class KernelRunnerSettingsStoreTest {
         enqueueWorkflows()
         enqueueVariables(mapOf("KERNEL_RUNNER" to "abk", "KERNEL_SELF_HOSTED" to "FALSE", "ONEPLUS_SELF_HOSTED" to "true"))
         val settings = success(store.read("owner", "repo", "dev"))
-        assertFalse(settings.gki.selfHostedEnabled)
-        assertEquals("abk", settings.gki.labels)
-        assertFalse(settings.oneplus.selfHostedEnabled)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
+        assertEquals("abk", settings.configs.getValue(KernelRunnerTarget.GKI).labels)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.ONEPLUS).selfHostedEnabled)
     }
 
     @Test
     fun readHostedLabelDoesNotClaimSelfHosting() = runBlocking {
         enqueueWorkflows()
         enqueueVariables(mapOf("KERNEL_RUNNER" to "ubuntu-latest", "KERNEL_SELF_HOSTED" to "true"))
-        assertFalse(success(store.read("owner", "repo", "dev")).gki.selfHostedEnabled)
+        assertFalse(success(store.read("owner", "repo", "dev")).configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
     }
 
     @Test
@@ -83,9 +83,9 @@ class KernelRunnerSettingsStoreTest {
         server.enqueue(MockResponse().setResponseCode(404))
         enqueueVariables(mapOf("KERNEL_RUNNER" to "abk"))
         val settings = success(store.read("owner", "repo", "dev"))
-        assertFalse(settings.gki.supported)
-        assertFalse(settings.gki.selfHostedEnabled)
-        assertFalse(settings.oneplus.supported)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.GKI).supported)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
+        assertFalse(settings.configs.getValue(KernelRunnerTarget.ONEPLUS).supported)
     }
 
     @Test
@@ -109,7 +109,7 @@ class KernelRunnerSettingsStoreTest {
         enqueueWorkflows()
         enqueueVariables((1..30).associate { "OTHER_$it" to "value" }, totalCount = 31)
         enqueueVariables(mapOf("KERNEL_RUNNER" to "abk"), totalCount = 31)
-        assertTrue(success(store.read("owner", "repo", "dev")).gki.selfHostedEnabled)
+        assertTrue(success(store.read("owner", "repo", "dev")).configs.getValue(KernelRunnerTarget.GKI).selfHostedEnabled)
         repeat(3) { server.takeRequest() }
         assertEquals("/repos/owner/repo/actions/variables?per_page=30&page=2", server.takeRequest().path)
     }
@@ -312,5 +312,17 @@ class KernelRunnerSettingsStoreTest {
     private fun <T> success(result: Result<T>): T {
         assertTrue("Expected success, got $result", result is Result.Success<T>)
         return (result as Result.Success<T>).data
+    }
+
+    @Test fun readsOnlyDeclaredWorkflow() = runBlocking {
+        val custom = KernelRunnerTarget("CI_RUNNER", "CI_ENABLED", ".github/workflows/custom.yml", "CI")
+        enqueueWorkflow(custom)
+        enqueueVariables(mapOf("CI_RUNNER" to "builder"))
+        val settings = success(store.read("owner", "repo", "dev", listOf(custom)))
+        assertEquals(setOf(custom), settings.configs.keys)
+        assertTrue(settings.configs.getValue(custom).supported)
+        assertEquals("builder", settings.configs.getValue(custom).labels)
+        assertFalse(settings.configs.getValue(custom).selfHostedEnabled)
+        assertEquals(2, server.requestCount)
     }
 }

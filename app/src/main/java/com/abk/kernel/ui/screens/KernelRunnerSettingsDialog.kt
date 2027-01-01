@@ -74,9 +74,10 @@ internal fun KernelRunnerSettingsDialog(
                         Text(message, color = MaterialTheme.colorScheme.error)
                     }
                     state.settings?.let { settings ->
-                        KernelRunnerEditor(context, KernelRunnerTarget.GKI, settings.gki, state, onSave)
-                        HorizontalDivider()
-                        KernelRunnerEditor(context, KernelRunnerTarget.ONEPLUS, settings.oneplus, state, onSave)
+                        context.targets.forEachIndexed { index, target ->
+                            if (index > 0) HorizontalDivider()
+                            KernelRunnerEditor(context, target, settings.configs.getValue(target), state, onSave)
+                        }
                     }
                     Text(
                         stringResource(R.string.settings_kernel_runner_offline),
@@ -113,12 +114,15 @@ private fun KernelRunnerEditor(
     val missingLabels = enabled && labels.isBlank()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            stringResource(when (target) {
-                KernelRunnerTarget.GKI -> R.string.settings_kernel_runner_gki
-                KernelRunnerTarget.ONEPLUS -> R.string.settings_kernel_runner_oneplus
-            }),
+            when (target) {
+                KernelRunnerTarget.GKI -> stringResource(R.string.settings_kernel_runner_gki)
+                KernelRunnerTarget.ONEPLUS -> stringResource(R.string.settings_kernel_runner_oneplus)
+                else -> target.title
+            },
             style = MaterialTheme.typography.titleMedium
         )
+        Text("${target.workflowPath}\n${target.runnerVariable} / ${target.switchVariable}",
+            style = MaterialTheme.typography.bodySmall)
         if (!config.supported) {
             Text(
                 stringResource(R.string.settings_kernel_runner_unsupported),

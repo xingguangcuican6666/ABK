@@ -31,6 +31,13 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     },
 )
 
+data class BuildDefaults(
+    val autoDownload: Boolean = true,
+    val notifyBuild: Boolean = true,
+    val downloadOverride: Boolean? = null,
+    val notificationOverride: Boolean? = null
+)
+
 class PreferencesRepository(private val context: Context) {
 
     companion object {
@@ -99,8 +106,29 @@ class PreferencesRepository(private val context: Context) {
     val avatarUrl: Flow<String?> = context.dataStore.data.map { it[KEY_AVATAR_URL] }
     val buildBranch: Flow<String?> = context.dataStore.data.map { it[KEY_BUILD_BRANCH] }
     val forkRepoName: Flow<String?> = context.dataStore.data.map { it[KEY_FORK_REPO_NAME] }
-    val autoDownload: Flow<Boolean> = context.dataStore.data.map { it[KEY_AUTO_DOWNLOAD] ?: true }
-    val notifyBuild: Flow<Boolean> = context.dataStore.data.map { it[KEY_NOTIFY_BUILD] ?: true }
+    private val activeWorkspace = stringPreferencesKey("active_workspace")
+    private fun overrideKey(key: Preferences.Key<Boolean>, workspace: String) =
+        booleanPreferencesKey("override:${key.name}:$workspace")
+
+    val buildDefaults = context.dataStore.data.map { prefs ->
+        val workspace = prefs[activeWorkspace]
+        BuildDefaults(
+            prefs[KEY_AUTO_DOWNLOAD] ?: true, prefs[KEY_NOTIFY_BUILD] ?: true,
+            workspace?.let { prefs[overrideKey(KEY_AUTO_DOWNLOAD, it)] },
+            workspace?.let { prefs[overrideKey(KEY_NOTIFY_BUILD, it)] }
+        )
+    }.distinctUntilChanged()
+    val autoDownload = buildDefaults.map { it.downloadOverride ?: it.autoDownload }.distinctUntilChanged()
+    val notifyBuild = buildDefaults.map { it.notificationOverride ?: it.notifyBuild }.distinctUntilChanged()
+
+    suspend fun setBuildOverride(workspace: String, notification: Boolean, value: Boolean?) =
+        context.dataStore.edit { prefs ->
+            if (prefs[activeWorkspace] != workspace) return@edit
+            val base = if (notification) KEY_NOTIFY_BUILD else KEY_AUTO_DOWNLOAD
+            val key = overrideKey(base, workspace)
+            if (value == null) prefs.remove(key) else prefs[key] = value
+            if (!notification && (value ?: prefs[base]) == false) prefs.remove(KEY_PENDING_AUTO_DOWNLOAD_RUN_ID)
+        }
     val workflowForegroundRefreshEnabled: Flow<Boolean> = context.dataStore.data.map {
         it[KEY_WORKFLOW_FOREGROUND_REFRESH_ENABLED] ?: DEFAULT_WORKFLOW_FOREGROUND_REFRESH_ENABLED
     }
@@ -145,7 +173,12 @@ class PreferencesRepository(private val context: Context) {
     val downloadThreadCount: Flow<Int> = context.dataStore.data.map {
         (it[KEY_DOWNLOAD_THREAD_COUNT] ?: DEFAULT_DOWNLOAD_THREAD_COUNT).coerceIn(1, 64)
     }
-    val prebuiltGkiEnabled: Flow<Boolean> = context.dataStore.data.map { it[KEY_PREBUILT_GKI_ENABLED] ?: true }
+    private fun prebuiltKey(prefs: Preferences) =
+        prefs[activeWorkspace]?.let { booleanPreferencesKey("prebuilt:$it") } ?: KEY_PREBUILT_GKI_ENABLED
+
+    val prebuiltGkiEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[prebuiltKey(it)] ?: it[KEY_PREBUILT_GKI_ENABLED] ?: true
+    }.distinctUntilChanged()
     val artifactSigningVerificationEnabled: Flow<Boolean> = context.dataStore.data.map {
         it[KEY_ARTIFACT_SIGNING_VERIFICATION_ENABLED] ?: true
     }
@@ -216,7 +249,6 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveToken(token: String) = context.dataStore.edit { it[KEY_ACCESS_TOKEN] = token }
     suspend fun saveUsername(name: String) = context.dataStore.edit { it[KEY_USERNAME] = name }
     suspend fun saveAvatarUrl(url: String) = context.dataStore.edit { it[KEY_AVATAR_URL] = url }
-    private val activeWorkspace = stringPreferencesKey("active_workspace")
     private val workspaceFields = listOf(KEY_BUILD_CONFIG, KEY_BUILD_PLANS, KEY_BUILD_MODULE_REPOSITORIES,
         KEY_FLASH_FILTER, KEY_DOWNLOADED_ARTIFACTS)
     private fun bookmark(owner: String, label: String) = stringPreferencesKey("workspace:${owner.lowercase()}:$label")
@@ -377,7 +409,9 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setDownloadThreadCount(value: Int) = context.dataStore.edit {
         it[KEY_DOWNLOAD_THREAD_COUNT] = value.coerceIn(1, 64)
     }
-    suspend fun setPrebuiltGkiEnabled(v: Boolean) = context.dataStore.edit { it[KEY_PREBUILT_GKI_ENABLED] = v }
+    suspend fun setPrebuiltGkiEnabled(workspace: String?, value: Boolean) = context.dataStore.edit {
+        if (it[activeWorkspace] == workspace) it[prebuiltKey(it)] = value
+    }
     suspend fun setArtifactSigningVerificationEnabled(v: Boolean) = context.dataStore.edit {
         it[KEY_ARTIFACT_SIGNING_VERIFICATION_ENABLED] = v
     }

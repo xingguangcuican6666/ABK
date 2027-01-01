@@ -9,9 +9,9 @@ import kotlinx.coroutines.CancellationException
 
 /** Repository variables do not add inputs to workflow_dispatch. */
 internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
-    suspend fun read(owner: String, repo: String, ref: String?): Result<KernelRunnerSettings> = attempt {
+    suspend fun read(owner: String, repo: String, ref: String?, targets: List<KernelRunnerTarget> = KernelRunnerTarget.entries): Result<KernelRunnerSettings> = attempt {
         val branch = resolveRef(owner, repo, ref)
-        val supported = KernelRunnerTarget.entries.associateWith { supportsVariables(owner, repo, branch, it) }
+        val supported = targets.associateWith { supportsVariables(owner, repo, branch, it) }
         val variables = readVariables(owner, repo)
         fun config(target: KernelRunnerTarget): KernelRunnerConfig {
             val labels = variables[target.runnerVariable].orEmpty()
@@ -19,12 +19,12 @@ internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
             return KernelRunnerConfig(
                 labels = labels,
                 selfHostedEnabled = supported.getValue(target) &&
-                    !variables[target.switchVariable].equals("false", ignoreCase = true) &&
+                    ifEnabled(target, variables[target.switchVariable]) &&
                     labels == labels.trim() && parsed != null && isSelfHosted(parsed),
                 supported = supported.getValue(target)
             )
         }
-        KernelRunnerSettings(config(KernelRunnerTarget.GKI), config(KernelRunnerTarget.ONEPLUS))
+        KernelRunnerSettings(targets.associateWith(::config))
     }
 
     suspend fun save(
@@ -65,6 +65,10 @@ internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
         }
         KernelRunnerConfig(savedLabels, enabled, supported = true)
     }
+
+    private fun ifEnabled(target: KernelRunnerTarget, value: String?): Boolean =
+        if (target in KernelRunnerTarget.entries) !value.equals("false", ignoreCase = true)
+        else value.equals("true", ignoreCase = true)
 
     private suspend fun resolveRef(owner: String, repo: String, ref: String?): String {
         if (!ref.isNullOrBlank()) return ref

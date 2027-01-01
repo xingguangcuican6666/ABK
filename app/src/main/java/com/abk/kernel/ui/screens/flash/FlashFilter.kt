@@ -330,7 +330,7 @@ internal fun FlashFilterButton(
                 onClick = { onFilterChange(FlashFilter()) },
                 enabled = filter != FlashFilter(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.extension_reset_action)) }
+            ) { Text(stringResource(R.string.flash_filter_reset)) }
         }
     }
 }

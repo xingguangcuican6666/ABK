@@ -46,7 +46,7 @@ class SettingsIndexTest {
                         onOpenPanel = { action(it.name) },
                         onLogin = { action("login") }, onLogout = { action("logout") },
                         onTheme = { action("theme") }, onLanguage = { action("language") },
-                        onNotify = { action("notify:$it") }, onExtensions = { action("extensions") },
+                        onNotify = { action("notify:$it") },
                         onAbout = { action("about") }, onLicenses = { action("licenses") },
                         onExport = { action("export") }
                     ) { Text("manager content") }
@@ -76,14 +76,13 @@ class SettingsIndexTest {
         label(R.string.mcp_copy).assertDoesNotExist()
         label(R.string.settings_notify_build).performScrollTo().assertIsOn().performClick()
         for (panel in SettingsPanel.entries) label(panel.title).performScrollTo().performClick()
-        label(R.string.settings_extensions_manage).performScrollTo().performClick()
         label(R.string.settings_about).performScrollTo().performClick()
         label(R.string.settings_open_source_licenses).performScrollTo().performClick()
         label(R.string.settings_export_diagnostics).performScrollTo().performClick()
         snapshot("settings-support")
         compose.runOnIdle {
             assertEquals(listOf("login", "theme", "language", "notify:false", "Mcp", "Build", "Downloads",
-                "Security", "Updates", "extensions", "about", "licenses", "export"), actions)
+                "Security", "Updates", "about", "licenses", "export"), actions)
         }
     }
 

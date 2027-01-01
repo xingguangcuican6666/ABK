@@ -22,6 +22,7 @@ import com.abk.kernel.R
 import com.abk.kernel.data.model.*
 import com.abk.kernel.data.repository.GitHubRepository
 import com.abk.kernel.data.repository.PreferencesRepository
+import com.abk.kernel.data.repository.BuildDefaults
 import com.abk.kernel.data.repository.Result
 import com.abk.kernel.ui.blur.BlurConfig
 import com.abk.kernel.utils.BackgroundImageStorage
@@ -204,6 +205,7 @@ data class MainUiState(
     // Settings
     val termsLoaded: Boolean = false,
     val termsAccepted: Boolean = false,
+    val buildDefaults: BuildDefaults = BuildDefaults(),
     val autoDownload: Boolean = true,
     val notifyBuild: Boolean = true,
     val workflowForegroundRefreshEnabled: Boolean = PreferencesRepository.DEFAULT_WORKFLOW_FOREGROUND_REFRESH_ENABLED,
@@ -296,9 +298,18 @@ data class MainUiState(
     }
 
     val workspaceRules get() = buildOverlay?.form?.workspace ?: WorkspaceRules()
+    val runnerTargets get() = workspaceRules.runners ?: buildList {
+        val files = buildOverlay?.workflows?.values.orEmpty()
+        if ("kernel-custom.yml" in files || "kernel-source.yml" in files) add(KernelRunnerTarget.GKI)
+        if ("oneplus-custom.yml" in files) add(KernelRunnerTarget.ONEPLUS)
+    }
     val releaseSource get() = workspaceRules.releaseRepo ?: forkRepo?.fullName
         ?: "${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}"
     val buildBranch: String? get() = branchOverride ?: forkRepo?.defaultBranch
+    val preferenceWorkspace: String? get() {
+        val owner = user?.login?.lowercase() ?: return null
+        return "${owner}:${forkRepo?.id ?: return null}:$buildBranch"
+    }
     val buildRepositoryLabel: String? get() = forkRepo?.let { "${it.fullName}@$buildBranch" }
 
     val isDownloading: Boolean
@@ -565,6 +576,9 @@ class MainViewModel @JvmOverloads constructor(
     }
 
     private fun observePreferences() {
+        viewModelScope.launch {
+            prefs.buildDefaults.collect { defaults -> _uiState.update { it.copy(buildDefaults = defaults) } }
+        }
         viewModelScope.launch {
             combine(
                 prefs.accessToken,
@@ -1120,6 +1134,7 @@ class MainViewModel @JvmOverloads constructor(
                     termsLoaded = it.termsLoaded,
                     termsAccepted = it.termsAccepted,
                     oobeCompleted = it.oobeCompleted,
+                    buildDefaults = it.buildDefaults,
                     autoDownload = it.autoDownload,
                     notifyBuild = it.notifyBuild,
                     themeMode = it.themeMode,
@@ -1156,7 +1171,7 @@ class MainViewModel @JvmOverloads constructor(
         if (!state.ownsBuildRepository || state.buildOverlay == null || !fork.fullName.equals("$owner/${fork.name}", ignoreCase = true) ||
             fork.fullName.equals("${BuildConfig.SOURCE_REPO_OWNER}/${BuildConfig.SOURCE_REPO_NAME}", ignoreCase = true)
         ) return null
-        return KernelRunnerSettingsContext(owner, fork.name, state.buildBranch ?: return null, fork.id)
+        return KernelRunnerSettingsContext(owner, fork.name, state.buildBranch ?: return null, fork.id, state.runnerTargets.takeIf { it.isNotEmpty() } ?: return null)
     }
 
     fun refreshKernelRunnerSettings() = kernelRunnerSettingsCoordinator.refresh()
@@ -3862,9 +3877,14 @@ class MainViewModel @JvmOverloads constructor(
 
     // ── Settings ──────────────────────────────────────────────────────────
 
+    fun setBuildOverride(state: MainUiState, notification: Boolean, value: Boolean?) {
+        val workspace = state.preferenceWorkspace ?: return
+        viewModelScope.launch { prefs.setBuildOverride(workspace, notification, value) }
+    }
+
     fun setAutoDownload(v: Boolean) = viewModelScope.launch {
         prefs.setAutoDownload(v)
-        if (!v) prefs.clearPendingAutoDownloadRunId()
+        if (!v && _uiState.value.buildDefaults.downloadOverride != true) prefs.clearPendingAutoDownloadRunId()
     }
     fun setNotifyBuild(v: Boolean) = viewModelScope.launch { prefs.setNotifyBuild(v) }
     fun setWorkflowForegroundRefreshEnabled(v: Boolean) = viewModelScope.launch {
@@ -3954,7 +3974,9 @@ class MainViewModel @JvmOverloads constructor(
         prefs.setDownloadThreadCount(value)
     }
     fun setPredictiveBackEnabled(v: Boolean) = viewModelScope.launch { prefs.setPredictiveBackEnabled(v) }
-    fun setPrebuiltGkiEnabled(v: Boolean) = viewModelScope.launch {
+    fun setPrebuiltGkiEnabled(workspace: String?, v: Boolean) = viewModelScope.launch {
+        prefs.setPrebuiltGkiEnabled(workspace, v)
+        if (_uiState.value.preferenceWorkspace != workspace) return@launch
         if (!v) {
             artifactDownloadJobs.keys.filter { it < 0L }.forEach { key ->
                 artifactDownloadJobs[key]?.cancel()
@@ -3971,7 +3993,6 @@ class MainViewModel @JvmOverloads constructor(
                 downloadProgress = it.downloadProgress.filterKeys { key -> key >= 0L }
             ).withDownloadState()
         }
-        prefs.setPrebuiltGkiEnabled(v)
     }
     fun setAppUpdateStability(value: String) = viewModelScope.launch {
         prefs.setAppUpdateStability(value)

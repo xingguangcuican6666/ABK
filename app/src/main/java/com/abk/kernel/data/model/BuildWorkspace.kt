@@ -10,7 +10,8 @@ data class WorkspaceRules(
     val prebuilt: Boolean = true,
     val releaseRepo: String? = null,
     val tagPrefix: String? = null,
-    val artifactPrefixes: List<String> = emptyList()
+    val artifactPrefixes: List<String> = emptyList(),
+    val runners: List<KernelRunnerTarget>? = null
 ) {
     fun kernelArtifact(name: String): Boolean {
         val lower = name.lowercase()

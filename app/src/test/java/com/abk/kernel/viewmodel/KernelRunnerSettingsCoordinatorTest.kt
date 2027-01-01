@@ -20,10 +20,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class KernelRunnerSettingsCoordinatorTest {
     private val firstContext = KernelRunnerSettingsContext("owner", "repo", "dev", 1L)
-    private val supportedSettings = KernelRunnerSettings(
-        gki = KernelRunnerConfig("abk", selfHostedEnabled = true, supported = true),
-        oneplus = KernelRunnerConfig("opl", selfHostedEnabled = false, supported = true),
-    )
+    private val supportedSettings = KernelRunnerSettings(mapOf(
+        KernelRunnerTarget.GKI to KernelRunnerConfig("abk", selfHostedEnabled = true, supported = true),
+        KernelRunnerTarget.ONEPLUS to KernelRunnerConfig("opl", selfHostedEnabled = false, supported = true),
+    ))
 
     @Test
     fun refreshFailureDiscardsEditableSnapshot() = runTest {
@@ -95,8 +95,8 @@ class KernelRunnerSettingsCoordinatorTest {
 
         assertEquals(KernelRunnerTarget.GKI, state.savingTarget)
         runCurrent()
-        assertEquals(updated, state.settings?.gki)
-        assertEquals(supportedSettings.oneplus, state.settings?.oneplus)
+        assertEquals(updated, state.settings?.configs?.getValue(KernelRunnerTarget.GKI))
+        assertEquals(supportedSettings.configs.getValue(KernelRunnerTarget.ONEPLUS), state.settings?.configs?.getValue(KernelRunnerTarget.ONEPLUS))
         assertNull(state.savingTarget)
         assertEquals(KernelRunnerTarget.GKI, state.savedTarget)
     }
@@ -104,7 +104,7 @@ class KernelRunnerSettingsCoordinatorTest {
     @Test
     fun savingIdenticalValuesIncrementsOnlyTargetRevision() = runTest {
         val github = FakeGitHubRepository().apply {
-            saveResult = { Result.Success(supportedSettings.gki) }
+            saveResult = { Result.Success(supportedSettings.configs.getValue(KernelRunnerTarget.GKI)) }
         }
         var state = KernelRunnerSettingsUiState(firstContext, supportedSettings)
         val subject = KernelRunnerSettingsCoordinator(
@@ -162,7 +162,7 @@ class KernelRunnerSettingsCoordinatorTest {
         val github = FakeGitHubRepository()
         var state = KernelRunnerSettingsUiState(
             context = firstContext,
-            settings = supportedSettings.copy(oneplus = KernelRunnerConfig()),
+            settings = KernelRunnerSettings(supportedSettings.configs + (KernelRunnerTarget.ONEPLUS to KernelRunnerConfig())),
         )
         val subject = KernelRunnerSettingsCoordinator(
             scope = this,
@@ -214,6 +214,7 @@ class KernelRunnerSettingsCoordinatorTest {
             owner: String,
             repo: String,
             ref: String?,
+            targets: List<KernelRunnerTarget>,
         ): Result<KernelRunnerSettings> {
             reads++
             return readResult()

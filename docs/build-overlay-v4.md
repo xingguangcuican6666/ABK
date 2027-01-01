@@ -121,3 +121,23 @@ Use module_graph, module_picker and module_inactive together as in the [official
 The graph example above uses a vertical tree. A missing title uses the app translation. By default tap for details, pinch to zoom, drag after zooming, recenter or expand to a separate page. Returning preserves scroll position. Set interactive to false for preview only.
 
 The graph and list share module_index. Optional metadata includes kind, version and kernels. A unique top-level kernel is the root, otherwise the build target is used. Solid edges show dependencies, dashed edges show membership. Shared IDs appear once. Unindexed repositories use catalog names and versions without inferred dependencies. Search inactive built-ins and individual catalog modules through module_inactive. Editable switches can be enabled there. Configure other options in the wizard and add sets or custom URLs through module_picker.
+
+## Android 工作区设置
+
+构建通知和自动下载默认继承全局设置。在「设置 → 构建偏好」中可按账号、仓库和分支分别覆盖，点击「跟随全局设置」清除覆盖。预编译开关也按工作区保存，设置 `workspace.prebuilt: false` 可隐藏该功能。
+
+要为自己的工作流提供 Runner 设置，将以下字段合并到已有的 `workspace`。旧客户端会拒绝未知字段，请先确认目标客户端支持 `runners`。
+
+```yaml
+workspace:
+  prebuilt: false
+  runners:
+    - title: CI
+      workflow: ci.yml
+      variable: CI_RUNNER
+      enabled_variable: CI_SELF_HOSTED
+```
+
+`workflow` 是 .github/workflows 下的文件名。两个变量必须在该分支工作流的同一行 runs-on 表达式中以 vars.NAME 引用。每个变量只能使用一次，变量名使用大写字母、数字和下划线，首位不能是数字，不能以 GITHUB_ 开头。每个工作区最多声明 12 项。保存会更新整个仓库共享的 Actions 变量。只有仓库所有者的可写工作区提供入口。
+
+使用 `runners: []` 隐藏入口。省略时仅为旧版 ABK 工作流识别默认目标。仓库声明不能提供设备模块设置或启动设备应用。

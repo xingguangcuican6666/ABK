@@ -198,7 +198,26 @@ data class OverlayForm(
             require(routes.size <= 24 && (v4 || "pages" !in doc))
             doc.only("pages", "version", "workflow", "workflows", "templates", "steps", "dispatch", "i18n", "workspace", "module_index")
             val rules = doc["workspace"]?.obj("workspace").orEmpty()
-            rules.only("roots", "root_input", "prebuilt", "release_repo", "tag_prefix", "artifact_prefixes")
+            rules.only("roots", "root_input", "prebuilt", "release_repo", "tag_prefix", "artifact_prefixes", "runners")
+            val runners = rules["runners"]?.let { raw ->
+                val items = raw as? List<*> ?: error("workspace.runners")
+                require(items.size <= 12)
+                val variables = mutableSetOf<String>()
+                items.map { item ->
+                    val fields = item.obj("runner")
+                    fields.only("title", "workflow", "variable", "enabled_variable")
+                    val title = fields.getValue("title").scalar().trim()
+                    require(title.length in 1..80 && title.none { it.isISOControl() })
+                    KernelRunnerTarget(
+                        fields.getValue("variable").scalar(),
+                        fields.getValue("enabled_variable").scalar(),
+                        ".github/workflows/" + fields.getValue("workflow").scalar(),
+                        title
+                    ).also {
+                        require(variables.add(it.runnerVariable) && variables.add(it.switchVariable))
+                    }
+                }
+            }
             fun tokens(key: String): List<String> {
                 if (key !in rules) return emptyList()
                 val list = rules[key] as? List<*> ?: error(key)
@@ -208,7 +227,7 @@ data class OverlayForm(
                 require(identifier.matches(it))
             }, rules.flag("prebuilt", true), rules["release_repo"]?.scalar()?.also {
                 require(Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*").matches(it))
-            }, rules["tag_prefix"]?.scalar()?.also { require(it.isNotBlank()) }, tokens("artifact_prefixes"))
+            }, rules["tag_prefix"]?.scalar()?.also { require(it.isNotBlank()) }, tokens("artifact_prefixes"), runners)
             val translations = doc["i18n"]?.obj("i18n").orEmpty().mapValues { (key, entry) ->
                 entry.obj(key).mapKeys { it.key.lowercase() }.mapValues { it.value.scalar() }
                     .also { require(it.isNotEmpty()) { "Missing translation: $key" } }
