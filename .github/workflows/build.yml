@@ -1072,7 +1072,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: xingguangcuican6666/ABK_module_template
-          ref: a930ac9be70c53a3156d65be7f6b19bcbe1749f6
+          ref: a0e6d100aee400669bec819eebc2b482259626a9
           path: test-template
           persist-credentials: false
 
@@ -4821,6 +4821,8 @@ jobs:
           cd "$KERNEL_ROOT"
           image=bazel-bin/common/kernel_aarch64/Image
           if [ -f build/build.sh ]; then image=out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image; fi
+          grep -aFq '"visibleWhen"' "$image"
+          grep -aFq '"i18n"' "$image"
           grep -aFq 'example_build_note:' "$image"
           grep -aFq '"storage":"persistent"' "$image"
           grep -aFq '"id":"example_build_note"' "$image"
