@@ -584,6 +584,14 @@
     <!-- Settings -->
     <string name="settings_section_general">General</string>
     <string name="settings_section_workflow">Builds and downloads</string>
+    <string name="plugin_persistent">ABK restores your edits after reboot and unlock. Reset clears saved values.</string>
+    <string name="plugin_restore_failed">Some plugin settings could not be restored. Check the current values.</string>
+    <string name="plugin_unavailable">Plugin settings or manager access are unavailable on this kernel.</string>
+    <string name="plugin_restart">Takes effect after reboot</string>
+    <string name="settings_plugins">Plugin settings</string>
+    <string name="plugin_reset">Reset</string>
+    <string name="plugin_reset_confirm">Reset %1$s to defaults?</string>
+    <string name="plugin_range">Range %1$d to %2$d, step %3$d</string>
     <string name="settings_section_management">Management</string>
     <string name="settings_section_support">About and support</string>
     <string name="settings_build_options">Build preferences</string>
