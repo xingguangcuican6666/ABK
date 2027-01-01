@@ -1,8 +1,9 @@
 id=abk_root_nyasu
 name=nyasu
-version=1.0
+version=63f0710466ef
 versionCode=1
 abkSchema=1
 abkType=root
 abkTargets=gki,custom_source,oneplus
 abkVariant=NyaSU
+rootCommit=63f0710466effe2a571a69a245c334b50fd3699e

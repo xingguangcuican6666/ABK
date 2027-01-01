@@ -674,6 +674,24 @@ def host_operations(android, kernel, sublevel, operations, workspace):
     return {name: partial(execute, name) for name in allowed}
 
 
+def checkout_nyasu(destination: Path, *, sdk_only: bool = False) -> str:
+    """The same catalog revision supplies native NyaSU and SDK-only builds."""
+    commit = read_manifest(CATALOG / "build-catalog/nyasu").props.get("rootCommit", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise BuildPreparationError("NyaSU rootCommit 无效")
+    destination.mkdir(parents=True)
+    git(destination, "init", "-q")
+    git(destination, "remote", "add", "origin", NYASU_REPOSITORY)
+    if sdk_only:
+        git(destination, "sparse-checkout", "set", "sdk")
+    git(destination, "fetch", "--no-tags", "--depth=1", "origin", commit)
+    git(destination, "checkout", "-B", "main", commit)
+    if git(destination, "rev-parse", "HEAD") != commit:
+        raise BuildPreparationError("NyaSU 源码版本不匹配")
+    print(f"NyaSU {'SDK' if sdk_only else 'Root'}: {commit}")
+    return commit
+
+
 def checkout_provider(variant: str, destination: Path) -> tuple[Path, str]:
     # Only the checked-in catalog may choose an upstream or a manager patch.
     pack = Path(__file__).resolve().parents[2] / "root-providers" / PROVIDERS[variant]
@@ -712,9 +730,7 @@ def apply_patchpacks(
     worktree_root.mkdir(parents=True, exist_ok=True)
     sdk_root = nyasu or worktree_root / "sdk-only"
     if not nyasu and not sdk_root.exists():
-        run(["git", "clone", "--depth", "1", "--branch", "main", "--filter=blob:none",
-             "--sparse", NYASU_REPOSITORY, str(sdk_root)])
-        git(sdk_root, "sparse-checkout", "set", "sdk")
+        checkout_nyasu(sdk_root, sdk_only=True)
     sdk = sdk_root / "sdk"
     if not (sdk / "ksuhook" / "patchpack.py").is_file():
         raise BuildPreparationError("当前 NyaSU SDK 不支持 patchpack.json")
@@ -1062,7 +1078,7 @@ def prepare_build(
     if root_solution == "NyaSU":
         if nyasu_root.exists():
             raise BuildPreparationError(f"NyaSU clone 目标已存在: {nyasu_root}")
-        run(["git", "clone", "--depth", "1", "--branch", "main", "--single-branch", NYASU_REPOSITORY, str(nyasu_root)])
+        nyasu_commit = checkout_nyasu(nyasu_root)
         configure_git_identity(nyasu_root)
         active_nyasu_root = nyasu_root
 
@@ -1135,7 +1151,7 @@ def prepare_build(
         integrate_nyasu(kernel_repo, provider)
         print(f"{root_solution} 已接入 {kernel_repo}，未集成 NyaSU Root 实现")
     elif active_nyasu_root is not None:
-        prepare_control(active_nyasu_root, applied, kernel_version, current_sublevel, worktree_root)
+        prepare_control(active_nyasu_root, applied, kernel_version, current_sublevel, worktree_root, branch=nyasu_commit)
         stage_plugin_settings(kernel_repo, active_nyasu_root, applied, sdk_root)
         integrate_nyasu(kernel_repo, active_nyasu_root)
         print(
