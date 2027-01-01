@@ -585,7 +585,6 @@
     <string name="settings_section_general">General</string>
     <string name="settings_section_workflow">Builds and downloads</string>
     <string name="settings_section_management">Management</string>
-    <string name="settings_module_pages">Module settings</string>
     <string name="settings_section_support">About and support</string>
     <string name="settings_build_options">Build preferences</string>
     <string name="settings_download_options">Downloads and storage</string>

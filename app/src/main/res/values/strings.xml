@@ -611,7 +611,6 @@
     <string name="settings_section_general">常用设置</string>
     <string name="settings_section_workflow">构建与下载</string>
     <string name="settings_section_management">管理</string>
-    <string name="settings_module_pages">模块设置</string>
     <string name="settings_section_support">关于与支持</string>
     <string name="settings_build_options">构建偏好</string>
     <string name="settings_download_options">下载与存储</string>

@@ -19,7 +19,7 @@ internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
             return KernelRunnerConfig(
                 labels = labels,
                 selfHostedEnabled = supported.getValue(target) &&
-                    !variables[target.switchVariable].equals("false", ignoreCase = true) &&
+                    ifEnabled(target, variables[target.switchVariable]) &&
                     labels == labels.trim() && parsed != null && isSelfHosted(parsed),
                 supported = supported.getValue(target)
             )
@@ -65,6 +65,10 @@ internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
         }
         KernelRunnerConfig(savedLabels, enabled, supported = true)
     }
+
+    private fun ifEnabled(target: KernelRunnerTarget, value: String?): Boolean =
+        if (target in KernelRunnerTarget.entries) !value.equals("false", ignoreCase = true)
+        else value.equals("true", ignoreCase = true)
 
     private suspend fun resolveRef(owner: String, repo: String, ref: String?): String {
         if (!ref.isNullOrBlank()) return ref

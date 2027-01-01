@@ -164,17 +164,4 @@ class SettingsIndexTest {
             compose.runOnIdle { session.update(context, original) }
         }
     }
-
-    @Test fun onlyEnabledModulesWithSettingsAreListed() {
-        val page = com.abk.kernel.data.model.AbkRuntimeModule(id = "demo", name = "Demo", hasWebUi = true)
-        val status = com.abk.kernel.data.model.AbkRuntimeStatus(modules = listOf(
-            page, page, page.copy(id = "disabled", enabled = false),
-            page.copy(id = "removed", remove = true), page.copy(id = "none", hasWebUi = false),
-            page.copy(id = "../invalid")
-        ))
-        render(MainUiState(blurEnabled = false, runtimeNavigationEnabled = true,
-            hasNativeManagerPermission = true, abkRuntimeStatus = status), false) {}
-        label(R.string.settings_module_pages).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Demo").performScrollTo().assertHasClickAction()
-    }
 }

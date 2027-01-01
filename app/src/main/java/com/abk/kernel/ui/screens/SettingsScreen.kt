@@ -77,8 +77,6 @@ import com.abk.kernel.data.model.normalizeAppUpdateLine
 import com.abk.kernel.data.model.normalizeAppUpdateStability
 import com.abk.kernel.data.repository.PreferencesRepository
 import com.abk.kernel.data.repository.Result
-import com.abk.kernel.ui.webui.ModuleWebUiActivity
-import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AbkInlineLoadingPill
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
@@ -158,8 +156,7 @@ fun SettingsScreen(
         vm.refreshSusfsState(force = true)
     }
 
-    LaunchedEffect(state.hasNativeManagerPermission, state.runtimeNavigationEnabled) {
-        if (state.hasNativeManagerPermission && state.runtimeNavigationEnabled) vm.refreshAbkRuntimeStatus()
+    LaunchedEffect(state.hasNativeManagerPermission) {
         if (!state.hasNativeManagerPermission) {
             showAppProfileTemplates = false
             showManagerTools = false
@@ -988,28 +985,6 @@ internal fun SettingsIndex(
                     }
                 )
                 AnimatedVisibility(expanded) { managerContent() }
-            }
-        }
-        if (state.runtimeNavigationEnabled && state.hasNativeManagerPermission) {
-            val modules = state.abkRuntimeStatus?.modules.orEmpty().filter {
-                it.enabled && !it.remove && it.hasWebUi && RootUtils.isSafeModuleIdForPath(it.id)
-            }.distinctBy { it.id }
-            if (modules.isNotEmpty()) SettingsCategory(R.string.settings_module_pages) {
-                val context = LocalContext.current
-                modules.forEach { module ->
-                    val name = module.name.ifBlank { module.id }
-                    AppListItem(
-                        title = name,
-                        subtitle = module.id,
-                        leadingIcon = Icons.Default.Tune,
-                        onClick = {
-                            context.startActivity(Intent(context, ModuleWebUiActivity::class.java)
-                                .putExtra(ModuleWebUiActivity.EXTRA_MODULE_ID, module.id)
-                                .putExtra(ModuleWebUiActivity.EXTRA_MODULE_NAME, name))
-                        },
-                        trailingContent = { Icon(Icons.Default.ChevronRight, null) }
-                    )
-                }
             }
         }
         SettingsCategory(R.string.settings_section_support) {

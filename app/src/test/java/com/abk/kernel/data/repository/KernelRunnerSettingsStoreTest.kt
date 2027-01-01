@@ -322,6 +322,7 @@ class KernelRunnerSettingsStoreTest {
         assertEquals(setOf(custom), settings.configs.keys)
         assertTrue(settings.configs.getValue(custom).supported)
         assertEquals("builder", settings.configs.getValue(custom).labels)
+        assertFalse(settings.configs.getValue(custom).selfHostedEnabled)
         assertEquals(2, server.requestCount)
     }
 }

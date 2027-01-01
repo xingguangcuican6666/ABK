@@ -585,7 +585,6 @@
     <string name="settings_section_general">Основные</string>
     <string name="settings_section_workflow">Сборки и загрузки</string>
     <string name="settings_section_management">Управление</string>
-    <string name="settings_module_pages">Настройки модулей</string>
     <string name="settings_section_support">Информация и поддержка</string>
     <string name="settings_build_options">Параметры сборки</string>
     <string name="settings_download_options">Загрузки и хранилище</string>

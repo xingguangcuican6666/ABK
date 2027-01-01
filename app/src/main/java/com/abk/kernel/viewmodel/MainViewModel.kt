@@ -1134,6 +1134,7 @@ class MainViewModel @JvmOverloads constructor(
                     termsLoaded = it.termsLoaded,
                     termsAccepted = it.termsAccepted,
                     oobeCompleted = it.oobeCompleted,
+                    buildDefaults = it.buildDefaults,
                     autoDownload = it.autoDownload,
                     notifyBuild = it.notifyBuild,
                     themeMode = it.themeMode,
