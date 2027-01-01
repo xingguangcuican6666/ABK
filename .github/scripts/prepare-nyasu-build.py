@@ -900,6 +900,81 @@ def stage_provider_control(provider: Path, sdk_root: Path, adapter: str) -> None
     (control / "bridge.h").write_text("// SPDX-License-Identifier: GPL-2.0\n" + bridge + "\n", encoding="utf-8")
 
 
+def attach_plugin_transport(core: Path) -> None:
+    """Extend only the two operations behind the existing provider permission check."""
+    text = core.read_text(encoding="utf-8")
+    end = r'ret = abk_control_buf_append(&buf, "\n  ]\n}\n");'
+    command = 'if (!strcmp(verb, "enable"))'
+    if text.count(end) != 1 or text.count(command) != 1 or text.count("#include <linux/abk_control.h>") != 1:
+        raise BuildPreparationError("ABK Control 版本不支持插件设置 v1")
+    text = text.replace(end, r'''{
+		char *plugins = abk_plugins_snapshot();
+
+		ret = abk_control_buf_append(&buf, "\n  ],\n  \"abk_plugins\": ");
+		if (!ret)
+			ret = abk_control_buf_append(&buf, plugins ? plugins : "[]");
+		kvfree(plugins);
+		if (!ret)
+			ret = abk_control_buf_append(&buf, "\n}\n");
+	}''')
+    # Forward the original bounded bytes before the old parser splits the buffer.
+    marker = "cursor = strim(command);"
+    if text.count(marker) != 1:
+        raise BuildPreparationError("ABK Control 命令入口不匹配")
+    text = text.replace(marker, '''if (!strncmp(command, "plugin ", 7)) {
+		if (count >= sizeof(command) || memchr(command, 0, count))
+			return -EINVAL;
+		return abk_plugins_command(command);
+	}
+	''' + marker)
+    text = text.replace("#include <linux/abk_control.h>",
+                        "#include <linux/abk_control.h>\n#include <linux/abk_plugins_internal.h>")
+    core.write_text(text, encoding="utf-8")
+
+
+def stage_plugin_settings(kernel: Path, control_root: Path | None, applied, sdk_root: Path) -> None:
+    packs = [(pack.root, read_manifest(pack.root).props) for pack, _ in applied]
+    if not any("abkSettings" in props for _, props in packs):
+        return
+    sdk = sdk_root / "sdk"
+    if not (sdk / "ksuhook/plugin_settings.py").is_file():
+        raise BuildPreparationError("声明 abkSettings 需要支持插件设置 v1 的 SDK")
+    # Run the build host SDK in isolation, without importing Python from plugin directories.
+    script = ("import json,sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
+              "from ksuhook.plugin_settings import generate; "
+              "print(generate((Path(p),props) for p,props in json.load(sys.stdin)),end='')")
+    result = subprocess.run([sys.executable, "-I", "-c", script, str(sdk.resolve())],
+                            input=json.dumps([(str(p.resolve()), meta) for p, meta in packs]),
+                            text=True, capture_output=True)
+    if result.returncode:
+        raise BuildPreparationError(f"插件设置声明无效: {result.stderr.strip()}")
+    if not result.stdout:
+        raise BuildPreparationError("插件设置清单为空")
+
+    source = CONTROL_PACK / "plugins"
+    directory = kernel / "drivers/abk_plugins"
+    include = kernel / "include/linux"
+    makefile = kernel / "drivers/Makefile"
+    if any(p.is_symlink() for p in [kernel / "drivers", kernel / "include", include, makefile]):
+        raise BuildPreparationError("插件设置目标路径不能是符号链接")
+    directory.mkdir()
+    include.mkdir(parents=True, exist_ok=True)
+    for name, dest in (("abk_plugin.h", "abk_plugin.h"), ("internal.h", "abk_plugins_internal.h")):
+        with (include / dest).open("xb") as stream:
+            stream.write((source / name).read_bytes())
+    shutil.copyfile(source / "core.c", directory / "core.c")
+    (directory / "settings.inc").write_text(result.stdout, encoding="ascii")
+    objects = ["core.o"]
+    if control_root is not None:
+        attach_plugin_transport(control_root / "kernel/abk_control/core.c")
+    else:
+        shutil.copyfile(source / "standalone.c", directory / "standalone.c")
+        objects.append("standalone.o")
+    (directory / "Makefile").write_text("obj-y += " + " ".join(objects) + "\n")
+    with makefile.open("a", encoding="utf-8") as stream:
+        stream.write("\nobj-y += abk_plugins/\n")
+
+
 def prepare_control(root_source, applied, kernel_version, sublevel, work, *, variant="NyaSU", branch="main"):
     """Freeze metadata before Kleaf or a clean build strips the runner environment."""
     work.mkdir(parents=True, exist_ok=True)
@@ -1042,6 +1117,7 @@ def prepare_build(
             sdk_patch=worktree_root / "unused.patch", kernel_version=kernel_version,
             sub_level=current_sublevel, worktree_root=worktree_root,
         )
+    sdk_root = active_nyasu_root or worktree_root / "sdk-only"
     if provider is not None:
         if not any(pack.root == provider_pack for pack, _ in applied):
             raise BuildPreparationError(f"{root_solution} 未应用管理器兼容模块")
@@ -1054,10 +1130,13 @@ def prepare_build(
                         if pack.root not in (provider_pack, CONTROL_PACK)]
             prepare_control(provider, features, kernel_version, current_sublevel, worktree_root,
                             variant=root_solution, branch=metadata["rootCommit"])
+        stage_plugin_settings(kernel_repo, provider if any(p.root == CONTROL_PACK for p in packs) else None,
+                              applied, sdk_root)
         integrate_nyasu(kernel_repo, provider)
         print(f"{root_solution} 已接入 {kernel_repo}，未集成 NyaSU Root 实现")
     elif active_nyasu_root is not None:
         prepare_control(active_nyasu_root, applied, kernel_version, current_sublevel, worktree_root)
+        stage_plugin_settings(kernel_repo, active_nyasu_root, applied, sdk_root)
         integrate_nyasu(kernel_repo, active_nyasu_root)
         print(
             f"NyaSU 已接入 {kernel_repo}; modules={len(packs)}, "
@@ -1065,6 +1144,7 @@ def prepare_build(
             f"kernel={kernel_version}.{current_sublevel}"
         )
     else:
+        stage_plugin_settings(kernel_repo, None, applied, sdk_root)
         print(f"None Root 方案已应用 {len(packs)} 个模块的 Linux 补丁; kernel={kernel_version}.{current_sublevel}")
 
 

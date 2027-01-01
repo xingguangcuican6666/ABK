@@ -113,3 +113,23 @@ The kernel and packager entries select source and packaging adapters. None skips
 The cross-platform matrix discovers None, NyaSU and abkVariant entries under root-providers. Limit root_variants with a comma-separated list such as Official,BakaSU. Unknown or repeated values fail before dispatch. Update static kernelsu_variant choices separately. The planner resolves external manifests and filters by target, Root, kernel line, patch targets and CPU. GKI matches eligible months before choosing the latest. OnePlus rechecks the sublevel after fetching sources. Changes on main between planning and checkout may invalidate a build.
 
 FIDO excludes None. F2FS uses its exact target table independently of Root. Oplus LZ4KD depends on Oplus ZRAM. See [module sets](templates.md#publish-modules-and-sets) for independent child selection.
+
+<a id="plugin-settings"></a>
+## 可选的设备端插件设置 v1
+
+不声明设置的插件沿用原构建流程。BBG 的构建开关、工作区选择与已安装模块的 WebUI 都不会自动产生设备端设置。仅对实际应用的插件读取 module.prop 的两个可选字段。
+
+```properties
+abkControlApi=1
+abkSettings=files/settings/settings.json
+```
+
+[SDK](https://github.com/xingguangcuican6666/NyaSU/pull/4) 在编译前校验声明并生成只读描述。声明中的 schema 为 1，title 为插件名称，groups 是分组列表。每组包含 id、title、items。支持 switch、select、slider、number、info。所有键在插件内唯一。参见[模板示例](https://github.com/xingguangcuican6666/ABK_module_template/blob/main/GUIDE.md#plugin-settings)。
+
+插件通过 common 树内建驱动包含 `<linux/abk_plugin.h>`，注册与 module.prop 同 ID 的长期有效 abk_plugin_ops。读取和写入均使用有符号 32 位整数。开关使用 0 和 1。回调返回 0 或负 errno，在互斥锁中执行，不得重入注册表。释放数据前注销。注册失败应保留插件自身的安全默认行为。声明没有对应回调时客户端不会显示入口。启动值由插件设置。storage 为 runtime（默认）或 plugin（插件自行持久化）。恢复默认逐项写入，遇错停止并回读，已成功的写入不会回滚。只读 info 跳过重置。
+
+### 传输与验证
+
+- 同一份驱动、描述和注册表位于 common。NyaSU、KernelSU、BakaSU、SukiSU 沿用原 ABK Control 鉴权。状态新增 abk_plugins 数组，每项包含 spec 和按声明顺序排列的 values。命令 `plugin ID KEY INTEGER` 写一个值，`plugin ID` 恢复默认。没有任意脚本或文件路径入口。
+- None 使用独立的 /dev/abk_plugins，读返回相同的数组，写只接受上述命令。默认 root:root 0600。系统集成方必须为签名受信的管理器单独配置设备所有权和 SELinux 策略。普通 APK 仅刷入内核无法获得访问权。不要将设备开放给所有应用或共享组。
+- 在 ABK 根目录执行 `ABK_TEST_SDK_REPO=/path/to/NyaSU python3 -m pytest -q .github/tests/test_prepare_nyasu_build.py -k settings` 验证五种构建路径。该检查验证生成与适配，完整内核编译和实机验证另行执行。
