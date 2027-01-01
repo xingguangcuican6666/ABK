@@ -133,3 +133,13 @@ abkSettings=files/settings/settings.json
 - 同一份驱动、描述和注册表位于 common。NyaSU、KernelSU、BakaSU、SukiSU 沿用原 ABK Control 鉴权。状态新增 abk_plugins 数组，每项包含 spec 和按声明顺序排列的 values。命令 `plugin ID KEY INTEGER` 写一个值，`plugin ID` 恢复默认。没有任意脚本或文件路径入口。
 - None 使用独立的 /dev/abk_plugins，读返回相同的数组，写只接受上述命令。默认 root:root 0600。系统集成方必须为签名受信的管理器单独配置设备所有权和 SELinux 策略。普通 APK 仅刷入内核无法获得访问权。不要将设备开放给所有应用或共享组。
 - 在 ABK 根目录执行 `ABK_TEST_SDK_REPO=/path/to/NyaSU python3 -m pytest -q .github/tests/test_prepare_nyasu_build.py -k settings` 验证五种构建路径。该检查验证生成与适配，完整内核编译和实机验证另行执行。
+
+### 跨仓库回归测试
+
+准备包含插件设置支持的 SDK 和模板源码。以下测试在临时目录内启用模板的可选示例，分别为每个 Provider 生成设置描述，用宿主编译器运行相同的驱动回调，并比对注册前、启用后、重置和注销后的状态。测试使用内核环境替身，无法验证真实鉴权和设备访问。
+
+```sh
+ABK_TEST_SDK_REPO=/path/to/NyaSU \
+ABK_TEST_PLUGIN_TEMPLATE=/path/to/ABK_module_template \
+python3 -m pytest -q .github/tests/test_plugin_contract.py
+```
