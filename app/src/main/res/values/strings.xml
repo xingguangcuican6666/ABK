@@ -610,6 +610,10 @@
     <!-- Settings -->
     <string name="settings_section_general">常用设置</string>
     <string name="settings_section_workflow">构建与下载</string>
+    <string name="settings_plugins">插件设置</string>
+    <string name="plugin_reset">恢复默认</string>
+    <string name="plugin_reset_confirm">恢复“%1$s”的默认设置？</string>
+    <string name="plugin_range">范围 %1$d 至 %2$d，步长 %3$d</string>
     <string name="settings_section_management">管理</string>
     <string name="settings_section_support">关于与支持</string>
     <string name="settings_build_options">构建偏好</string>

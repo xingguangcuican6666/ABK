@@ -584,6 +584,10 @@
     <!-- Settings -->
     <string name="settings_section_general">Основные</string>
     <string name="settings_section_workflow">Сборки и загрузки</string>
+    <string name="settings_plugins">Настройки плагинов</string>
+    <string name="plugin_reset">Сбросить</string>
+    <string name="plugin_reset_confirm">Сбросить настройки %1$s?</string>
+    <string name="plugin_range">От %1$d до %2$d, шаг %3$d</string>
     <string name="settings_section_management">Управление</string>
     <string name="settings_section_support">Информация и поддержка</string>
     <string name="settings_build_options">Параметры сборки</string>

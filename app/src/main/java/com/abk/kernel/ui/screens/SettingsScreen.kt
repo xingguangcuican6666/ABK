@@ -851,7 +851,7 @@ private fun SettingsPanelCard(
 }
 
 @Composable
-private fun SettingsCategory(title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCategory(title: Int, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(stringResource(title), Modifier.padding(start = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -987,6 +987,7 @@ internal fun SettingsIndex(
                 AnimatedVisibility(expanded) { managerContent() }
             }
         }
+        DevicePluginSettings(state.hasNativeManagerPermission)
         SettingsCategory(R.string.settings_section_support) {
             SettingsLink(SettingsPanel.Updates.title, Icons.Default.SystemUpdate,
                 { onOpenPanel(SettingsPanel.Updates) },

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import com.abk.kernel.R
+import com.abk.kernel.data.model.devicePlugins
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AppTopBar
 import com.abk.kernel.ui.theme.AbkTheme
@@ -163,5 +164,21 @@ class SettingsIndexTest {
         } finally {
             compose.runOnIdle { session.update(context, original) }
         }
+    }
+
+    @Test fun pluginPageUsesCompiledIdAndKeepsDisabledSwitchVisible() {
+        val plugins = devicePlugins("""[{"spec":{"id":"example","title":"Demo","version":"2","schema":1,
+            "groups":[{"id":"log","title":"Messages","items":[
+            {"id":"enabled","type":"switch","title":"Log changes","default":false}]}]},"values":[0]}]""")
+        var action: Triple<String, String?, Int?>? = null
+        compose.setContent {
+            AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
+                DevicePluginList(plugins, false) { id, field, value -> action = Triple(id, field, value) }
+            }
+        }
+        label(R.string.settings_plugins).assertIsDisplayed()
+        compose.onNodeWithText("example · 2").performClick()
+        compose.onNodeWithText("Log changes").assertIsOff().performClick()
+        compose.runOnIdle { assertEquals(Triple("example", "enabled", 1), action) }
     }
 }
