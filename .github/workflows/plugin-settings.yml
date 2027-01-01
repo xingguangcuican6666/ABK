@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - ".github/tests/test_prepare_nyasu_build.py"
+      - "build-catalog/nyasu/module.prop"
+      - "control-modules/abk_control/module.prop"
       - ".github/tests/test_plugin_contract.py"
       - ".github/tests/plugin_settings_host.c"
       - ".github/workflows/plugin-settings.yml"
@@ -42,4 +45,4 @@ jobs:
         env:
           ABK_TEST_SDK_REPO: test-sdk
           ABK_TEST_PLUGIN_TEMPLATE: test-template
-        run: python -m pytest -q .github/tests/test_plugin_contract.py .github/tests/test_prepare_nyasu_build.py -k 'settings or plugin_contract'
+        run: python -m pytest -q .github/tests/test_plugin_contract.py .github/tests/test_prepare_nyasu_build.py -k 'settings or plugin_contract or nyasu_checkout'
