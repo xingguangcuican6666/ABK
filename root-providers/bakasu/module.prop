@@ -1,10 +1,10 @@
 id=abk_root_bakasu
 name=BakaSU
-version=177b01445693
+version=fb554f32da61
 versionCode=1
 priority=100
 rootRepository=https://github.com/Baka-SU/BakaSU.git
-rootCommit=177b01445693d697d8d0bfb03b9a07debbdd9053
+rootCommit=fb554f32da6171611ef8f99350a593e752d17979
 abkSchema=1
 abkType=root
 abkVariant=BakaSU

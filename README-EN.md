@@ -54,7 +54,7 @@ The repository provides GitHub Actions kernel build workflows. The Android app h
 ## Scope
 
 - Android 12 / 13 / 14 / 15 / 16 GKI build workflows, plus OnePlus/Oplus device build workflows.
-- Root solutions: None, NyaSU, KernelSU, BakaSU or SukiSU. NyaSU is integrated through its SDK and cloned from `main`.
+- Root solutions: None, NyaSU, KernelSU, BakaSU or SukiSU. NyaSU and its SDK use the commit pinned in `build-catalog/nyasu/module.prop`.
 - Optional kernel features include ZRAM, BBG, DDK, NTsync, networking, Re-Kernel, virtualization, and OnePlus device-specific options.
 - Artifact handling for AnyKernel3 packages, kernel images, and runtime module packages.
 

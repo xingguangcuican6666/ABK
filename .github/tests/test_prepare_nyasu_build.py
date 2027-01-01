@@ -706,3 +706,26 @@ def test_plugin_settings_across_providers(tmp_path, variant):
     if provider:
         source = (provider / "kernel/abk_control/core.c").read_text()
         assert "abk_plugins_snapshot()" in source and "abk_plugins_command(command)" in source
+
+
+@pytest.mark.parametrize("sdk_only", [False, True])
+def test_nyasu_checkout_uses_catalog_commit(tmp_path, monkeypatch, sdk_only):
+    remote = tmp_path / "remote"
+    init_repo(remote, {"sdk/version": "pinned", "kernel/version": "pinned"})
+    commit = git(remote, "rev-parse", "HEAD")
+    (remote / "sdk/version").write_text("newer")
+    git(remote, "commit", "-am", "advance main")
+    catalog = tmp_path / "build-catalog/nyasu"
+    catalog.mkdir(parents=True)
+    manifest = catalog / "module.prop"
+    monkeypatch.setattr(prepare, "CATALOG", tmp_path)
+    monkeypatch.setattr(prepare, "NYASU_REPOSITORY", remote.as_uri())
+    dest = tmp_path / "checkout"
+    for ref in ("main", commit):
+        manifest.write_text(f"id=abk_root_nyasu\nabkType=root\nrootCommit={ref}\n")
+        if ref == "main":
+            with pytest.raises(prepare.BuildPreparationError, match="rootCommit"):
+                prepare.checkout_nyasu(dest, sdk_only=sdk_only)
+    assert prepare.checkout_nyasu(dest, sdk_only=sdk_only) == commit
+    assert (dest / "sdk/version").read_text() == "pinned"
+    assert (dest / "kernel/version").exists() == (not sdk_only)
