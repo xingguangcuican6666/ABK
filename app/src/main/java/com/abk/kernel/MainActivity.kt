@@ -74,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.abk.kernel.extensions.AbkExtensionBootstrapActivity
 import com.abk.kernel.ui.blur.LocalBlurBackgroundAnchor
 import com.abk.kernel.ui.blur.LocalBlurState
 import com.abk.kernel.ui.blur.LocalBlurredCardBackground
@@ -130,7 +129,6 @@ class MainActivity : ComponentActivity() {
             val vm: MainViewModel = viewModel()
             val state by vm.uiState.collectAsState()
             val uiSurfaceAlphaPreview by vm.uiSurfaceAlphaPreview.collectAsState(initial = state.uiSurfaceAlpha)
-            var extensionBootstrapIssued by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
                 vm.checkRoot()
@@ -145,17 +143,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.termsAccepted, state.oobeCompleted) {
                 if (state.termsAccepted && !state.oobeCompleted) {
                     vm.maybeShowInitialOobe()
-                }
-            }
-
-            LaunchedEffect(state.termsAccepted, state.oobeCompleted, state.showOobe, extensionBootstrapIssued) {
-                if (state.termsAccepted && state.oobeCompleted && !state.showOobe && !extensionBootstrapIssued) {
-                    extensionBootstrapIssued = true
-                    startActivity(
-                        Intent(this@MainActivity, AbkExtensionBootstrapActivity::class.java).apply {
-                            putExtra("boot_action", "foreground")
-                        }
-                    )
                 }
             }
 

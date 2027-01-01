@@ -57,7 +57,6 @@ object RootUtils {
     private const val TCP_AVAILABLE_CONGESTION_CONTROL = "/proc/sys/net/ipv4/tcp_available_congestion_control"
     private const val TCP_ALLOWED_CONGESTION_CONTROL = "/proc/sys/net/ipv4/tcp_allowed_congestion_control"
     private const val TCP_CONGESTION_CONTROL = "/proc/sys/net/ipv4/tcp_congestion_control"
-    private const val ABK_EXTENSION_STATE_DIR = "/data/adb/abk/extensions"
     private val BOOT_PATCH_PARTITIONS = listOf("init_boot", "boot", "vendor_boot")
     private val KSU_FEATURE_NAME_REGEX = Regex("^[a-z0-9_]+$")
     private val TCP_CONGESTION_ALGORITHM_REGEX = Regex("^[A-Za-z0-9_-]+$")
@@ -79,7 +78,6 @@ object RootUtils {
         "westwood",
         "yeah"
     )
-    private val SAFE_EXTENSION_ID = Regex("^[A-Za-z0-9._-]+$")
     private var appContext: Context? = null
     private val bundledKsudLock = Any()
     @Volatile
@@ -633,69 +631,6 @@ object RootUtils {
     }
 
     fun reboot(): ShellResult = execRootScript("svc power reboot || reboot", timeoutSeconds = 15L)
-
-    fun launchActivityAsRoot(componentName: String, extras: Map<String, String> = emptyMap()): ShellResult {
-        if (componentName.isBlank()) {
-            return ShellResult(false, listOf(tr(R.string.extension_launch_failed)))
-        }
-        val args = buildString {
-            append("am start -n ")
-            append(shellQuote(componentName))
-            extras.forEach { (key, value) ->
-                append(" --es ")
-                append(shellQuote(key))
-                append(" ")
-                append(shellQuote(value))
-            }
-        }
-        return execRootScript(args, timeoutSeconds = 20L)
-    }
-
-    fun launchServiceAsRoot(
-        componentName: String,
-        extras: Map<String, String> = emptyMap(),
-        foreground: Boolean = true
-    ): ShellResult {
-        if (componentName.isBlank()) {
-            return ShellResult(false, listOf(tr(R.string.extension_launch_failed)))
-        }
-        val action = if (foreground) "start-foreground-service" else "startservice"
-        val args = buildString {
-            append("am ")
-            append(action)
-            append(" -n ")
-            append(shellQuote(componentName))
-            extras.forEach { (key, value) ->
-                append(" --es ")
-                append(shellQuote(key))
-                append(" ")
-                append(shellQuote(value))
-            }
-        }
-        val primary = execRootScript(args, timeoutSeconds = 20L)
-        if (primary.success || !foreground) {
-            return primary
-        }
-        val fallbackArgs = buildString {
-            append("am startservice -n ")
-            append(shellQuote(componentName))
-            extras.forEach { (key, value) ->
-                append(" --es ")
-                append(shellQuote(key))
-                append(" ")
-                append(shellQuote(value))
-            }
-        }
-        val fallback = execRootScript(fallbackArgs, timeoutSeconds = 20L)
-        return if (fallback.success) {
-            fallback
-        } else {
-            ShellResult(
-                success = false,
-                output = primary.output + fallback.output
-            )
-        }
-    }
 
     fun readForegroundPackage(): String? {
         val script = """
@@ -1295,54 +1230,6 @@ object RootUtils {
         return moduleJson
     }
 
-    fun readAbkExtensionState(extensionId: String): String? {
-        val cleanId = sanitizeExtensionId(extensionId) ?: return null
-        val filePath = "$ABK_EXTENSION_STATE_DIR/$cleanId.json"
-        return try {
-            createRootShell(timeoutSeconds = 20L).use { shell ->
-                val result = execWithShell(
-                    shell = shell,
-                    script = """
-                        file=${shellQuote(filePath)}
-                        [ -f "${'$'}file" ] || exit 3
-                        base64 "${'$'}file" 2>/dev/null | tr -d '\n'
-                    """.trimIndent(),
-                    normalizeOutput = false
-                )
-                if (!result.success) return null
-                val encoded = result.output.joinToString("").trim()
-                if (encoded.isBlank()) "" else String(Base64.decode(encoded, Base64.DEFAULT))
-            }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    fun writeAbkExtensionState(extensionId: String, json: String): ShellResult {
-        val cleanId = sanitizeExtensionId(extensionId)
-            ?: return ShellResult(false, listOf(tr(R.string.extension_invalid_id)))
-        val payload = Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val script = """
-            set -e
-            dir=${shellQuote(ABK_EXTENSION_STATE_DIR)}
-            file="${'$'}dir/${cleanId}.json"
-            mkdir -p "${'$'}dir"
-            printf '%s' ${shellQuote(payload)} | base64 -d > "${'$'}file"
-            chmod 0600 "${'$'}file" 2>/dev/null || true
-            restorecon "${'$'}file" 2>/dev/null || true
-        """.trimIndent()
-        return execRootScript(script, timeoutSeconds = 30L)
-    }
-
-    fun clearAbkExtensionState(extensionId: String): ShellResult {
-        val cleanId = sanitizeExtensionId(extensionId)
-            ?: return ShellResult(false, listOf(tr(R.string.extension_invalid_id)))
-        val script = """
-            rm -f ${shellQuote("$ABK_EXTENSION_STATE_DIR/$cleanId.json")}
-        """.trimIndent()
-        return execRootScript(script, timeoutSeconds = 15L)
-    }
-
     fun readSusfsConfig(): SusfsConfig {
         val json = readRootTextFile(SUSFS_CONFIG_PATH).orEmpty()
         if (json.isBlank()) return defaultSusfsConfig()
@@ -1459,11 +1346,6 @@ object RootUtils {
 
     fun resetSusfsConfig(onOutput: ((String) -> Unit)? = null): ShellResult =
         applySusfsConfig(defaultSusfsConfig(), onOutput)
-
-    private fun sanitizeExtensionId(value: String): String? {
-        val clean = value.trim()
-        return clean.takeIf { it.isNotBlank() && SAFE_EXTENSION_ID.matches(it) }
-    }
 
     private fun readRootTextFile(path: String): String? {
         return try {

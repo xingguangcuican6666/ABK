@@ -41,4 +41,16 @@ class BuildWorkspaceTest {
         assertFalse(app.copy(name = "Kernel docs").isKernelBuild())
         assertTrue(app.copy(name = "Custom build", declaredKernel = true).isKernelBuild())
     }
+
+    @Test fun runnerDeclarationsAreScopedAndValidated() {
+        fun parse(value: String) = BuildOverlay.parse(source.replace("roots:", "runners: $value\n  roots:"))
+            .form!!.workspace.runners
+        val item = "{title: CI, workflow: custom.yml, variable: CI_RUNNER, enabled_variable: CI_ENABLED}"
+        assertEquals(".github/workflows/custom.yml", parse("[$item]")!!.single().workflowPath)
+        assertEquals(emptyList<KernelRunnerTarget>(), parse("[]"))
+        for (invalid in listOf("[$item, $item]", "[$item]".replace("custom.yml", "../custom.yml"),
+                "[$item]".replace("CI_ENABLED", "CI_RUNNER"), "[$item]".replace("CI_RUNNER", "GITHUB_TOKEN"))) {
+            assertTrue(runCatching { parse(invalid) }.isFailure)
+        }
+    }
 }

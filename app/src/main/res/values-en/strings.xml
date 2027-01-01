@@ -245,41 +245,7 @@
     <string name="build_kpm_options">KPM options</string>
     <string name="build_kpm_password">KPM super key (optional)</string>
     <string name="build_kpm_password_placeholder">Empty uses the default password</string>
-    <string name="extension_invalid_id">Invalid extension ID</string>
-    <string name="extension_asset_missing">Extension install asset was not found</string>
-    <string name="extension_download_missing">Extension did not declare a download URL</string>
-    <string name="extension_install_success">%1$s installed</string>
-    <string name="extension_install_failed">Extension install failed</string>
-    <string name="extension_oobe_missing">Extension did not declare an OOBE entry</string>
-    <string name="extension_settings_missing">Extension did not declare a settings entry</string>
-    <string name="extension_launch_failed">Failed to launch extension</string>
-    <string name="extension_companion_open_failed">Unable to open the companion app</string>
-    <string name="extension_manager_title">ABK Extensions</string>
-    <string name="extension_bootstrap_title">ABK Extension Setup</string>
-    <string name="extension_bootstrap_locked">You must finish the current extension setup first</string>
-    <string name="extension_manager_empty_title">No managed extensions found</string>
-    <string name="extension_manager_empty_desc">No injected ABK extensions are active in the current runtime. They will appear here after injection.</string>
-    <string name="extension_bootstrap_install_title">Install the companion app first</string>
-    <string name="extension_bootstrap_install_desc">This extension depends on %1$s. Install it before continuing setup.</string>
-    <string name="extension_bootstrap_install_dialog_title">Companion app required</string>
-    <string name="extension_bootstrap_install_dialog_desc">Extension %1$s requires %2$s to be installed before setup or service startup can continue.</string>
-    <string name="extension_bootstrap_oobe_required_title">Extension setup is required</string>
-    <string name="extension_bootstrap_oobe_required_desc">An OOBE entry was detected for this extension. You must complete the first-time setup to continue.</string>
-    <string name="extension_bootstrap_service_title">Extension service will be opened</string>
-    <string name="extension_bootstrap_service_desc">This extension declares a startup service entry. Continuing will open that page directly.</string>
-    <string name="extension_bootstrap_oobe_missing_title">The extension does not provide OOBE</string>
-    <string name="extension_bootstrap_oobe_missing_desc">%1$s is installed, but it does not declare an OOBE entry. Open the companion app and complete setup there.</string>
-    <string name="extension_install_action">Install extension</string>
-    <string name="extension_run_oobe_action">Run OOBE</string>
-    <string name="extension_run_service_action">Start service</string>
-    <string name="extension_open_companion_action">Open companion app</string>
-    <string name="extension_open_settings_action">Extension settings</string>
-    <string name="extension_reset_action">Reset</string>
-    <string name="extension_status_pending_oobe">First-time setup required</string>
-    <string name="extension_status_oobe_complete">First-time setup complete</string>
-    <string name="extension_status_companion_ready">Companion ready</string>
-    <string name="extension_status_companion_missing">Companion missing</string>
-    <string name="extension_missing_companion_desc">Companion app is not installed: %1$s</string>
+    <string name="flash_filter_reset">Reset</string>
     <string name="build_optional_config">Optional config</string>
     <string name="build_custom_version_optional">Custom version name (optional)</string>
     <string name="build_custom_time_optional">Custom build time (optional)</string>
@@ -618,7 +584,8 @@
     <!-- Settings -->
     <string name="settings_section_general">General</string>
     <string name="settings_section_workflow">Builds and downloads</string>
-    <string name="settings_section_management">Management and extensions</string>
+    <string name="settings_section_management">Management</string>
+    <string name="settings_module_pages">Module settings</string>
     <string name="settings_section_support">About and support</string>
     <string name="settings_build_options">Build preferences</string>
     <string name="settings_download_options">Downloads and storage</string>
@@ -632,9 +599,6 @@
     <string name="settings_build">Build</string>
     <string name="settings_notification">Notifications</string>
     <string name="settings_about">About</string>
-    <string name="settings_extensions_title">Extensions</string>
-    <string name="settings_extensions_manage">Manage extensions</string>
-    <string name="settings_extensions_manage_desc">View injected extensions, install companion apps, rerun OOBE, and open extension settings.</string>
     <string name="settings_version">Version</string>
     <string name="settings_source_repo">Source repository</string>
     <string name="settings_workflow_foreground_refresh">Auto-refresh workflows</string>
@@ -655,7 +619,7 @@
     <string name="settings_not_logged_in">Not signed in</string>
     <string name="settings_login_hint">Tap to sign in with GitHub</string>
     <string name="settings_auto_download_desc">Applies only to the next newly submitted build. Turning it off will not auto-download.</string>
-    <string name="settings_prebuilt_gki">Prebuilt GKI fetch and download</string>
+    <string name="settings_prebuilt_gki">Prebuilt artifacts</string>
     <string name="settings_prebuilt_gki_desc">Fetch prebuilt GKI from this repository release. Downloads are manual.</string>
     <string name="settings_clear_artifacts">Clear downloaded files</string>
     <string name="settings_clear_artifacts_files">files</string>
@@ -1371,8 +1335,9 @@
     <string name="gh_catalog_fallback_name">Module repository</string>
 
     <!-- Kernel runner repository settings -->
-    <string name="settings_kernel_runner_title">Kernel build environment</string>
-    <string name="settings_kernel_runner_desc">Choose GitHub-hosted or self-hosted runners for GKI and OnePlus/Oplus</string>
+    <string name="settings_kernel_runner_title">Build environment</string>
+    <string name="settings_inherit">Use global setting</string>
+    <string name="settings_override">This workspace only</string>
     <string name="settings_kernel_runner_requires_fork">Sign in to GitHub and prepare your own fork before configuring build runners.</string>
     <string name="settings_kernel_runner_scope">Saved to Actions repository variables in %1$s</string>
     <string name="settings_kernel_runner_applies_next">This setting is shared by the repository and applies to future builds. Queued and running jobs stay where they are. Tap Save to apply changes.</string>
@@ -1385,7 +1350,7 @@
     <string name="settings_kernel_runner_labels_example">[\"self-hosted\",\"linux\",\"x64\",\"kernel-builder\"]</string>
     <string name="settings_kernel_runner_labels_hint">Enter one label or a JSON array of labels. Labels are kept when self-hosting is disabled.</string>
     <string name="settings_kernel_runner_labels_required">Enter runner labels before enabling self-hosting.</string>
-    <string name="settings_kernel_runner_unsupported">The default branch of this fork does not support runner variables yet. Sync workflows that include this feature, then refresh.</string>
+    <string name="settings_kernel_runner_unsupported">The workflow on this branch does not reference both runner variables.</string>
     <string name="settings_kernel_runner_offline">The runner must be registered for this repository, online, and match every label. Otherwise builds stay queued; there is no automatic fallback to GitHub-hosted runners.</string>
     <string name="settings_kernel_runner_unsaved">Unsaved changes</string>
     <string name="settings_kernel_runner_saved">Saved to GitHub</string>

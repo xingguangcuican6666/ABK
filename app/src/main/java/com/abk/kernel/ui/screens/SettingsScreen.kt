@@ -77,7 +77,8 @@ import com.abk.kernel.data.model.normalizeAppUpdateLine
 import com.abk.kernel.data.model.normalizeAppUpdateStability
 import com.abk.kernel.data.repository.PreferencesRepository
 import com.abk.kernel.data.repository.Result
-import com.abk.kernel.extensions.AbkExtensionManagerScreen
+import com.abk.kernel.ui.webui.ModuleWebUiActivity
+import com.abk.kernel.utils.RootUtils
 import com.abk.kernel.ui.blur.BlurScreenScaffold
 import com.abk.kernel.ui.components.AbkInlineLoadingPill
 import com.abk.kernel.ui.components.AbkScreenHorizontalPadding
@@ -143,10 +144,9 @@ fun SettingsScreen(
     var showSusfsControl by rememberSaveable { mutableStateOf(false) }
     var showAboutPage by rememberSaveable { mutableStateOf(false) }
     var showOpenSourceLicenses by rememberSaveable { mutableStateOf(false) }
-    var showExtensionManagerPage by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val showChildPage = showPanel || showThemeSettings || showAppProfileTemplates || showManagerTools || showKernelCapabilities ||
-        showSusfsControl || showAboutPage || showOpenSourceLicenses || showExtensionManagerPage
+        showSusfsControl || showAboutPage || showOpenSourceLicenses
     val childPageTransition = rememberChildPageOverlayTransition(
         visible = showChildPage,
         label = "settings-child-page"
@@ -158,7 +158,8 @@ fun SettingsScreen(
         vm.refreshSusfsState(force = true)
     }
 
-    LaunchedEffect(state.hasNativeManagerPermission) {
+    LaunchedEffect(state.hasNativeManagerPermission, state.runtimeNavigationEnabled) {
+        if (state.hasNativeManagerPermission && state.runtimeNavigationEnabled) vm.refreshAbkRuntimeStatus()
         if (!state.hasNativeManagerPermission) {
             showAppProfileTemplates = false
             showManagerTools = false
@@ -180,7 +181,6 @@ fun SettingsScreen(
         showSusfsControl = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
     }
 
     val childPageBack = rememberChildPageBackController(
@@ -207,7 +207,6 @@ fun SettingsScreen(
         showSusfsControl = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showThemeSettings = true
     }
 
@@ -219,7 +218,6 @@ fun SettingsScreen(
         showSusfsControl = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showAppProfileTemplates = true
         vm.refreshAppProfileTemplates()
     }
@@ -232,7 +230,6 @@ fun SettingsScreen(
         showKernelCapabilities = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showManagerTools = true
         vm.refreshManagerTools(force = true)
     }
@@ -245,7 +242,6 @@ fun SettingsScreen(
         showSusfsControl = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showKernelCapabilities = true
         vm.refreshKernelCapabilities(force = true)
     }
@@ -258,7 +254,6 @@ fun SettingsScreen(
         showKernelCapabilities = false
         showAboutPage = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showSusfsControl = true
         vm.refreshSusfsState(force = true)
     }
@@ -270,7 +265,6 @@ fun SettingsScreen(
         showManagerTools = false
         showKernelCapabilities = false
         showOpenSourceLicenses = false
-        showExtensionManagerPage = false
         showAboutPage = true
     }
 
@@ -281,19 +275,7 @@ fun SettingsScreen(
         showManagerTools = false
         showKernelCapabilities = false
         showAboutPage = false
-        showExtensionManagerPage = false
         showOpenSourceLicenses = true
-    }
-
-    fun openExtensionManagerPage() {
-        childPageBack.resetProgress()
-        showThemeSettings = false
-        showAppProfileTemplates = false
-        showManagerTools = false
-        showKernelCapabilities = false
-        showAboutPage = false
-        showOpenSourceLicenses = false
-        showExtensionManagerPage = true
     }
 
     fun exportDiagnostics() {
@@ -410,7 +392,6 @@ fun SettingsScreen(
                 onTheme = ::openThemeSettings,
                 onLanguage = { showLanguage = true },
                 onNotify = vm::setNotifyBuild,
-                onExtensions = ::openExtensionManagerPage,
                 onAbout = ::openAboutPage,
                 onLicenses = ::openOpenSourceLicenses,
                 onExport = ::exportDiagnostics
@@ -596,35 +577,6 @@ fun SettingsScreen(
                         onDelete = vm::deleteAppProfileTemplate
                     )
                 }
-            }
-        }
-
-        childPageTransition.AnimatedVisibility(
-            visible = { it && showExtensionManagerPage },
-            enter = childPageOverlayEnterTransition(state.predictiveBackEnabled, motionScheme),
-            exit = childPageOverlayExitTransition(state.predictiveBackEnabled, motionScheme),
-            modifier = childPageModifier
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(childPageBack.backTransformModifier())
-            ) {
-                SettingsPageBackground(
-                    backgroundUri = state.customBackgroundUri,
-                    backgroundImageEnabled = state.backgroundImageEnabled
-                )
-                AbkExtensionManagerScreen(
-                    focusExtensionId = null,
-                    bootstrapMode = false,
-                    onBack = childPageBack::requestDismiss,
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = Color.Transparent,
-                    blurEnabled = state.blurEnabled,
-                    blurBackgroundExpEnabled = state.blurBackgroundExpEnabled,
-                    backgroundUri = state.customBackgroundUri,
-                    backgroundImageEnabled = state.backgroundImageEnabled,
-                )
             }
         }
 
@@ -938,7 +890,6 @@ internal fun SettingsIndex(
     onTheme: () -> Unit,
     onLanguage: () -> Unit,
     onNotify: (Boolean) -> Unit,
-    onExtensions: () -> Unit,
     onAbout: () -> Unit,
     onLicenses: () -> Unit,
     onExport: () -> Unit,
@@ -1011,7 +962,7 @@ internal fun SettingsIndex(
                 "${themeModeLabel(state.themeMode)} · ${dynamicColorLabel(state.dynamicColorEnabled)}")
             SettingsLink(R.string.settings_language, Icons.Default.Language, onLanguage, stringResource(language))
             AppSwitchItem(title = stringResource(R.string.settings_notify_build), icon = Icons.Default.Notifications,
-                checked = state.notifyBuild, onCheckedChange = onNotify)
+                checked = state.buildDefaults.notifyBuild, onCheckedChange = onNotify)
             SettingsLink(SettingsPanel.Mcp.title, Icons.Default.Hub, { onOpenPanel(SettingsPanel.Mcp) },
                 stringResource(mcpStatus(McpSession.token.value != null, McpSession.busy.value)))
         }
@@ -1023,8 +974,8 @@ internal fun SettingsIndex(
             SettingsLink(SettingsPanel.Security.title, Icons.Default.VerifiedUser,
                 { onOpenPanel(SettingsPanel.Security) }, stringResource(R.string.settings_security_summary))
         }
-        SettingsCategory(R.string.settings_section_management) {
-            if (state.managerSettingsItems.isNotEmpty() || state.managerSettingsLoading || state.managerSettingsError != null) {
+        if (state.managerSettingsItems.isNotEmpty() || state.managerSettingsLoading || state.managerSettingsError != null) {
+            SettingsCategory(R.string.settings_section_management) {
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 AppListItem(
                     title = state.managerSettingsTitle.ifBlank { stringResource(R.string.settings_manager_settings) },
@@ -1038,7 +989,28 @@ internal fun SettingsIndex(
                 )
                 AnimatedVisibility(expanded) { managerContent() }
             }
-            SettingsLink(R.string.settings_extensions_manage, Icons.Default.Extension, onExtensions)
+        }
+        if (state.runtimeNavigationEnabled && state.hasNativeManagerPermission) {
+            val modules = state.abkRuntimeStatus?.modules.orEmpty().filter {
+                it.enabled && !it.remove && it.hasWebUi && RootUtils.isSafeModuleIdForPath(it.id)
+            }.distinctBy { it.id }
+            if (modules.isNotEmpty()) SettingsCategory(R.string.settings_module_pages) {
+                val context = LocalContext.current
+                modules.forEach { module ->
+                    val name = module.name.ifBlank { module.id }
+                    AppListItem(
+                        title = name,
+                        subtitle = module.id,
+                        leadingIcon = Icons.Default.Tune,
+                        onClick = {
+                            context.startActivity(Intent(context, ModuleWebUiActivity::class.java)
+                                .putExtra(ModuleWebUiActivity.EXTRA_MODULE_ID, module.id)
+                                .putExtra(ModuleWebUiActivity.EXTRA_MODULE_NAME, name))
+                        },
+                        trailingContent = { Icon(Icons.Default.ChevronRight, null) }
+                    )
+                }
+            }
         }
         SettingsCategory(R.string.settings_section_support) {
             SettingsLink(SettingsPanel.Updates.title, Icons.Default.SystemUpdate,
@@ -1057,11 +1029,33 @@ internal fun SettingsIndex(
 }
 
 @Composable
+private fun WorkspaceSwitch(
+    title: Int, icon: ImageVector, default: Boolean, overrideValue: Boolean?, change: (Boolean?) -> Unit
+) {
+    SwitchSettingsItem(
+        icon = icon, title = stringResource(title),
+        subtitle = stringResource(if (overrideValue == null) R.string.settings_inherit else R.string.settings_override),
+        checked = overrideValue ?: default, onCheckedChange = { change(it) }
+    )
+    if (overrideValue != null) {
+        AppTextButton(onClick = { change(null) }) { Text(stringResource(R.string.settings_inherit)) }
+    }
+}
+
+@Composable
 private fun BuildPreferences(state: MainUiState, vm: MainViewModel, onOpenKernelRunnerSettings: () -> Unit) {
     SettingsPanelCard {
-        AppListItem(
+        state.buildRepositoryLabel?.let { label ->
+            Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
+            val defaults = state.buildDefaults
+            WorkspaceSwitch(R.string.settings_notify_build, Icons.Default.Notifications,
+                defaults.notifyBuild, defaults.notificationOverride) { vm.setBuildOverride(state, true, it) }
+            WorkspaceSwitch(R.string.settings_auto_download, Icons.Default.Download,
+                defaults.autoDownload, defaults.downloadOverride) { vm.setBuildOverride(state, false, it) }
+        }
+        if (state.kernelRunnerSettings.context != null && state.runnerTargets.isNotEmpty()) AppListItem(
             title = stringResource(R.string.settings_kernel_runner_title),
-            subtitle = stringResource(R.string.settings_kernel_runner_desc),
+            subtitle = state.buildRepositoryLabel,
             leadingIcon = Icons.Default.Computer,
             onClick = onOpenKernelRunnerSettings,
             trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
@@ -1093,15 +1087,15 @@ private fun DownloadPreferences(state: MainUiState, vm: MainViewModel) {
             icon = Icons.Default.Download,
             title = stringResource(R.string.settings_auto_download),
             subtitle = stringResource(R.string.settings_auto_download_desc),
-            checked = state.autoDownload,
+            checked = state.buildDefaults.autoDownload,
             onCheckedChange = { vm.setAutoDownload(it) }
         )
-        SwitchSettingsItem(
+        if (state.workspaceRules.prebuilt && (!state.isLoggedIn || state.buildOverlay != null)) SwitchSettingsItem(
             icon = Icons.Default.CloudDownload,
             title = stringResource(R.string.settings_prebuilt_gki),
-            subtitle = stringResource(R.string.settings_prebuilt_gki_desc),
+            subtitle = state.buildRepositoryLabel ?: stringResource(R.string.settings_prebuilt_gki_desc),
             checked = state.prebuiltGkiEnabled,
-            onCheckedChange = { vm.setPrebuiltGkiEnabled(it) }
+            onCheckedChange = { vm.setPrebuiltGkiEnabled(state.preferenceWorkspace, it) }
         )
         Spacer(Modifier.height(10.dp))
         DownloadDirectorySettingsItem(

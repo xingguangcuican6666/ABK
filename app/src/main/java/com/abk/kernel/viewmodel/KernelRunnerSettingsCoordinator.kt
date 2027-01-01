@@ -13,7 +13,8 @@ data class KernelRunnerSettingsContext(
     val owner: String,
     val repository: String,
     val defaultBranch: String,
-    val repositoryId: Long
+    val repositoryId: Long,
+    val targets: List<KernelRunnerTarget> = KernelRunnerTarget.entries
 ) {
     val fullName: String get() = "$owner/$repository"
 }
@@ -61,7 +62,7 @@ internal class KernelRunnerSettingsCoordinator(
         updateState(state.copy(settings = null, loading = true, savedTarget = null, error = null))
         request = scope.launch {
             val result = repositoryResult {
-                github.readKernelRunnerSettings(context.owner, context.repository, context.defaultBranch)
+                github.readKernelRunnerSettings(context.owner, context.repository, context.defaultBranch, context.targets)
             }
             if (!isCurrent(context, currentGeneration)) return@launch
             updateState(when (result) {
@@ -77,10 +78,8 @@ internal class KernelRunnerSettingsCoordinator(
         val context = readContext() ?: return
         val state = readState()
         val settings = state.settings ?: return
-        val config = when (target) {
-            KernelRunnerTarget.GKI -> settings.gki
-            KernelRunnerTarget.ONEPLUS -> settings.oneplus
-        }
+        if (target !in context.targets) return
+        val config = settings.configs[target] ?: return
         if (state.busy || !config.supported) return
         val currentGeneration = generation
         updateState(state.copy(savingTarget = target, savedTarget = null, error = null))
@@ -93,10 +92,7 @@ internal class KernelRunnerSettingsCoordinator(
             if (!isCurrent(context, currentGeneration)) return@launch
             updateState(when (result) {
                 is Result.Success -> readState().copy(
-                    settings = when (target) {
-                        KernelRunnerTarget.GKI -> settings.copy(gki = result.data)
-                        KernelRunnerTarget.ONEPLUS -> settings.copy(oneplus = result.data)
-                    },
+                    settings = KernelRunnerSettings(settings.configs + (target to result.data)),
                     savingTarget = null,
                     savedTarget = target,
                     saveRevisions = readState().saveRevisions +

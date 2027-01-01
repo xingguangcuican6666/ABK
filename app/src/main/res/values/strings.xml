@@ -270,41 +270,7 @@
     <string name="build_kpm_options">KPM 扩展选项</string>
     <string name="build_kpm_password">KPM 超级密码 (可选)</string>
     <string name="build_kpm_password_placeholder">留空使用默认密码</string>
-    <string name="extension_invalid_id">扩展 ID 无效</string>
-    <string name="extension_asset_missing">未找到扩展安装资产</string>
-    <string name="extension_download_missing">扩展未声明下载地址</string>
-    <string name="extension_install_success">%1$s 安装完成</string>
-    <string name="extension_install_failed">扩展安装失败</string>
-    <string name="extension_oobe_missing">扩展未声明 OOBE 入口</string>
-    <string name="extension_settings_missing">扩展未声明设置入口</string>
-    <string name="extension_launch_failed">扩展启动失败</string>
-    <string name="extension_companion_open_failed">无法打开扩展伴生应用</string>
-    <string name="extension_manager_title">ABK 扩展</string>
-    <string name="extension_bootstrap_title">ABK 扩展初始化</string>
-    <string name="extension_bootstrap_locked">必须先完成当前扩展初始化</string>
-    <string name="extension_manager_empty_title">未发现可管理扩展</string>
-    <string name="extension_manager_empty_desc">当前运行环境没有已注入的 ABK 扩展，后续注入后会显示在这里。</string>
-    <string name="extension_bootstrap_install_title">需要先安装伴生应用</string>
-    <string name="extension_bootstrap_install_desc">当前扩展依赖 %1$s，安装完成后才能继续初始化。</string>
-    <string name="extension_bootstrap_install_dialog_title">需要安装伴生应用</string>
-    <string name="extension_bootstrap_install_dialog_desc">扩展 %1$s 需要先安装 %2$s，安装完成后才能继续初始化或启动服务。</string>
-    <string name="extension_bootstrap_oobe_required_title">需要完成扩展初始化</string>
-    <string name="extension_bootstrap_oobe_required_desc">当前扩展已检测到 OOBE 入口，继续后必须完成首次配置。</string>
-    <string name="extension_bootstrap_service_title">将启动扩展服务</string>
-    <string name="extension_bootstrap_service_desc">当前扩展声明了启动服务入口，继续后会直接打开对应页面。</string>
-    <string name="extension_bootstrap_oobe_missing_title">扩展未提供 OOBE</string>
-    <string name="extension_bootstrap_oobe_missing_desc">%1$s 已安装，但没有声明 OOBE 入口。请打开伴生应用按其说明完成初始化。</string>
-    <string name="extension_install_action">安装扩展</string>
-    <string name="extension_run_oobe_action">运行 OOBE</string>
-    <string name="extension_run_service_action">启动服务</string>
-    <string name="extension_open_companion_action">打开伴生应用</string>
-    <string name="extension_open_settings_action">扩展设置</string>
-    <string name="extension_reset_action">重置</string>
-    <string name="extension_status_pending_oobe">需要首次配置</string>
-    <string name="extension_status_oobe_complete">已完成首次配置</string>
-    <string name="extension_status_companion_ready">伴生应用已就绪</string>
-    <string name="extension_status_companion_missing">缺少伴生应用</string>
-    <string name="extension_missing_companion_desc">未安装扩展伴生应用：%1$s</string>
+    <string name="flash_filter_reset">重置</string>
     <string name="build_optional_config">可选配置</string>
     <string name="build_custom_version_optional">自定义版本名 (可选)</string>
     <string name="build_custom_time_optional">自定义构建时间 (可选)</string>
@@ -644,7 +610,8 @@
     <!-- Settings -->
     <string name="settings_section_general">常用设置</string>
     <string name="settings_section_workflow">构建与下载</string>
-    <string name="settings_section_management">管理与扩展</string>
+    <string name="settings_section_management">管理</string>
+    <string name="settings_module_pages">模块设置</string>
     <string name="settings_section_support">关于与支持</string>
     <string name="settings_build_options">构建偏好</string>
     <string name="settings_download_options">下载与存储</string>
@@ -659,9 +626,6 @@
     <string name="settings_security">安全</string>
     <string name="settings_notification">通知</string>
     <string name="settings_about">关于</string>
-    <string name="settings_extensions_title">扩展</string>
-    <string name="settings_extensions_manage">管理扩展</string>
-    <string name="settings_extensions_manage_desc">查看已注入扩展、安装伴生应用、重跑 OOBE 与打开扩展设置。</string>
     <string name="settings_version">版本</string>
     <string name="settings_source_repo">源仓库</string>
     <string name="settings_workflow_foreground_refresh">自动刷新 Workflow</string>
@@ -682,7 +646,7 @@
     <string name="settings_not_logged_in">未登录</string>
     <string name="settings_login_hint">点击前往登录 GitHub 账户</string>
     <string name="settings_auto_download_desc">仅对下一次新提交的构建生效，关闭后不会自动下载</string>
-    <string name="settings_prebuilt_gki">预编译 GKI 获取与下载</string>
+    <string name="settings_prebuilt_gki">预编译产物</string>
     <string name="settings_prebuilt_gki_desc">从本仓库 Release 获取预编译 GKI，下载需手动触发</string>
     <string name="settings_clear_artifacts">清除已下载的文件</string>
     <string name="settings_clear_artifacts_files">个文件</string>
@@ -1508,8 +1472,9 @@
     <string name="root_patch_bundle_verification_failed">签名 bundle 验证失败：%1$s</string>
 
     <!-- Kernel runner repository settings -->
-    <string name="settings_kernel_runner_title">内核构建环境</string>
-    <string name="settings_kernel_runner_desc">为 GKI 和 OnePlus/Oplus 切换 GitHub 托管或自托管</string>
+    <string name="settings_kernel_runner_title">构建环境</string>
+    <string name="settings_inherit">跟随全局设置</string>
+    <string name="settings_override">仅当前工作区</string>
     <string name="settings_kernel_runner_requires_fork">请先登录 GitHub 并准备自己的 Fork，之后才能配置构建环境。</string>
     <string name="settings_kernel_runner_scope">保存位置：%1$s 的 Actions 仓库变量</string>
     <string name="settings_kernel_runner_applies_next">此设置由仓库共享，对后续构建生效；不会迁移已排队或正在运行的任务。修改后请点击保存。</string>
@@ -1522,7 +1487,7 @@
     <string name="settings_kernel_runner_labels_example">[\"self-hosted\",\"linux\",\"x64\",\"kernel-builder\"]</string>
     <string name="settings_kernel_runner_labels_hint">支持单个标签或 JSON 标签数组。关闭自托管后仍保留标签。</string>
     <string name="settings_kernel_runner_labels_required">开启自托管前，请填写 runner 标签。</string>
-    <string name="settings_kernel_runner_unsupported">此 Fork 的默认分支尚不支持构建环境变量。请先同步包含此功能的工作流，再刷新。</string>
+    <string name="settings_kernel_runner_unsupported">当前分支的工作流未引用这两个 Runner 变量。</string>
     <string name="settings_kernel_runner_offline">runner 需要已注册到此仓库、在线且匹配全部标签；否则构建会排队，不会自动切换到 GitHub 托管。</string>
     <string name="settings_kernel_runner_unsaved">有未保存的修改</string>
     <string name="settings_kernel_runner_saved">已保存到 GitHub</string>

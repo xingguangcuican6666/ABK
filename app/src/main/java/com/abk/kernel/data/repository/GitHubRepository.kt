@@ -269,8 +269,9 @@ open class GitHubRepository(
     open suspend fun readKernelRunnerSettings(
         owner: String,
         repo: String,
-        ref: String? = null
-    ): Result<KernelRunnerSettings> = KernelRunnerSettingsStore(apiService).read(owner, repo, ref)
+        ref: String? = null,
+        targets: List<KernelRunnerTarget> = KernelRunnerTarget.entries
+    ): Result<KernelRunnerSettings> = KernelRunnerSettingsStore(apiService).read(owner, repo, ref, targets)
 
     open suspend fun saveKernelRunnerSettings(
         owner: String,

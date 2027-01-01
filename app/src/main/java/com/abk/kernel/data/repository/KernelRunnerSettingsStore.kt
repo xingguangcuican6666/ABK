@@ -9,9 +9,9 @@ import kotlinx.coroutines.CancellationException
 
 /** Repository variables do not add inputs to workflow_dispatch. */
 internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
-    suspend fun read(owner: String, repo: String, ref: String?): Result<KernelRunnerSettings> = attempt {
+    suspend fun read(owner: String, repo: String, ref: String?, targets: List<KernelRunnerTarget> = KernelRunnerTarget.entries): Result<KernelRunnerSettings> = attempt {
         val branch = resolveRef(owner, repo, ref)
-        val supported = KernelRunnerTarget.entries.associateWith { supportsVariables(owner, repo, branch, it) }
+        val supported = targets.associateWith { supportsVariables(owner, repo, branch, it) }
         val variables = readVariables(owner, repo)
         fun config(target: KernelRunnerTarget): KernelRunnerConfig {
             val labels = variables[target.runnerVariable].orEmpty()
@@ -24,7 +24,7 @@ internal class KernelRunnerSettingsStore(private val api: GitHubApiService) {
                 supported = supported.getValue(target)
             )
         }
-        KernelRunnerSettings(config(KernelRunnerTarget.GKI), config(KernelRunnerTarget.ONEPLUS))
+        KernelRunnerSettings(targets.associateWith(::config))
     }
 
     suspend fun save(

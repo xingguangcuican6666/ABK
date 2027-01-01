@@ -43,4 +43,32 @@ class RepositorySelectionTest {
         assertNull(prefs.forkRepoName.first())
         assertNull(prefs.selectBuildRepository("owner/one", 1, false))
     }
+
+    @Test fun workspaceOverridesFollowBranchesAndIgnoreStaleWrites() = runBlocking {
+        val prefs = PreferencesRepository(RuntimeEnvironment.getApplication())
+        prefs.clearAuth()
+        prefs.saveUsername("Me")
+        prefs.setNotifyBuild(true)
+        prefs.setAutoDownload(true)
+        prefs.setPrebuiltGkiEnabled(null, true)
+        prefs.selectBuildRepository("me/project", 42, false, "dev")
+        val dev = "me:42:dev"
+        prefs.setBuildOverride(dev, true, false)
+        prefs.setBuildOverride(dev, false, false)
+        prefs.setPrebuiltGkiEnabled(dev, false)
+        prefs.selectBuildRepository("me/project", 42, false, "main")
+        prefs.setPrebuiltGkiEnabled(dev, false)
+        prefs.setBuildOverride(dev, true, false)
+        assertTrue(prefs.notifyBuild.first())
+        assertTrue(prefs.autoDownload.first())
+        assertTrue(prefs.prebuiltGkiEnabled.first())
+        prefs.selectBuildRepository("me/project", 42, false, "dev")
+        assertFalse(prefs.notifyBuild.first())
+        assertFalse(prefs.autoDownload.first())
+        assertFalse(prefs.prebuiltGkiEnabled.first())
+        prefs.setBuildOverride(dev, true, null)
+        assertTrue(prefs.notifyBuild.first())
+        prefs.clearAuth()
+        assertTrue(prefs.autoDownload.first())
+    }
 }

@@ -625,7 +625,6 @@ data class AbkRuntimeStatus(
     @SerializedName("runtime_backend") val runtimeBackend: AbkRuntimeManagerInfo? = null,
     val build: AbkRuntimeBuildInfo? = null,
     val modules: List<AbkRuntimeModule> = emptyList(),
-    @SerializedName("extension_modules") val extensionModules: List<AbkRuntimeModule> = emptyList()
 )
 
 data class AbkRuntimeManagerInfo(
@@ -666,12 +665,6 @@ data class AbkRuntimeModule(
     @SerializedName("entry_kind") val entryKind: String = "",
     val source: String = "",
     @SerializedName("update_json") val updateJson: String = "",
-    @SerializedName("extension_id") val extensionId: String = "",
-    @SerializedName("companion_package") val companionPackage: String = "",
-    @SerializedName("companion_display_name") val companionDisplayName: String = "",
-    @SerializedName("companion_asset_name") val companionAssetName: String = "",
-    @SerializedName("companion_download_url") val companionDownloadUrl: String = "",
-    @SerializedName("service_activity") val serviceActivity: String = "",
     @SerializedName("module_dir") val moduleDir: String = "",
     @SerializedName("web_root") val webRoot: String = "",
     val readonly: Boolean = false,
@@ -683,10 +676,6 @@ data class AbkRuntimeModule(
     @SerializedName("has_web_ui") val hasWebUi: Boolean = false,
     @SerializedName("has_action_script") val hasActionScript: Boolean = false,
     @SerializedName("action_supported") val actionSupported: Boolean = false,
-    @SerializedName("requires_companion_app") val requiresCompanionApp: Boolean = false,
-    @SerializedName("settings_supported") val settingsSupported: Boolean = false,
-    @SerializedName("per_app_supported") val perAppSupported: Boolean = false,
-    @SerializedName("oobe_priority") val oobePriority: Int = 0,
     @SerializedName("kpm_args") val kpmArgs: String = "",
     @SerializedName("group_id") val groupId: String = "",
     @SerializedName("group_name") val groupName: String = "",
