@@ -44,7 +44,7 @@ on:
           - SukiSU
         default: None
       kernelsu_branch:
-        description: "兼容旧 Root 方案的分支选项；NyaSU 固定使用 main 并忽略此项"
+        description: "兼容旧 Root 方案的分支选项；NyaSU 使用构建目录固定的提交并忽略此项"
         type: choice
         options:
           - "Stable(标准)"
@@ -638,7 +638,7 @@ jobs:
             KSU_UPSTREAM_INFO="- **KernelSU:** not included in this rootless build"
             SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in this rootless build"
           elif [ "${{ inputs.kernelsu_variant }}" = "NyaSU" ]; then
-            KSU_UPSTREAM_INFO="- **NyaSU:** cloned from main and integrated through the NyaSU SDK"
+            KSU_UPSTREAM_INFO="- **NyaSU:** pinned by build-catalog/nyasu/module.prop and integrated through the NyaSU SDK"
             SUSFS_UPSTREAM_INFO="- **SUSFS:** not included in the NyaSU build"
           else
             KSU_UPSTREAM_INFO="- $KSU_NAME: [\`$KSU_DISPLAY_REF\`]($KSU_URL)"
