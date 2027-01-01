@@ -12,7 +12,8 @@ TESTS = Path(__file__).parent
 host = runpy.run_path(str(TESTS.parent / "scripts/prepare-nyasu-build.py"))
 
 
-def test_plugin_contract(tmp_path, monkeypatch):
+@pytest.mark.parametrize("storage", ["runtime", "persistent"])
+def test_plugin_contract(tmp_path, monkeypatch, storage):
     if not os.getenv("ABK_TEST_SDK_REPO") or not os.getenv("ABK_TEST_PLUGIN_TEMPLATE"):
         pytest.skip("Set ABK_TEST_SDK_REPO and ABK_TEST_PLUGIN_TEMPLATE to local checkouts")
     sdk = Path(os.environ["ABK_TEST_SDK_REPO"]).resolve()
@@ -26,6 +27,12 @@ def test_plugin_contract(tmp_path, monkeypatch):
     shutil.copyfile(template / "files/settings/patchpack.settings.json", template / "patchpack.json")
     with (template / "module.prop").open("a") as stream:
         stream.write("\nabkSettings=files/settings/settings.json\nabkControlApi=1\n")
+
+    settings = template / "files/settings/settings.json"
+    spec = json.loads(settings.read_text())
+    assert spec["storage"] == "runtime"
+    if storage != "runtime":
+        settings.write_text(json.dumps(dict(spec, storage=storage)))
 
     shim = tmp_path / "shim/linux"
     shim.mkdir(parents=True)
@@ -62,6 +69,7 @@ def test_plugin_contract(tmp_path, monkeypatch):
         before, initial, enabled, reset, after = map(json.loads, rows)
         assert before == after == []
         assert initial[0]["spec"]["id"] == pack.module_id
+        assert initial[0]["spec"]["storage"] == storage
         assert initial[0]["values"] == [0, 0, 1, 10, 0]
         assert enabled[0]["values"] == [1, 0, 1, 10, 1]
         assert reset[0]["values"] == [0, 0, 1, 10, 1]
