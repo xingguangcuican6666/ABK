@@ -115,4 +115,21 @@ class PluginSettingsTest {
         access = true
         assertEquals(1, session(2).restore().first.single().fields.first().value)
     }
+
+    @Test fun displayRulesPreserveDeviceIdentityAndValuePositions() {
+        val source = row.replace("\"schema\":1", """"schema":1,"i18n":{"zh":{"Demo":"示例","Test":"测试"},"zh-CN":{"Demo":"本地示例"}}""")
+            .replace("\"id\":\"mode\"", """"id":"mode","visibleWhen":{"id":"flag","equals":1}""")
+            .replace("\"id\":\"size\"", """"id":"size","restartRequired":true,"visibleWhen":{"id":"mode","equals":4}""")
+        val original = devicePlugins("[$source]").single()
+        val hidden = original.forDisplay(java.util.Locale.CHINA)
+        assertEquals("本地示例", hidden.title)
+        assertEquals(listOf("flag", "level", "counter"), hidden.fields.map { it.id })
+        assertEquals(9, hidden.fields.last().value)
+        assertEquals(original.descriptor, hidden.descriptor)
+        val visible = devicePlugins("[" + source.replace("[0,1,4", "[1,1,4") + "]").single()
+        assertEquals("测试", visible.forDisplay(java.util.Locale.CHINA).fields[2].options[4])
+        assertTrue(visible.fields[3].restartRequired)
+        assertEquals("Demo", visible.forDisplay(java.util.Locale.ENGLISH).title)
+        assertTrue(devicePlugins("[" + source.replace("\"id\":\"flag\",\"equals\"", "\"id\":\"size\",\"equals\"") + "]").isEmpty())
+    }
 }

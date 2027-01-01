@@ -173,7 +173,14 @@ class SettingsIndexTest {
         var action: Triple<String, String?, Int?>? = null
         compose.setContent {
             AbkTheme(themeMode = "light", dynamicColorEnabled = false) {
-                DevicePluginList(plugins, false) { id, field, value -> action = Triple(id, field, value) }
+                val selected = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                val plugin = plugins.singleOrNull { it.id == selected.value }
+                if (plugin == null) DevicePluginList(plugins) { selected.value = it }
+                else Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PluginPage(plugin, PluginPageState(plugins, false, {}) { item, field, value ->
+                        action = Triple(item.id, field, value)
+                    })
+                }
             }
         }
         label(R.string.settings_plugins).assertIsDisplayed()

@@ -3,12 +3,36 @@ package com.abk.kernel.data.model
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.util.Locale
 
 internal data class DevicePlugin(
     val id: String, val title: String, val version: String,
     val groups: List<PluginGroup>, val storage: String, val descriptor: String
 ) {
     val fields get() = groups.flatMap { it.fields }
+
+    // Keep the original descriptor for persistence and write verification.
+    fun forDisplay(locale: Locale): DevicePlugin {
+        val translations = JsonParser.parseString(descriptor).asJsonObject.get("i18n")
+            ?.takeIf { it.isJsonObject }?.asJsonObject
+        val locales = listOf("${locale.language}-${locale.country}", locale.language)
+        fun label(original: String): String = locales.firstNotNullOfOrNull { tag ->
+            val labels = translations?.get(tag)?.takeIf { it.isJsonObject }?.asJsonObject
+            labels?.get(original)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString?.takeIf { it.isNotBlank() && it.length <= 512 && it.none(Char::isISOControl) }
+        } ?: original
+        val visible = mutableMapOf<String, Int>()
+        return copy(title = label(title), groups = groups.mapNotNull { group ->
+            val items = group.fields.mapNotNull field@{ item ->
+                val condition = item.visibleWhen
+                if (condition != null && visible[condition.first] != condition.second) return@field null
+                visible[item.id] = item.value
+                item.copy(title = label(item.title), description = label(item.description),
+                    unit = label(item.unit), options = item.options.mapValues { label(it.value) })
+            }
+            if (items.isEmpty()) null else PluginGroup(label(group.title), items)
+        })
+    }
 }
 
 internal data class PluginGroup(val title: String, val fields: List<PluginField>)
@@ -16,7 +40,8 @@ internal data class PluginGroup(val title: String, val fields: List<PluginField>
 internal data class PluginField(
     val id: String, val title: String, val description: String, val unit: String,
     val type: String, val value: Int, val initial: Int?,
-    val min: Int, val max: Int, val step: Int, val options: Map<Int, String>
+    val min: Int, val max: Int, val step: Int, val options: Map<Int, String>,
+    val visibleWhen: Pair<String, Int>?, val restartRequired: Boolean
 ) {
     fun accepts(number: Int): Boolean = when (type) {
         "switch" -> number in 0..1
@@ -52,8 +77,11 @@ private fun JsonObject.field(value: Int): PluginField {
         "number", "slider", "select" -> get("default").intValue()
         else -> error("Unsupported setting")
     }
+    val condition = get("visibleWhen")?.asJsonObject?.let { it.id() to it.get("equals").intValue() }
+    val restart = get("restartRequired")?.asJsonPrimitive?.also { require(it.isBoolean) }?.asBoolean ?: false
+    require(!restart || initial != null)
     return PluginField(id(), label("title"), if (has("description")) label("description") else "",
-        if (has("unit")) label("unit") else "", type, value, initial, low, high, step, options).also {
+        if (has("unit")) label("unit") else "", type, value, initial, low, high, step, options, condition, restart).also {
         require(initial == null || (it.accepts(initial) && it.accepts(value)))
     }
 }
@@ -63,11 +91,17 @@ private fun parseDevicePlugin(row: JsonObject): DevicePlugin {
     require(spec.get("schema").intValue() == 1)
     val values = row.getAsJsonArray("values")
     require(values.size() in 1..32)
-    val keys = mutableSetOf<String>()
+    val keys = mutableMapOf<String, PluginField>()
     var index = 0
     val groups = spec.rows("groups", 12).map { group ->
         PluginGroup(group.label("title"), group.rows("items", 32).map { item ->
-            item.field(values[index++].intValue()).also { require(keys.add(it.id)) }
+            item.field(values[index++].intValue()).also { field ->
+                field.visibleWhen?.let { (id, value) ->
+                    val parent = requireNotNull(keys[id])
+                    require(parent.type in setOf("switch", "select") && parent.accepts(value))
+                }
+                require(keys.put(field.id, field) == null)
+            }
         })
     }
     require(index == values.size())

@@ -133,6 +133,9 @@ fun SettingsScreen(
     var exportingDiagnostics by remember { mutableStateOf(false) }
     // Retain the selected panel while the shared back transition finishes.
     var selectedPanel by rememberSaveable { mutableStateOf(SettingsPanel.Build) }
+    val pluginPage = rememberPluginPage(state.hasNativeManagerPermission)
+    var pluginId by rememberSaveable { mutableStateOf<String?>(null) }
+    val plugin = pluginPage.plugins.singleOrNull { it.id == pluginId }
     var showPanel by rememberSaveable { mutableStateOf(false) }
     var showLanguage by rememberSaveable { mutableStateOf(false) }
     var showThemeSettings by rememberSaveable { mutableStateOf(false) }
@@ -378,7 +381,16 @@ fun SettingsScreen(
                 topPadding = topBarHeight,
                 bottomPadding = outerPadding.calculateBottomPadding(),
                 exportingDiagnostics = exportingDiagnostics,
+                pluginEntries = {
+                    DevicePluginList(pluginPage.plugins) { id ->
+                        childPageBack.resetProgress()
+                        pluginId = id
+                        showPanel = true
+                        pluginPage.refresh()
+                    }
+                },
                 onOpenPanel = { panel ->
+                    pluginId = null
                     childPageBack.resetProgress()
                     selectedPanel = panel
                     showPanel = true
@@ -430,7 +442,8 @@ fun SettingsScreen(
                     containerColor = Color.Transparent,
                     topBar = {
                         AppTopBar(
-                            title = stringResource(selectedPanel.title),
+                            title = if (pluginId != null) plugin?.title ?: stringResource(R.string.settings_plugins)
+                                else stringResource(selectedPanel.title),
                             enableBlur = state.blurEnabled,
                             navigationIcon = {
                                 AppIconButton(onClick = childPageBack::requestDismiss) {
@@ -440,14 +453,21 @@ fun SettingsScreen(
                         )
                     }
                 ) { height ->
-                    key(selectedPanel) {
+                    key(selectedPanel, pluginId) {
                         Column(
                             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
                                 .padding(horizontal = AbkScreenHorizontalPadding)
                                 .padding(top = height + 10.dp, bottom = 32.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            when (selectedPanel) {
+                            if (pluginId != null) {
+                                if (plugin != null) PluginPage(plugin, pluginPage)
+                                else if (pluginPage.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                else {
+                                    Text(stringResource(R.string.plugin_unavailable))
+                                    AppTextButton(onClick = pluginPage.refresh) { Text(stringResource(R.string.refresh)) }
+                                }
+                            } else when (selectedPanel) {
                                 SettingsPanel.Mcp -> McpPreferences()
                                 SettingsPanel.Build -> BuildPreferences(state, vm) { showKernelRunnerSettings = true }
                                 SettingsPanel.Downloads -> DownloadPreferences(state, vm)
@@ -834,7 +854,7 @@ internal enum class SettingsPanel(val title: Int) {
 }
 
 @Composable
-private fun SettingsPanelCard(
+internal fun SettingsPanelCard(
     compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -890,6 +910,7 @@ internal fun SettingsIndex(
     onAbout: () -> Unit,
     onLicenses: () -> Unit,
     onExport: () -> Unit,
+    pluginEntries: @Composable () -> Unit = {},
     repositorySwitch: (@Composable () -> Unit)? = null,
     managerContent: @Composable () -> Unit
 ) {
@@ -987,7 +1008,7 @@ internal fun SettingsIndex(
                 AnimatedVisibility(expanded) { managerContent() }
             }
         }
-        DevicePluginSettings(state.hasNativeManagerPermission)
+        pluginEntries()
         SettingsCategory(R.string.settings_section_support) {
             SettingsLink(SettingsPanel.Updates.title, Icons.Default.SystemUpdate,
                 { onOpenPanel(SettingsPanel.Updates) },
