@@ -257,6 +257,16 @@ static bool abk_add_attr_raw(struct policydb *db, struct type_datum *type,
 						return false;
 				}
 			}
+			for (n = cls->validatetrans; n; n = n->next) {
+				for (e = n->expr; e; e = e->next) {
+					if (e->expr_type == CEXPR_NAMES &&
+					    ebitmap_get_bit(&e->type_names->types,
+							    attr->value - 1) &&
+					    ebitmap_set_bit(&e->names,
+							    type->value - 1, 1))
+						return false;
+				}
+			}
 		}
 	}
 	return true;
