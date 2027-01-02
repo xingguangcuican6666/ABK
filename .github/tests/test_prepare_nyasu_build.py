@@ -706,6 +706,41 @@ def test_plugin_settings_across_providers(tmp_path, variant):
     if provider:
         source = (provider / "kernel/abk_control/core.c").read_text()
         assert "abk_plugins_snapshot()" in source and "abk_plugins_command(command)" in source
+    else:
+        for name in ("selinux.c", "abk_manager.c", "abk_selinux.h", "abk_manager.h",
+                     "abk_selinux_context.h", "identity.generated.h"):
+            assert (directory / name).is_file(), name
+        makefile = (directory / "Makefile").read_text()
+        assert "security/selinux" in makefile
+        assert "selinux.o" in makefile and "abk_manager.o" in makefile
+        identity = (directory / "identity.generated.h").read_text()
+        assert '#define ABK_MANAGER_PACKAGE "com.abk.kernel"' in identity
+        assert '#define ABK_MANAGER_CERT_SIZE 1407' in identity
+        assert '34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16' in identity
+
+
+def test_settings_manager_identity_header_rejects_invalid_env(monkeypatch):
+    monkeypatch.setenv("ABK_MANAGER_PACKAGE", "bad package!")
+    with pytest.raises(prepare.BuildPreparationError):
+        prepare.manager_identity_header()
+    monkeypatch.setenv("ABK_MANAGER_PACKAGE", "com.abk.kernel")
+    monkeypatch.setenv("ABK_MANAGER_CERT_SIZE", "0")
+    with pytest.raises(prepare.BuildPreparationError):
+        prepare.manager_identity_header()
+    monkeypatch.setenv("ABK_MANAGER_CERT_SIZE", "1407")
+    monkeypatch.setenv("ABK_MANAGER_CERT_SHA256", "abc")
+    with pytest.raises(prepare.BuildPreparationError):
+        prepare.manager_identity_header()
+
+
+def test_settings_selinux_context_rewrite(tmp_path):
+    test = Path(__file__).with_name("abk_selinux_context_test.c")
+    include = prepare.CATALOG / "control-modules/abk_control/plugins"
+    exe = tmp_path / "abk_selinux_context_test"
+    result = subprocess.run(["cc", "-Wall", "-Wextra", f"-I{include}", str(test), "-o", str(exe)],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert subprocess.run([str(exe)], capture_output=True, text=True).returncode == 0
 
 
 @pytest.mark.parametrize("sdk_only", [False, True])

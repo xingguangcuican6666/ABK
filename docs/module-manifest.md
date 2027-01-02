@@ -114,6 +114,12 @@ The cross-platform matrix discovers None, NyaSU and abkVariant entries under roo
 
 FIDO excludes None. F2FS uses its exact target table independently of Root. Oplus LZ4KD depends on Oplus ZRAM. See [module sets](templates.md#publish-modules-and-sets) for independent child selection.
 
+### Device plugin settings
+
+None builds a standalone `/dev/abk_plugins` node only when an applied plugin declares `abkSettings`. The build embeds the ABK release package name and certificate SHA-256. A runtime worker duplicates the active SELinux policydb, creates the `abk_app` domain and an exclusive `abk_plugins_device` type, and clones the installed `untrusted_app*` permissions to `abk_app`. For the certificate-verified ABK package, writes to `setprocattr("current")` are rewritten to `abk_app`; other processes keep their original domains. The device also checks the caller UID against the verified package and rejects other callers with `EACCES`. No manual SELinux policy or device-node ownership setup is required.
+
+Run `ABK_TEST_SDK_REPO=/path/to/NyaSU python3 -m pytest -q .github/tests/test_prepare_nyasu_build.py -k settings` from the ABK root to validate staging and metadata generation. This does not replace a full kernel build or on-device testing.
+
 <a id="plugin-settings"></a>
 ## 可选的设备端插件设置 v1
 
@@ -139,8 +145,7 @@ abkSettings=files/settings/settings.json
 ### 传输与验证
 
 - 同一份驱动、描述和注册表位于 common。NyaSU、KernelSU、BakaSU、SukiSU 沿用原 ABK Control 鉴权。状态新增 abk_plugins 数组，每项包含 spec 和按声明顺序排列的 values。命令 `plugin ID KEY INTEGER` 写一个值，`plugin ID` 恢复默认。没有任意脚本或文件路径入口。
-- None 使用独立的 /dev/abk_plugins，读返回相同的数组，写只接受上述命令。默认 root:root 0600。系统集成方必须为签名受信的管理器单独配置设备所有权和 SELinux 策略。普通 APK 仅刷入内核无法获得访问权。不要将设备开放给所有应用或共享组。
-- 在 ABK 根目录执行 `ABK_TEST_SDK_REPO=/path/to/NyaSU python3 -m pytest -q .github/tests/test_prepare_nyasu_build.py -k settings` 验证五种构建路径。该检查验证生成与适配，完整内核编译和实机验证另行执行。
+- None 使用独立的 /dev/abk_plugins，读返回相同的数组，写只接受上述命令。仅当实际应用的插件声明 abkSettings 时才在 common 树编入该驱动。构建脚本把 ABK 正式签名的包名与证书 SHA-256 写入内核；驱动在运行时复制当前 SELinux policydb，创建 abk_app 域与 /dev/abk_plugins 专属类型，克隆设备上 untrusted_app* 类型的权限给 abk_app，并把通过 APK v2 签名校验的 ABK 包进程的 setprocattr("current") 请求重定向到 abk_app；其余进程保持原域。设备节点本身还会校验调用者 UID 属于已校验的 ABK 包，访问失败返回 EACCES。无需系统集成方手工配置 SELinux 策略或所有权。
 
 ### 跨仓库回归测试
 
