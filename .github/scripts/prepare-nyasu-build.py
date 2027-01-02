@@ -948,6 +948,42 @@ def attach_plugin_transport(core: Path) -> None:
     core.write_text(text, encoding="utf-8")
 
 
+def manager_identity_header() -> str:
+    """Compile the ABK manager package and certificate metadata into None builds."""
+    values = {}
+    env_path = CATALOG / "app/signing/abk-manager-cert.env"
+    if env_path.is_file():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip().strip("'\"")
+    package = os.getenv("ABK_MANAGER_PACKAGE") or values.get("ABK_MANAGER_PACKAGE", "com.abk.kernel")
+    size = os.getenv("ABK_MANAGER_CERT_SIZE") or values.get("ABK_MANAGER_CERT_SIZE", "1407")
+    digest = (os.getenv("ABK_MANAGER_CERT_SHA256") or
+              values.get("ABK_MANAGER_CERT_SHA256",
+                         "34e5e843952277759603cd0f949770b24c868530d80d7baeff08776a7e132b16")).lower()
+    if not re.fullmatch(r"[A-Za-z0-9_.]+", package):
+        raise BuildPreparationError(f"ABK 管理器包名无效: {package}")
+    if not re.fullmatch(r"(?:0x[0-9a-fA-F]+|[0-9]+)", size):
+        raise BuildPreparationError(f"ABK 管理器证书长度无效: {size}")
+    size_value = int(size, 16) if size.lower().startswith("0x") else int(size, 10)
+    if not 0 < size_value <= 65535:
+        raise BuildPreparationError(f"ABK 管理器证书长度无效: {size}")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise BuildPreparationError("ABK 管理器证书 SHA-256 无效")
+    return (
+        "// SPDX-License-Identifier: GPL-2.0\n"
+        "#ifndef ABK_MANAGER_IDENTITY_GENERATED_H\n"
+        "#define ABK_MANAGER_IDENTITY_GENERATED_H\n"
+        f"#define ABK_MANAGER_PACKAGE \"{package}\"\n"
+        f"#define ABK_MANAGER_CERT_SIZE {size_value}\n"
+        f"#define ABK_MANAGER_CERT_SHA256 \"{digest}\"\n"
+        "#endif\n"
+    )
+
+
 def stage_plugin_settings(kernel: Path, control_root: Path | None, applied, sdk_root: Path) -> None:
     packs = [(pack.root, read_manifest(pack.root).props) for pack, _ in applied]
     if not any("abkSettings" in props for _, props in packs):
@@ -983,10 +1019,21 @@ def stage_plugin_settings(kernel: Path, control_root: Path | None, applied, sdk_
     objects = ["core.o"]
     if control_root is not None:
         attach_plugin_transport(control_root / "kernel/abk_control/core.c")
+        (directory / "Makefile").write_text("obj-y += " + " ".join(objects) + "\n")
     else:
         shutil.copyfile(source / "standalone.c", directory / "standalone.c")
-        objects.append("standalone.o")
-    (directory / "Makefile").write_text("obj-y += " + " ".join(objects) + "\n")
+        for name in ("selinux.c", "abk_manager.c", "abk_selinux.h", "abk_manager.h",
+                     "abk_selinux_context.h"):
+            shutil.copyfile(source / name, directory / name)
+        (directory / "identity.generated.h").write_text(manager_identity_header(), encoding="ascii")
+        objects.extend(["standalone.o", "selinux.o", "abk_manager.o"])
+        includes = (
+            "ccflags-y += -I$(srctree)/security/selinux -I$(srctree)/security/selinux/include"
+            " -I$(objtree)/security/selinux"
+            " -include $(srctree)/include/uapi/asm-generic/errno.h\n"
+            "obj-y += " + " ".join(objects) + "\n"
+        )
+        (directory / "Makefile").write_text(includes, encoding="ascii")
     with makefile.open("a", encoding="utf-8") as stream:
         stream.write("\nobj-y += abk_plugins/\n")
 

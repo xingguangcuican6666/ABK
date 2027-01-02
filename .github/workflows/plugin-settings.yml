@@ -9,6 +9,7 @@ on:
       - "control-modules/abk_control/module.prop"
       - ".github/tests/test_plugin_contract.py"
       - ".github/tests/plugin_settings_host.c"
+      - ".github/tests/abk_selinux_context_test.c"
       - ".github/workflows/plugin-settings.yml"
       - ".github/scripts/prepare-nyasu-build.py"
       - "control-modules/abk_control/plugins/**"

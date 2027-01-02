@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
-/* No Root provider. Access requires OS provisioning for a trusted manager.
- * Never expose this device to untrusted_app or broad shared Android groups.
+/* No Root provider. The kernel worker injects the abk_app SELinux domain and
+ * labels this node exclusively; the device also verifies the caller belongs
+ * to the certificate-checked ABK manager package.
  */
 #include <linux/fs.h>
 #include <linux/init.h>
@@ -9,6 +10,7 @@
 #include <linux/slab.h>
 #include <linux/uaccess.h>
 #include <linux/abk_plugins_internal.h>
+#include "abk_selinux.h"
 
 static ssize_t plugin_read(struct file *file, char __user *dst, size_t len, loff_t *pos)
 {
@@ -19,6 +21,8 @@ static ssize_t plugin_read(struct file *file, char __user *dst, size_t len, loff
 
 static int plugin_open(struct inode *inode, struct file *file)
 {
+	if (!abk_plugins_access_allowed())
+		return -EACCES;
 	file->private_data = NULL;
 	if (file->f_mode & FMODE_READ) {
 		file->private_data = abk_plugins_snapshot();
@@ -39,6 +43,8 @@ static ssize_t plugin_write(struct file *file, const char __user *src, size_t le
 	char cmd[160];
 	int ret;
 
+	if (!abk_plugins_access_allowed())
+		return -EACCES;
 	if (!len || len >= sizeof(cmd))
 		return -EINVAL;
 	if (copy_from_user(cmd, src, len))
@@ -63,7 +69,7 @@ static struct miscdevice plugin_device = {
 	.minor = MISC_DYNAMIC_MINOR,
 	.name = "abk_plugins",
 	.fops = &plugin_fops,
-	.mode = 0600,
+	.mode = 0666,
 };
 
 static int __init plugin_device_init(void)
